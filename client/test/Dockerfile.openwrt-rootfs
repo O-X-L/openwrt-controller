@@ -1,0 +1,14 @@
+# Wraps a downloaded, real OpenWrt userland rootfs tarball into a minimal,
+# runnable image - the throwaway "real device" environment every
+# scripts/dev/test_integration_device_*.sh / test_integration_device_config_templates.sh
+# test installs the real controller-agent apk package into (or renders/
+# validates config against), so assertions run against real busybox
+# (find/stat/uci/apk/...) instead of just the host's own (GNU) tool
+# behavior.
+#
+# Not built directly - see build_openwrt_rootfs_image.sh, which downloads
+# rootfs.tar.gz into the build context this expects before invoking
+# `docker build -f`.
+FROM scratch
+ADD rootfs.tar.gz /
+CMD ["/bin/ash"]

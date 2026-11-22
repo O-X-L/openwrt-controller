@@ -1,0 +1,32 @@
+{{/*
+    See server/backend/internal/types/device_usteer_settings.go.
+
+    Same data root as the wireless template (Model, Settings). Settings.UsteerActive: enabled and at least one
+    network takes part; otherwise only a stub is rendered, which replaces the old settings on the device (the
+    apply command leaves the service itself alone).
+*/}}
+# MANAGED BY OPENWRT-CONTROLLER! DO NOT MODIFY MANUALLY!
+
+# OpenWRT docs: https://openwrt.org/docs/guide-user/network/wifi/usteer
+{{- if not .Settings.UsteerActive}}
+
+# usteer is not used by this device's config.
+{{- else}}
+
+config usteer
+        option network '{{uci .Settings.UsteerNetwork}}'
+        option local_mode '0'
+
+        option load_balancing_threshold '{{.Settings.UsteerLoadBalancingThreshold}}'
+        option band_steering_threshold '{{.Settings.UsteerBandSteeringThreshold}}'
+        option roam_scan_snr '{{.Settings.UsteerRoamScanSNR}}'
+        option roam_trigger_snr '{{.Settings.UsteerRoamTriggerSNR}}'
+        option signal_diff_threshold '{{.Settings.UsteerSignalDiffThreshold}}'
+
+{{- range .Settings.WIFIs}}
+{{-   $wifi := .}}
+{{-   if $wifi.Usteer}}
+        list ssid_list '{{uci $wifi.SSID}}'
+{{-   end}}
+{{- end}}
+{{- end}}

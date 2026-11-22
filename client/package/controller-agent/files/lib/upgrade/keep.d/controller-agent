@@ -1,0 +1,7 @@
+# kept across sysupgrade - see docs_dev/client/setup.md ("Firmware upgrades")
+/etc/config/controller-agent
+/etc/controller-agent/certs
+/etc/apk/keys/controller-agent.pem
+/etc/apk/repositories.d/controller-agent.list
+/etc/ssl/certs/ca-certificates.crt
+/usr/lib/controller-agent/version

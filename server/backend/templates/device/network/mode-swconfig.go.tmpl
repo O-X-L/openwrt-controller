@@ -1,0 +1,114 @@
+{{/*
+    See server/backend/internal/types/device_network_settings.go.
+*/}}
+# MANAGED BY OPENWRT-CONTROLLER! DO NOT MODIFY MANUALLY!
+
+# OpenWRT docs: https://openwrt.org/docs/guide-user/network/network_configuration / https://openwrt.org/docs/techref/swconfig
+
+config interface 'loopback'
+        option device 'lo'
+        option proto 'static'
+        option ipaddr '127.0.0.1'
+        option netmask '255.0.0.0'
+
+config globals 'globals'
+        option ula_prefix 'fd56:0bad:c0de::/48'
+
+config switch
+        option name 'switch0'
+        option reset '1'
+        option enable_vlan '1'
+
+config switch_vlan 'vlan_switch_untagged'
+        option device 'switch0'
+        option vlan '1'
+        option ports '{{range $i, $p := $.Model.SwitchPorts}}{{if $i}} {{end}}{{$p}}{{end}}'
+
+config device 'untagged_device'
+        option name 'untagged_bridge'
+        option type 'bridge'
+        option bridge_empty '1'
+        option ipv6 '0'
+        option rpfilter 'loose'
+        option sendredirects '0'
+{{- range .Model.NICs}}
+        list ports '{{.}}'
+{{- end}}
+
+{{- $st := index $.Static "untagged"}}
+{{- $mac := index $.MACs "untagged"}}
+
+config interface 'untagged'
+        option device 'untagged_bridge'
+{{- if $st.Address}}
+        option proto 'static'
+        option ipaddr '{{$st.Address}}'
+{{-   if $mac}}
+        option macaddr '{{$mac}}'
+{{-   end}}
+        option force_link '1'
+{{-   if $st.Gateway}}
+        option gateway '{{$st.Gateway}}'
+{{-   end}}
+{{-   range $st.DNS}}
+        list dns '{{.}}'
+{{-   end}}
+{{- else if $.Settings.UntaggedDHCP}}
+        option proto 'dhcp'
+{{-   if $mac}}
+        option macaddr '{{$mac}}'
+{{-   end}}
+{{- else}}
+        option proto 'none'
+        option defaultroute '0'
+        option peerdns '0'
+{{- end}}
+        option delegate '0'
+
+{{- range .Settings.VLANs}}
+{{- $vlan := .}}
+
+config switch_vlan 'vlan_switch_{{$vlan.UID}}'
+        option device 'switch0'
+        option vlan '{{$vlan.VID}}'
+        option ports '{{range $i, $p := $.Model.SwitchPorts}}{{if $i}} {{end}}{{$p}}t{{end}}'
+
+config device 'vlan_bridge_{{$vlan.UID}}'
+        option name 'br-vlan-{{$vlan.VID}}'
+        option type 'bridge'
+        option bridge_empty '1'
+        option ipv6 '0'
+        option sendredirects '0'
+{{- range $.Model.NICs}}
+        list ports '{{.}}.{{$vlan.VID}}'
+{{- end}}
+
+{{- $vst := index $.Static $vlan.UID}}
+{{- $mac := index $.MACs $vlan.UID}}
+
+config interface 'vlan_{{$vlan.UID}}'
+        option device 'br-vlan-{{$vlan.VID}}'
+{{- if $vst.Address}}
+        option proto 'static'
+        option ipaddr '{{$vst.Address}}'
+{{-   if $mac}}
+        option macaddr '{{$mac}}'
+{{-   end}}
+{{-   if $vst.Gateway}}
+        option gateway '{{$vst.Gateway}}'
+{{-   end}}
+{{-   range $vst.DNS}}
+        list dns '{{.}}'
+{{-   end}}
+{{- else if $vlan.IPDHCP}}
+        option proto 'dhcp'
+{{-   if $mac}}
+        option macaddr '{{$mac}}'
+{{-   end}}
+{{- else}}
+        option proto 'none'
+        option defaultroute '0'
+        option peerdns '0'
+{{- end}}
+        option delegate '0'
+{{- end}}

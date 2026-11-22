@@ -1,0 +1,9 @@
+# Enforced by scripts/dev/test_integration_device_setup.sh's Check 4: the
+# additional persistent (flash) disk the full onboarding flow + installed
+# controller-agent consumes on a clean OpenWrt rootfs must not exceed this.
+
+# Note to RAM => with <5MB free RAM the agent goes into overload-protection 
+#   and pauses processing new tasks (rejecting them)
+
+DISK=1MB
+RAM=8MB

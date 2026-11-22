@@ -1,0 +1,35 @@
+#!/bin/sh
+# Documentation: docs_dev/client/setup.md
+# Minimal repo updater: refreshes the apk repo's trust (CA cert, signing key,
+# URL) on an already-onboarded device - e.g. after the repo's cert/key rotates
+# or the repo moves. Unlike setup.sh it never touches the agent's identity,
+# certs or config, and reads no onboarding blob.
+set -e
+
+REPO_APK="https://openwrt.internal:8444/packages.adb"
+REPO_PUBKEY_B64=""
+REPO_CERT_B64=""
+
+TRANSIENT_PKGS="coreutils-base64"
+
+cleanup() {
+  echo "Running cleanup.."
+  apk del $TRANSIENT_PKGS >/dev/null 2>&1 || true
+  apk cache clean >/dev/null 2>&1 || true
+}
+trap cleanup EXIT
+
+apk update >/dev/null
+apk add $TRANSIENT_PKGS >/dev/null
+
+if [ -n "$REPO_CERT_B64" ]; then
+	echo "Updating repo CA certificate.."
+	printf '\n' >> /etc/ssl/certs/ca-certificates.crt
+	printf '%s' "$REPO_CERT_B64" | base64 -d >> /etc/ssl/certs/ca-certificates.crt
+fi
+
+echo "Updating apk-repository.."
+printf '%s' "$REPO_PUBKEY_B64" | base64 -d > /etc/apk/keys/controller-agent.pem
+echo "$REPO_APK" > /etc/apk/repositories.d/controller-agent.list
+
+apk update

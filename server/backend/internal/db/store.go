@@ -1,0 +1,269 @@
+package db
+
+import (
+	"time"
+
+	"controller/internal/types"
+)
+
+type DataStore struct {
+	Device               DeviceStore
+	Task                 TaskStore
+	Stat                 StatStore
+	StatRollup           StatRollupStore
+	Group                GroupStore
+	GeneralSettings      GeneralSettingsStore
+	GlobalSystemSettings GlobalSystemSettingsStore
+	NetworkSettings      DeviceNetworkSettingsStore
+	StaticIPs            DeviceStaticIPStore
+	NetworkMACs          DeviceNetworkMACStore
+	SystemSettings       DeviceSystemSettingsStore
+	SSHSettings          DeviceSSHSettingsStore
+	WirelessSettings     DeviceWirelessSettingsStore
+	Auth                 AuthStore
+	OnlineTransition     OnlineTransitionStore
+	Sawtooth             SawtoothStore
+	WifiClient           WifiClientStore
+	WifiSSIDStat         WifiSSIDStatStore
+}
+
+// AuthStore backs the DB-backed user + API-token + session auth system
+// (internal/apiserver/auth, apiserver.AuthMiddleware) - see Roadmap.md's
+// D12 and F2/F3. The user-* methods back the admin-only user-management API;
+// HasAnyUser/CreateUser exist for the startup seeding path (db's
+// seedInitialAdminPassword) - a fresh DB has no "admin" User row until that
+// runs, and startup fails fast rather than proceeding without one (see
+// seedInitialAdminPassword's own doc comment).
+type AuthStore interface {
+	CreateUser(username, passwordHash, role string) (types.User, error)
+	GetUser(id int) (types.User, error)
+	GetUserByUsername(username string) (types.User, error)
+	ListUsers() ([]types.User, error)
+	UpdateUserRole(id int, role string) error
+	SetUserPassword(id int, passwordHash string) error
+	DeleteUser(id int) error
+	HasAnyUser() (bool, error)
+	ValidatePassword(username, password string) (types.User, error)
+
+	CreateAPIToken(userID int, label string) (rawToken string, tok types.APIToken, err error)
+	ListAPITokens(userID int) ([]types.APIToken, error)
+	GetAPIToken(id int) (types.APIToken, error)
+	RevokeAPIToken(id int) error
+	ValidateAPIToken(rawToken string) (types.User, types.APIToken, error)
+
+	CreateSession(userID int) (types.Session, error)
+	GetSession(id string) (types.Session, error)
+	DeleteSession(id string) error
+}
+
+type DeviceStore interface {
+	AddDevice(name, connectID, connectKeyHash string, groupID int) (types.Device, error)
+	GetDeviceByID(id int) (types.Device, error)
+	GetDeviceByConnectID(connectID string) (types.Device, error)
+	GetDeviceConnectKeyHash(connectID string) (string, error)
+	ListDevices() ([]types.Device, error)
+	ListDevicesByGroups(groupIDs []int) ([]types.Device, error)
+	DeleteDevice(id int) error
+	IsCertRevoked(connectID string) (bool, error)
+	UpdateDeviceHeartbeat(connectID string, uptime int64, memRaw string, at time.Time) error
+	UpdateDeviceMACAddress(connectID, mac string) error
+	UpdateDeviceCPUCores(connectID string, cores int) error
+	UpdateDeviceLastConfigUpdate(connectID string, at time.Time, configHash string) error
+	UpdateDeviceModel(deviceID int, model string) error
+	UpdateDeviceFirmwareVersion(deviceID int, version string) error
+	UpdateDeviceAgentVersion(connectID, version string) error
+	UpdateDeviceIPAddresses(deviceID int, ips []types.DeviceIP) error
+	UpdateDeviceComment(deviceID int, comment string) error
+	UpdateDeviceGroup(deviceID, groupID int) error
+
+	// SetDeviceOnline/SetDeviceOffline back Roadmap.md's B11 - see
+	// types.Device's Online/LastOnlineChangeAt doc comment for the two
+	// callers (the MQTT connect/disconnect hooks, and the heartbeat-fallback
+	// sweep). Both are idempotent: a no-op (nil error, no OnlineTransition
+	// row touched) if the device is already in the target state, so a
+	// caller never needs to check current state first. at/wentOfflineAt is
+	// caller-supplied rather than time.Now() internally so the
+	// heartbeat-fallback sweep can backdate an offline transition to the
+	// device's own LastHeartbeatAt instead of the moment the sweep noticed.
+	SetDeviceOnline(connectID string, at time.Time) error
+	SetDeviceOffline(connectID string, wentOfflineAt time.Time) error
+
+	// ListStaleOnlineDevices returns every device still marked Online whose
+	// LastHeartbeatAt (or, if it has never sent one, LastOnlineChangeAt) is
+	// older than cutoff - internal/cleanup's online-heartbeat-fallback job's
+	// only query. Comparing against these persisted, absolute timestamps
+	// (not any live/in-memory broker state) is what makes the fallback
+	// correct across a server restart with no special-cased startup logic:
+	// a device that reconnects within the fallback timeout is never touched,
+	// and one that was already stale before the restart is caught on the
+	// very first sweep pass after it.
+	ListStaleOnlineDevices(cutoff time.Time) ([]types.Device, error)
+}
+
+type TaskStore interface {
+	AddTask(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error)
+	GetTaskByTaskID(taskID string) (types.Task, error)
+	ListTasksByDevicePage(deviceID int, f types.TaskListFilter) (types.TaskPage, error)
+	SetTaskStatus(taskID, status string) error
+	AppendTaskEvent(taskID string, eventJSON string, status string) error
+	DeleteTasksOlderThan(category string, cutoff time.Time) (int64, error)
+	MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error)
+}
+
+type StatStore interface {
+	AddStat(deviceID int, monitorType, valueJSON string, recordedAt time.Time) error
+	GetLastStats(deviceID int, monitorType string, limit int) ([]types.Stat, error)
+	GetLastStatsForDevices(deviceIDs []int, monitorType string) ([]types.Stat, error)
+	GetStatsInRange(monitorType string, from, to time.Time) ([]types.Stat, error)
+	GetStatsInRangeForDevices(deviceIDs []int, monitorType string, from, to time.Time) ([]types.Stat, error)
+	GetEarliestStatTime(monitorType string) (*time.Time, error)
+	DeleteStatsOlderThanForGroup(groupID int, cutoff time.Time) (int64, error)
+}
+
+type StatRollupStore interface {
+	AddRollups(rows []types.StatRollup) error
+	GetLatestRollupBucketStart(monitorType, granularity string) (*time.Time, error)
+	GetEarliestRollupBucketStart(monitorType, granularity string) (*time.Time, error)
+	GetRollupsInRange(monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
+	GetRollupsForDevicesInRange(deviceIDs []int, monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
+	DeleteRollupsOlderThan(granularity string, cutoff time.Time) (int64, error)
+}
+
+// WifiClientStore backs types.WifiClient - the raw, short-lived per-client
+// Wi-Fi rows written by mqttservice.recordWifiClients, rolled up by
+// internal/wifistats and read back for the per-client detail view.
+type WifiClientStore interface {
+	AddWifiClients(rows []types.WifiClient) error
+	GetWifiClientsInRange(from, to time.Time) ([]types.WifiClient, error)
+	GetWifiClientsInRangeForDevices(deviceIDs []int, from, to time.Time) ([]types.WifiClient, error)
+	GetEarliestWifiClientTime() (*time.Time, error)
+	GetWifiClientCountsForDevices(deviceIDs []int) (map[int]int, error)
+	DeleteWifiClientsOlderThan(cutoff time.Time) (int64, error)
+}
+
+// WifiSSIDStatStore backs types.WifiSSIDStat - the 3-tier per-SSID×band
+// rollup (internal/wifistats), read back by the per-SSID timeseries API.
+type WifiSSIDStatStore interface {
+	AddWifiSSIDStats(rows []types.WifiSSIDStat) error
+	GetLatestWifiSSIDStatBucketStart(granularity string) (*time.Time, error)
+	GetEarliestWifiSSIDStatBucketStart(granularity string) (*time.Time, error)
+	GetWifiSSIDStatsInRange(granularity string, from, to time.Time) ([]types.WifiSSIDStat, error)
+	GetWifiSSIDStatsForDevicesInRange(deviceIDs []int, granularity string, from, to time.Time) ([]types.WifiSSIDStat, error)
+	DeleteWifiSSIDStatsOlderThan(cutoff time.Time) (int64, error)
+}
+
+type GroupStore interface {
+	AddGroup(parentID int, prettyName string) (types.Group, error)
+	GetGroupByID(id int) (types.Group, error)
+	GetDefaultGroup() (types.Group, error)
+	ListGroups() ([]types.Group, error)
+	ListDescendantGroupIDs(groupID int) ([]int, error)
+	RenameGroup(id int, prettyName string) error
+	DeleteGroup(id int) error
+}
+
+type GeneralSettingsStore interface {
+	GetGeneralSettingsByGroup(groupID int) (types.GeneralSettings, error)
+	UpsertGeneralSettings(groupID int, monitorIntervalSeconds, statsRetentionHours *int) (types.GeneralSettings, error)
+	DeleteGeneralSettings(groupID int) error
+	ResolveEffectiveSettings(groupID int) (types.EffectiveGeneralSettings, error)
+	ResolveEffectiveSettingsForDevice(deviceID int) (types.EffectiveGeneralSettings, error)
+}
+
+// GlobalSystemSettingsStore backs types.GlobalSystemSettings - a true
+// singleton (see internal/db's globalSystemSettingsID), unlike every other
+// settings store here which is keyed by group ID. No row need exist at all
+// until an operator overrides something - GetGlobalSystemSettings returns
+// ErrNotFound exactly like a per-group settings Get does in that case.
+type GlobalSystemSettingsStore interface {
+	GetGlobalSystemSettings() (types.GlobalSystemSettings, error)
+	UpsertGlobalSystemSettings(fields types.GlobalSystemSettings) (types.GlobalSystemSettings, error)
+	DeleteGlobalSystemSettings() error
+	// ResolveEffectiveGlobalSystemSettings resolves every field: the DB
+	// override if set, else the corresponding env var's own fallback - see
+	// types.EffectiveGlobalSystemSettings.
+	ResolveEffectiveGlobalSystemSettings() (types.EffectiveGlobalSystemSettings, error)
+}
+
+type DeviceNetworkSettingsStore interface {
+	GetNetworkSettingsByGroup(groupID int) (types.DeviceNetworkSettings, error)
+	UpsertNetworkSettings(groupID int, vlans []types.DeviceVLANSettings, untaggedDHCP *bool) (types.DeviceNetworkSettings, error)
+	DeleteNetworkSettings(groupID int) error
+	ResolveEffectiveNetworkSettings(groupID int) (types.EffectiveDeviceNetworkSettings, error)
+	ResolveEffectiveNetworkSettingsForDevice(deviceID int) (types.EffectiveDeviceNetworkSettings, error)
+}
+
+// DeviceStaticIPStore holds the device-specific static addresses
+// (types.DeviceStaticIP).
+type DeviceStaticIPStore interface {
+	ListStaticIPs(deviceID int) ([]types.DeviceStaticIP, error)
+	ListAllStaticIPs() ([]types.DeviceStaticIP, error)
+	ReplaceStaticIPs(deviceID int, ips []types.DeviceStaticIP) ([]types.DeviceStaticIP, error)
+}
+
+// DeviceNetworkMACStore holds the device-specific per-network MAC overrides
+// (types.DeviceNetworkMAC).
+type DeviceNetworkMACStore interface {
+	ListNetworkMACs(deviceID int) ([]types.DeviceNetworkMAC, error)
+	ReplaceNetworkMACs(deviceID int, macs []types.DeviceNetworkMAC) ([]types.DeviceNetworkMAC, error)
+}
+
+type DeviceSystemSettingsStore interface {
+	GetSystemSettingsByGroup(groupID int) (types.DeviceSystemSettings, error)
+	UpsertSystemSettings(groupID int, fields types.DeviceSystemSettings) (types.DeviceSystemSettings, error)
+	DeleteSystemSettings(groupID int) error
+	ResolveEffectiveSystemSettings(groupID int) (types.EffectiveDeviceSystemSettings, error)
+	ResolveEffectiveSystemSettingsForDevice(deviceID int) (types.EffectiveDeviceSystemSettings, error)
+}
+
+type DeviceSSHSettingsStore interface {
+	GetSSHSettingsByGroup(groupID int) (types.DeviceSSHSettings, error)
+	UpsertSSHSettings(groupID int, fields types.DeviceSSHSettings) (types.DeviceSSHSettings, error)
+	DeleteSSHSettings(groupID int) error
+	ResolveEffectiveSSHSettings(groupID int) (types.EffectiveDeviceSSHSettings, error)
+	ResolveEffectiveSSHSettingsForDevice(deviceID int) (types.EffectiveDeviceSSHSettings, error)
+}
+
+type DeviceWirelessSettingsStore interface {
+	GetWirelessSettingsByGroup(groupID int) (types.DeviceWirelessSettings, error)
+	UpsertWirelessSettings(groupID int, fields types.DeviceWirelessSettings) (types.DeviceWirelessSettings, error)
+	DeleteWirelessSettings(groupID int) error
+	ResolveEffectiveWirelessSettings(groupID int) (types.EffectiveDeviceWirelessSettings, error)
+	ResolveEffectiveWirelessSettingsForDevice(deviceID int) (types.EffectiveDeviceWirelessSettings, error)
+}
+
+// OnlineTransitionStore backs Roadmap.md's B11 history side - one row per
+// offline period (types.OnlineTransition), written by DeviceStore.
+// SetDeviceOnline/SetDeviceOffline, read back by the device online-history
+// API (GET /api/stats_device/{id}/timeseries/online), purged by internal/cleanup's
+// online-transition-retention job.
+type OnlineTransitionStore interface {
+	// ListOnlineTransitions returns every transition for deviceID that
+	// overlaps [from, to) - including a still-open one (CameBackOnlineAt
+	// nil, i.e. currently offline), which by definition has no upper bound
+	// yet and so always overlaps any to.
+	ListOnlineTransitions(deviceID int, from, to time.Time) ([]types.OnlineTransition, error)
+	// DeleteOnlineTransitionsOlderThan purges only already-closed
+	// transitions (CameBackOnlineAt set) whose CameBackOnlineAt predates
+	// cutoff - an open (still-ongoing) transition is never purged
+	// regardless of how old WentOfflineAt is, so a long-dead device doesn't
+	// silently lose its "still offline since X" record.
+	DeleteOnlineTransitionsOlderThan(cutoff time.Time) (int64, error)
+}
+
+// SawtoothStore backs types.StatSawtooth - the compressed turning-point
+// history of a resetting counter (uptime in seconds since boot), written by
+// mqttservice.recordUptimeSawtooth, read back by the device sawtooth API
+// (GET /api/stats_device/{id}/sawtooth/{metric}).
+type SawtoothStore interface {
+	// GetLatest returns the most recent turning point for a device+metric,
+	// or ErrNotFound if the device has never reported it.
+	GetLatest(deviceID int, metricType string) (types.StatSawtooth, error)
+	// List returns the whole turning-point history, oldest first.
+	List(deviceID int, metricType string) ([]types.StatSawtooth, error)
+	// Insert appends a new turning point.
+	Insert(deviceID int, metricType string, value float64, at time.Time) error
+	// Update advances an existing turning point (the trailing "current" row)
+	// in place.
+	Update(id int, value float64, at time.Time) error
+}

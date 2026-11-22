@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { applyBlockedReason, connectionState, CONTACT_LOST_AFTER_MS, OFFLINE_AFTER_MS } from './device.ts';
+
+const NOW = Date.parse('2026-10-31T18:00:00Z');
+const ago = (ms: number) => new Date(NOW - ms).toISOString();
+
+test('a recent heartbeat is online, even if the broker already saw the disconnect', () => {
+	assert.equal(connectionState({ online: false, last_heartbeat_at: ago(2_000) }, NOW), 'online');
+});
+
+test('the state changes exactly at the contact-lost and offline thresholds', () => {
+	const at = (ms: number) => connectionState({ online: true, last_heartbeat_at: ago(ms) }, NOW);
+	assert.equal(at(CONTACT_LOST_AFTER_MS), 'online');
+	assert.equal(at(CONTACT_LOST_AFTER_MS + 1), 'contact_lost');
+	assert.equal(at(OFFLINE_AFTER_MS), 'contact_lost');
+	assert.equal(at(OFFLINE_AFTER_MS + 1), 'offline');
+});
+
+test('the thresholds are 30 s and 2 min', () => {
+	assert.equal(CONTACT_LOST_AFTER_MS, 30_000);
+	assert.equal(OFFLINE_AFTER_MS, 120_000);
+});
+
+test('a heartbeat in the future (clock skew) counts as online', () => {
+	assert.equal(connectionState({ online: false, last_heartbeat_at: ago(-5_000) }, NOW), 'online');
+});
+
+test('an unparseable heartbeat time does not flag the device', () => {
+	assert.equal(connectionState({ online: true, last_heartbeat_at: 'garbage' }, NOW), 'online');
+});
+
+test('without any heartbeat the connect flag decides', () => {
+	assert.equal(connectionState({ online: true }, NOW), 'online');
+	assert.equal(connectionState({ online: false }, NOW), 'offline');
+	assert.equal(connectionState({}, NOW), 'offline');
+});
+
+test('apply is blocked for unmanaged, MAC-less and offline devices, with a reason', () => {
+	assert.match(applyBlockedReason({ online: true }), /hardware model/);
+	assert.match(applyBlockedReason({ model: 'm', online: true }), /MAC address/);
+	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff', online: false }), 'Device is offline');
+	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff', online: true }), '');
+	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff' }), 'Device is offline');
+});
+
+test('an unmanaged device is reported as such even while offline', () => {
+	assert.match(applyBlockedReason({ online: false }), /hardware model/);
+});
+
+test('reboot is blocked only while the device is offline', async () => {
+	const { rebootBlockedReason } = await import('./device.ts');
+	assert.equal(rebootBlockedReason({ online: true }), '');
+	assert.notEqual(rebootBlockedReason({ online: false }), '');
+	assert.notEqual(rebootBlockedReason({}), '');
+});
+
+test('rebootVerdict compares the uptime of the first later heartbeat with the time since the request', async () => {
+	const { rebootVerdict } = await import('./device.ts');
+	const req = NOW;
+	const hb = (afterMs: number, uptime: number) => ({
+		last_heartbeat_at: new Date(req + afterMs).toISOString(),
+		last_heartbeat_uptime: uptime
+	});
+	assert.equal(rebootVerdict(req, {}), 'pending');
+	assert.equal(rebootVerdict(req, hb(-5_000, 90_000)), 'pending'); // heartbeat from before the request
+	assert.equal(rebootVerdict(req, hb(60_000, 25)), 'confirmed');
+	assert.equal(rebootVerdict(req, hb(60_000, 90_000)), 'not_rebooted');
+});
+
+test('primaryIp prefers IPv4, then a non-VLAN interface, and is empty without addresses', async () => {
+	const { primaryIp, describeIps } = await import('./device.ts');
+	const v4 = (address: string, iface: string) => ({ address, interface: iface, family: 'ipv4' as const });
+	const v6 = { address: '2001:db8::1', interface: 'br-lan', family: 'ipv6' as const };
+	assert.equal(primaryIp({}), '');
+	assert.equal(primaryIp({ ip_addresses: [] }), '');
+	assert.equal(primaryIp({ ip_addresses: [v6] }), '2001:db8::1');
+	assert.equal(primaryIp({ ip_addresses: [v6, v4('10.0.0.2', 'br-lan')] }), '10.0.0.2');
+	assert.equal(primaryIp({ ip_addresses: [v4('10.9.0.2', 'br-vlan_ab12cd'), v4('10.0.0.2', 'br-lan')] }), '10.0.0.2');
+	assert.equal(primaryIp({ ip_addresses: [v4('10.9.0.2', 'br-vlan_ab12cd')] }), '10.9.0.2');
+	assert.deepEqual(describeIps({ ip_addresses: [v4('10.0.0.2', 'br-lan')] }), ['10.0.0.2 (br-lan)']);
+
+	// a configured static address wins, and is one entry with the reported one
+	const both = { ip_addresses: [v4('10.0.0.9', 'br-lan'), v4('10.0.0.2', 'br-lan')], static_ips: ['10.0.0.2'] };
+	assert.equal(primaryIp(both), '10.0.0.2');
+	assert.deepEqual(describeIps(both), ['10.0.0.2 (br-lan, static)', '10.0.0.9 (br-lan)']);
+	// configured but not reported (yet)
+	assert.deepEqual(describeIps({ static_ips: ['10.0.0.2'] }), ['10.0.0.2 (static, inactive)']);
+	assert.equal(primaryIp({ static_ips: ['10.0.0.2'] }), '10.0.0.2');
+});

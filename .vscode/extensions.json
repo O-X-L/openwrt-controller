@@ -1,0 +1,10 @@
+{
+        "recommendations": [
+                "golang.go",
+                "jinliming2.vscode-go-template",
+                "stylelint.vscode-stylelint",
+                "bradlc.vscode-tailwindcss",
+                "svelte.svelte-vscode",
+                "lextudio.restructuredtext"
+        ]
+}

@@ -1,0 +1,303 @@
+# Installing the OpenWRT-Controller System
+
+The controller is **one container**: the HTTPS API with the WebUI, the MQTT broker the devices connect to, and the background
+jobs, with SQLite as the database. Everything it keeps lives in one volume (`/data`). This page covers installing it,
+logging in, and onboarding devices. For what the parts do see [`Overview.md`](../Overview.md) and [`Design.md`](../Design.md).
+
+## Server Service
+
+### Requirements
+
+* A host with Docker (or Podman), reachable by your access points under a **DNS name or IP address** that stays
+  the same - devices are configured with it.
+* Two ports open towards the network: **8443/tcp** (WebUI and API, for you) and **8883/tcp** (MQTT over mutual TLS, for the
+  devices). The controller only ever *receives* connections from devices on 8883; devices need no inbound access.
+* Devices running **OpenWrt 25.12 or later** (the agent is an `apk` package; opkg-based releases are not supported) and a
+  hardware model the controller knows (see `server/backend/internal/config/openwrt_models`) - others are onboarded but stay
+  "unmanaged" (no config updates).
+* A device's clock should be right (NTP): its certificates have validity dates.
+
+### Install
+
+Build the image once, from the repository root (it builds the WebUI and the binary, which takes a few minutes):
+
+```sh
+git clone https://github.com/O-X-L/openwrt-controller /var/lib/openwrt-controller
+cd /var/lib/openwrt-controller
+docker build --network=host -t owrt-controller .
+```
+
+Put the settings into a file that only you can read. It holds secrets, so keep it secured.
+
+The three values are required:
+
+| Variable | What |
+|---|---|
+| `OWC_INITIAL_ADMIN_PWD_HASH` | The password you log in to the WebUI as `admin` with, stored as an Argon2 hash (generate with `scripts/hash-password.sh`). Used on the very first start to seed the admin; further users are created in the WebUI. To reset the admin password later, run `scripts/admin-password-reset.sh` (writes a new hash straight into the DB - no restart, no env var needed). |
+| `OWC_DEVICE_CONTROLLER_ENDPOINT` | The DNS name or IP address devices reach this host by. The server certificate is created for it and onboarding commands tell devices to connect to it. |
+| `OWC_DEVICE_ONBOARDING_PASSPHRASE` | Encrypts each onboarding command's configuration. You type it in on a device when onboarding it. Pick a long random one. |
+
+Other settings are further lines in the file - see [`Config.md`](Config.md) for every
+available environment variable and its default. **Afterwards you still have to configure the system
+settings and the global Wi-Fi country code in the WebUI - see "Required after the first start" below.** Then check it runs:
+
+
+```sh
+mkdir -p /etc/openwrt-controller
+chmod 700 /etc/openwrt-controller
+
+OWC_PWD_HASH="$(scripts/hash-password.sh)"
+
+cat > '/etc/openwrt-controller/config' <<EOF
+OWC_INITIAL_ADMIN_PWD_HASH=${OWC_PWD_HASH}
+OWC_DEVICE_CONTROLLER_ENDPOINT=controller.example.com
+OWC_DEVICE_ONBOARDING_PASSPHRASE=a long random passphrase
+EOF
+chmod 600 /etc/openwrt-controller/config
+```
+
+Add a data-directory and make sure the service-user UID can write to it:
+```sh
+mkdir -p /var/local/openwrt-controller/
+chown -R 10000:10000 /var/local/openwrt-controller/
+```
+
+Then start the container. The volume
+keeps the database and the PKI across restarts and updates:
+
+```sh
+docker run -d --name owrt-controller --restart unless-stopped \
+  -p 8443:8443 -p 8883:8883 --network=host \
+  -v /var/local/openwrt-controller:/data \
+  --env-file '/etc/openwrt-controller/config' \
+  owrt-controller
+```
+
+```sh
+docker logs owrt-controller           # "created the PKI", "API server starting"
+curl -k https://localhost:8443/healthz  # {"status":"ok", ...}
+
+# if you need to troubleshoot the container:
+docker run -it --rm --entrypoint=/bin/sh --network=host owrt-controller:latest
+```
+
+### What the first start does
+
+<details>
+
+* Creates the database (`<DATA-DIR>/controller_sqlite.db`) and seeds the admin user.
+* **Creates the controller's own PKI** in `<DATA-DIR>/pki` when it is not there yet: a root CA (`ca.crt`/`ca.key`), a sub-CA
+  (`subca.crt`/`subca.key`) that signs the device certificates, and a server certificate (`api.crt`/`api.key`) valid for
+  `OWC_DEVICE_CONTROLLER_ENDPOINT`, `localhost`, `127.0.0.1` and `OWC_TLS_EXTRA_HOSTNAMES`. Devices trust the **root CA**;
+  it is embedded in every onboarding command. Files that exist are never replaced.
+* Starts the API on 8443 (HTTPS) and the MQTT broker on 8883.
+
+If you already have a PKI you want to use, put `ca.crt`, `subca.crt`, `subca.key`, `api.crt` and `api.key` into the volume
+before the first start (the root CA's *key* is not needed); nothing is created
+then. Set `OWC_PKI_AUTO_INIT=false` to make a missing file an error instead of creating it.
+
+</details>
+
+### Opening the WebUI
+
+Open `https://<endpoint>:8443/` and log in as `admin` with the password you hashed above. Your browser warns about the certificate, because it is
+signed by the controller's own root CA.
+
+<details>
+
+Either accept it, or import the root CA into your browser/OS:
+
+```sh
+docker cp owrt-controller:/data/pki/ca.crt ./controller-root-ca.crt
+```
+
+Do **not** replace `api.crt`/`api.key` with a publicly trusted certificate: the same certificate is what the MQTT broker shows
+to devices, and devices only trust the controller's root CA. For a browser-trusted WebUI put a reverse proxy with a normal
+certificate in front of **8443 only** (devices keep talking to 8883 directly).
+
+</details>
+
+### Required after the first start
+
+> **Two things have to be configured in the WebUI before you onboard devices. Starting the container is not enough.**
+>
+> 1. **The system settings** (**Settings → System settings**): the *device controller endpoint*, the *device controller port*
+>    and the *device onboarding passphrase*. They are what every onboarding command is built from. In this installation the
+>    three values from the config-env-file fill them in, and the page then shows them as locked ("env var") - open the page and check that
+>    they are what your devices must use. While one is missing the page says **"Device onboarding is currently blocked"** and
+>    **Add device** cannot produce a command. Changing the endpoint or port later does *not* update devices that are already
+>    onboarded.
+> 2. **The Wi-Fi country code of the global group** (**Groups → global group → Wireless → Country code**, e.g. `DE`).
+>    It sets the allowed channels and transmit power, and the controller refuses to save the global group's wireless settings
+>    without one. Until it is set the Wireless tab shows a red banner, and **Apply** is refused for any device that has Wi-Fi
+>    networks ("wifi networks are configured but no country code is set"). Every other group inherits it.
+
+### First steps in the WebUI
+
+1. Do the two things above.
+2. **Groups**: set up the networks (SSIDs) under **Wireless**, the VLANs under **Network**, and the time zone, time servers and
+   logging under **System**, the SSH port, password logins and authorized keys under **SSH** - best on the global group, so
+   everything inherits it; sub-groups only override what differs.
+3. **Devices → Add device**: name it (and pick its group). The onboarding command appears **once**: copy it now.
+4. Onboard the device (next section). It shows up as *Online* within a few seconds of starting its agent.
+5. **Apply** on the device page sends the group's settings to the device.
+
+----
+
+## Onboarding a device
+
+Both ways below end the same: the agent (`controller-agent`) is installed and configured with the device's identity, certificates and the root CA.
+
+
+### Preparation
+
+1. The device needs to reach `OWC_DEVICE_CONTROLLER_ENDPOINT` on port 8883.
+
+2. The device needs to be able to resolve the controller-hostname.
+
+3. The device needs to run OpenWRT >25 and have the "`apk`" package-manager installed.
+
+4. To manage device-configuration, the device-model has to be supported! Else the agent is only monitoring the device.
+
+  For supported models see inside the repository: "`./supported_device_models/`"
+
+  We are happy to accept contributions for extending this list of supported models. Most only need a very minimal config added.
+
+### Option 1: Semi-Automated onboarding
+
+#### First-Time Setup
+
+1. Add your Repo-URL to the server-config first - `build_agent_repo.sh` reads `OWC_REPO_URL` from it, so the URL is not prompted for:
+
+  ```sh
+  echo 'OWC_REPO_URL=https://<YOUR-DOMAIN>:8444' >> /etc/openwrt-controller/config
+  ```
+
+2. Build the client-side agent-service package (uses the `OWC_REPO_URL` from step 1; without it there, the script prompts for the URL):
+
+  ```sh
+  cd /var/lib/openwrt-controller
+  bash scripts/build_agent_repo.sh
+  ```
+
+3. Restart the controller so the WebUI's onboarding command uses the new URL:
+
+  ```sh
+  docker restart owrt-controller
+  ```
+
+4. Install a webserver like nginx to serve the apk-repository:
+
+  ```sh
+  apt install -y nginx
+  systemctl enable --now nginx
+  cp /var/lib/openwrt-controller/examples/nginx.conf /etc/nginx/sites-available/openwrt-controller
+  # modify nginx-site config as needed/wanted
+  ln -s /etc/nginx/sites-available/openwrt-controller /etc/nginx/sites-enabled/
+  systemctl restart nginx
+  ```
+
+5. Ensure client-devices can access the repository over HTTPS (firewall etc): `curl --insecure -v https://<YOUR-DOMAIN>:8444/setup.sh`
+
+#### Onboarding devices
+
+1. Add the new device over the WebUI and copy the whole onboarding-command
+
+2. Paste the whole onboarding-command into the shell of the new device
+
+#### How-to change the Repository
+
+If the server-side repository was moved to a new domain or has a new (*internal / self-signed*) server-certificate - you will have to update the repository on all client-devices!
+
+You can do it like this:
+
+1. Server-side - regenerate the repository-files & agent-package (set/update `OWC_REPO_URL` in `/etc/openwrt-controller/config` first if the URL changed - the script reads it from there, no prompt):
+
+  ```sh
+  cd /var/lib/openwrt-controller
+  bash scripts/build_agent_repo.sh
+  docker restart owrt-controller
+  ```
+
+2. Client-side - download the repo-update script and run it:
+
+  ```sh
+  apk update
+  apk add curl
+  curl -sSL --insecure 'https://openwrt.internal:8444/update_repo.sh' -o /tmp/update_repo.sh
+  sh /tmp/update_repo.sh
+  apk add controller-agent
+  apk upgrade controller-agent
+  /etc/init.d/controller-agent restart
+  ```
+
+----
+
+### Option 2: Manual onboarding
+
+1. Once per release you have to build the new agent-package on your controller system:
+
+  ```sh
+  # enter the directory containing the source-code repository
+  cd /var/lib/openwrt-controller/
+
+  # ensure you have docker or podman installed!
+  bash scripts/build_device_package.sh
+
+  # afterward you can find the installer-package at:
+  ls -l ./build/pkg/
+  ```
+
+2. Transfer these files to "`/tmp/`" on the device that should be onboarded:
+
+  * `./build/pkg/controller-agent-<VERSION>.apk`
+  * `./client/setup_local.sh`
+
+  Example:
+  
+    ```sh
+    scp -O -P22 ./controller-agent-1.1.1-r1.apk root@<DEVICE-IP>:/tmp/
+    scp -O -P22 ./setup_local.sh root@<DEVICE-IP>:/tmp/
+    ```
+
+3. Create a file called "`onboarding.txt`" to contain the onboarding-config-blob
+
+  (*the text inside the onboarding-command between "`echo `" and "` | sh /tmp/setup.sh`"*)
+
+
+4. Copy that "`onboarding.txt`" also to "`/tmp/`" on the device (*or create it there in the first place*)
+
+5. Start the onboarding-script and provide the "`onboarding passphrase`" when you are promted for it:
+
+  ```sh
+  cat /tmp/onboarding.txt | sh /tmp/setup_local.sh
+  ```
+
+
+### Troubleshooting Onbording-Issues
+
+* Make sure the device can resolve the controller-hostname and is able to connect to it.
+
+  If DNS-resolution is not yet working - you can also add the controller-hostname to "`/etc/hosts`"
+
+* Follow logs on OpenWRT device in realtime (*not saved; no history*) => "`logread -f`"
+
+
+### After a firmware upgrade
+
+`sysupgrade` keeps the agent's configuration and certificates (agent 1.1.1 and later), but not the package itself.
+Reinstall it on the device and it reconnects as the same device - no new onboarding:
+
+```sh
+apk update && apk add controller-agent
+```
+
+(The repo's CA cert survives in `/etc/ssl/certs/ca-certificates.crt`, which the agent package keeps across `sysupgrade`.)
+
+Without the internet (manual onboarding above), copy the `.apk` over again and `apk add /tmp/controller-agent-<VERSION>.apk`.
+
+### After onboarding
+
+The device appears in **Devices**. Its hardware model, MAC address, CPU cores and IP addresses are reported by the agent within
+a minute or two. If the model is not supported it stays *unmanaged* and cannot be configured. Use **Apply** on the device page
+to send it the group's settings; **Reboot** restarts it.

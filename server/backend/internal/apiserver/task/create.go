@@ -1,0 +1,186 @@
+package task
+
+import (
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+
+	"github.com/go-playground/validator/v10"
+
+	"controller/internal/config"
+	"controller/internal/db"
+	"controller/internal/httputil"
+	"controller/internal/mqttservice"
+	tasks_mgmt "controller/internal/tasks/mgmt"
+	"controller/internal/types"
+	"controller/internal/util"
+)
+
+// HandleCreateGeneric dispatches a handle_generic_task message, see
+// Design.md's "Tasks" section.
+func HandleCreateGeneric(store *db.DataStore, v *validator.Validate, publisher mqttservice.Publisher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		deviceID, err := httputil.IntPathValue(r, "id")
+		if err != nil {
+			http.Error(w, "Invalid device id", http.StatusBadRequest)
+			return
+		}
+
+		var req types.GenericTaskRequest
+		if err = json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+		if err = v.Struct(req); err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+
+		taskID := util.GenerateHexID(8)
+		payload := types.AgentTaskPayload{ID: taskID, Task: req.Task, Triggers: req.Triggers, Persist: req.Persist}
+		payloadJSON, err := json.Marshal(payload)
+		if err != nil {
+			http.Error(w, "Failed to build task", http.StatusInternalServerError)
+			return
+		}
+
+		respondWithDispatch(w, store, publisher, deviceID, config.TASK_KIND_GENERIC, taskID, string(payloadJSON), false)
+	}
+}
+
+// HandleCreateConfig dispatches a handle_config_update message, see
+// Design.md's "Config-Update" section.
+func HandleCreateConfig(store *db.DataStore, v *validator.Validate, publisher mqttservice.Publisher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		deviceID, err := httputil.IntPathValue(r, "id")
+		if err != nil {
+			http.Error(w, "Invalid device id", http.StatusBadRequest)
+			return
+		}
+
+		var req types.ConfigUpdateRequest
+		if err = json.NewDecoder(r.Body).Decode(&req); err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+		if err = v.Struct(req); err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+
+		taskID := util.GenerateHexID(8)
+		payload := types.AgentConfigPayload{ID: taskID, Files: req.Files, Apply: req.Apply, Verify: req.Verify}
+		payloadJSON, err := json.Marshal(payload)
+		if err != nil {
+			http.Error(w, "Failed to build task", http.StatusInternalServerError)
+			return
+		}
+
+		respondWithDispatch(w, store, publisher, deviceID, config.TASK_KIND_CONFIG, taskID, string(payloadJSON), true)
+	}
+}
+
+// HandleCreateReboot reboots a device: an ordinary handle_generic_task whose
+// command is tasks_mgmt.TASK_COMMAND_REBOOT (`reboot && sleep 30`) - the sleep keeps
+// the shell alive until the reboot actually kills it, since `reboot` returns
+// before the device goes down; without it the agent's "end" event would fire
+// early and mark the task finished before the reboot). Persisted on the device,
+// so that the agent can report the task as done after the system came back (it
+// sends the end event "System rebooted during task execution", rc 0 - see
+// docs_dev/client/agent.md's "Recovery after a reboot or restart"). Allowed for an
+// unmanaged device too (it has no config to resolve), but not for one that is
+// offline: a publish to it would be lost without a trace (Roadmap.md's E17),
+// and a reboot is a one-shot action the user is waiting for.
+func HandleCreateReboot(store *db.DataStore, publisher mqttservice.Publisher) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		deviceID, err := httputil.IntPathValue(r, "id")
+		if err != nil {
+			http.Error(w, "Invalid device id", http.StatusBadRequest)
+			return
+		}
+
+		d, err := store.Device.GetDeviceByID(deviceID)
+		if errors.Is(err, db.ErrNotFound) {
+			http.Error(w, "Device not found", http.StatusNotFound)
+			return
+		}
+		if err != nil {
+			slog.Error("failed to load device", "device_id", deviceID, "error", err)
+			http.Error(w, "Failed to reboot device", http.StatusInternalServerError)
+			return
+		}
+		if !publisher.IsDeviceConnected(d.ConnectID) {
+			http.Error(w, "Device is offline - the reboot would be lost", http.StatusConflict)
+			return
+		}
+
+		taskID := util.GenerateHexID(8)
+		payload := types.AgentTaskPayload{ID: taskID, Task: tasks_mgmt.TASK_COMMAND_REBOOT, Triggers: []string{"start", "end"}, Persist: true}
+		payloadJSON, err := json.Marshal(payload)
+		if err != nil {
+			http.Error(w, "Failed to build task", http.StatusInternalServerError)
+			return
+		}
+
+		respondWithDispatch(w, store, publisher, deviceID, config.TASK_KIND_GENERIC, taskID, string(payloadJSON), false)
+	}
+}
+
+// respondWithDispatch is shared by both handlers above: it stores the task
+// under the pre-generated taskID (so the response body's task_id always
+// matches the ID embedded in the outbound MQTT payload) and reports the
+// dispatch outcome. requireManaged gates config-update dispatch on the
+// device having a hardware model linked (types.Device.Model's doc
+// comment) - HandleCreateGeneric passes false since monitoring/ad-hoc
+// generic tasks are unaffected by "unmanaged," only config-changes are.
+func respondWithDispatch(w http.ResponseWriter, store *db.DataStore, publisher mqttservice.Publisher, deviceID int, kind, taskID, payloadJSON string, requireManaged bool) {
+	e, err := store.Device.GetDeviceByID(deviceID)
+	if errors.Is(err, db.ErrNotFound) {
+		http.Error(w, "Device not found", http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		slog.Error("failed to load device", "device_id", deviceID, "error", err)
+		http.Error(w, "Failed to dispatch task", http.StatusInternalServerError)
+		return
+	}
+	if requireManaged && e.Model == nil {
+		http.Error(w, "Device has no hardware model linked - config updates are unavailable until it reports a supported model", http.StatusBadRequest)
+		return
+	}
+
+	t, err := store.Task.AddTask(taskID, deviceID, kind, payloadJSON, "")
+	if err != nil {
+		slog.Error("failed to store task", "task_id", taskID, "error", err)
+		http.Error(w, "Failed to dispatch task", http.StatusInternalServerError)
+		return
+	}
+
+	if err = publisher.Publish(e.ConnectID, kind, payloadJSON); err != nil {
+		slog.Error("failed to publish task", "task_id", taskID, "device_id", deviceID, "error", err)
+		// A real Publish error is positive proof the task was never
+		// delivered - mark it failed immediately rather than leaving it at
+		// "queued" forever (distinct from the case a nil Publish error
+		// still means zero clients received it, Roadmap.md's E17).
+		if setErr := store.Task.SetTaskStatus(taskID, config.TASK_STATUS_FAILED); setErr != nil {
+			slog.Error("failed to mark task failed after publish error", "task_id", taskID, "error", setErr)
+		} else {
+			t.Status = config.TASK_STATUS_FAILED
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusAccepted)
+		json.NewEncoder(w).Encode(t)
+		return
+	}
+
+	if err = store.Task.SetTaskStatus(taskID, config.TASK_STATUS_DISPATCHED); err != nil {
+		slog.Error("failed to mark task dispatched", "task_id", taskID, "error", err)
+	} else {
+		t.Status = config.TASK_STATUS_DISPATCHED
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusCreated)
+	json.NewEncoder(w).Encode(t)
+}

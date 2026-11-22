@@ -1,0 +1,16 @@
+{{/*
+    Go text/template. Expected data root (all values pre-resolved):
+
+        Settings    types.EffectiveDeviceSSHSettings
+
+    See server/backend/internal/types/device_ssh_settings.go.
+*/}}
+# MANAGED BY OPENWRT-CONTROLLER! DO NOT MODIFY MANUALLY!
+
+# OpenWRT docs: https://openwrt.org/docs/guide-user/base-system/dropbear
+
+config dropbear
+        option enable '{{if .Settings.Enabled}}1{{else}}0{{end}}'
+        option Port '{{.Settings.Port}}'
+        option PasswordAuth '{{if .Settings.PasswordAuth}}on{{else}}off{{end}}'
+        option RootPasswordAuth '{{if .Settings.RootPasswordAuth}}on{{else}}off{{end}}'

@@ -1,0 +1,6 @@
+# The real WebUI build (server/frontend/, `npm run build`) is a generated
+# artifact - same convention as this repo's top-level build/ directory.
+# Only the placeholder that lets `go:embed` compile on a fresh checkout is
+# tracked.
+dist/*
+!dist/.gitkeep

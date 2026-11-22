@@ -1,0 +1,137 @@
+{{/*
+    See server/backend/internal/types/device_wireless_settings.go.
+*/}}
+# MANAGED BY OPENWRT-CONTROLLER! DO NOT MODIFY MANUALLY!
+
+# OpenWRT docs: https://openwrt.org/docs/guide-user/network/wifi/basic
+{{- if .Model.Wifi2GDevicePath}}
+
+config wifi-device 'radio_2g'
+        option type 'mac80211'
+        option path '{{.Model.Wifi2GDevicePath}}'
+        option country '{{uci .Settings.CountryCode}}'
+        option country_ie '1'
+        option disabled '{{if .Settings.Wifi2GDisabled}}1{{else}}0{{end}}'
+        option log_level '{{.Settings.LogLevel}}'
+{{-   if .Settings.Wifi2GHTMode}}
+        option htmode '{{uci .Settings.Wifi2GHTMode}}'
+{{-   end}}
+        option channel 'auto'
+{{-   if .Settings.Wifi2GChannels}}
+        option channels '{{range $i, $c := .Settings.Wifi2GChannels}}{{if $i}} {{end}}{{$c}}{{end}}'
+{{-   end}}
+{{- end}}
+{{- if .Model.Wifi5GDevicePath}}
+
+config wifi-device 'radio_5g'
+        option type 'mac80211'
+        option path '{{.Model.Wifi5GDevicePath}}'
+        option band '5g'
+        option country '{{uci .Settings.CountryCode}}'
+        option country_ie '1'
+        option disabled '{{if .Settings.Wifi5GDisabled}}1{{else}}0{{end}}'
+        option log_level '{{.Settings.LogLevel}}'
+{{-   if .Settings.Wifi5GHTMode}}
+        option htmode '{{uci .Settings.Wifi5GHTMode}}'
+{{-   end}}
+        option channel 'auto'
+{{-    if .Settings.Wifi5GChannels}}
+        option channels '{{range $i, $c := .Settings.Wifi5GChannels}}{{if $i}} {{end}}{{$c}}{{end}}'
+{{-   end}}
+{{- end}}
+{{- if .Model.Wifi6GDevicePath}}
+
+config wifi-device 'radio_6g'
+        option type 'mac80211'
+        option path '{{.Model.Wifi6GDevicePath}}'
+        option band '6g'
+        option country '{{uci .Settings.CountryCode}}'
+        option country_ie '1'
+        option disabled '{{if .Settings.Wifi6GDisabled}}1{{else}}0{{end}}'
+        option log_level '{{.Settings.LogLevel}}'
+{{-   if .Settings.Wifi6GHTMode}}
+        option htmode '{{uci .Settings.Wifi6GHTMode}}'
+{{-   end}}
+        option channel 'auto'
+{{-   if .Settings.Wifi6GChannels}}
+        option channels '{{range $i, $c := .Settings.Wifi6GChannels}}{{if $i}} {{end}}{{$c}}{{end}}'
+{{-   end}}
+{{- end}}
+{{- range .Settings.WIFIs}}
+{{-   $wifi := .}}
+{{-   if and $wifi.Wifi2G $.Model.Wifi2GDevicePath}}
+
+config wifi-iface 'wifi_{{uci $wifi.UID}}_2g'
+        option device 'radio_2g'
+        option mode 'ap'
+{{-     if $wifi.NetworkUntagged}}
+        option network 'untagged'
+{{-     else}}
+        option network 'vlan_{{uci $wifi.NetworkVLANUID}}'
+{{-     end}}
+        option isolate '{{if $wifi.Isolate}}1{{else}}0{{end}}'
+        option bridge_isolate '{{if $wifi.Isolate}}1{{else}}0{{end}}'
+
+        option ssid '{{uci $wifi.SSID}}'
+        option hidden '{{if $wifi.Hidden}}1{{else}}0{{end}}'
+        option key '{{uci $wifi.Key}}'
+        option encryption '{{uci $wifi.Encryption}}'
+
+{{-   if ne $wifi.MACFilterType "disable" }}
+        option macfilter '{{uci $wifi.MACFilterType}}'
+{{-   end}}
+{{-   if $wifi.MACFilterList}}
+        option maclist '{{range $i, $m := $wifi.MACFilterList}}{{if $i}} {{end}}{{uci $m}}{{end}}'
+{{-   end}}
+{{- end}}
+{{- if and $wifi.Wifi5G $.Model.Wifi5GDevicePath}}
+
+config wifi-iface 'wifi_{{uci $wifi.UID}}_5g'
+        option device 'radio_5g'
+        option mode 'ap'
+{{-   if $wifi.NetworkUntagged}}
+        option network 'untagged'
+{{-   else}}
+        option network 'vlan_{{uci $wifi.NetworkVLANUID}}'
+{{-   end}}
+        option isolate '{{if $wifi.Isolate}}1{{else}}0{{end}}'
+        option bridge_isolate '{{if $wifi.Isolate}}1{{else}}0{{end}}'
+
+        option ssid '{{uci $wifi.SSID}}'
+        option hidden '{{if $wifi.Hidden}}1{{else}}0{{end}}'
+        option key '{{uci $wifi.Key}}'
+        option encryption '{{uci $wifi.Encryption}}'
+
+{{-   if ne $wifi.MACFilterType "disable" }}
+        option macfilter '{{uci $wifi.MACFilterType}}'
+{{-   end}}
+{{-   if $wifi.MACFilterList}}
+        option maclist '{{range $i, $m := $wifi.MACFilterList}}{{if $i}} {{end}}{{uci $m}}{{end}}'
+{{-   end}}
+{{- end}}
+{{- if and $wifi.Wifi6G $.Model.Wifi6GDevicePath}}
+
+config wifi-iface 'wifi_{{uci $wifi.UID}}_6g'
+        option device 'radio_6g'
+        option mode 'ap'
+{{-   if $wifi.NetworkUntagged}}
+        option network 'untagged'
+{{-   else}}
+        option network 'vlan_{{uci $wifi.NetworkVLANUID}}'
+{{-   end}}
+        option isolate '{{if $wifi.Isolate}}1{{else}}0{{end}}'
+        option bridge_isolate '{{if $wifi.Isolate}}1{{else}}0{{end}}'
+
+        option ssid '{{uci $wifi.SSID}}'
+        option hidden '{{if $wifi.Hidden}}1{{else}}0{{end}}'
+        option key '{{uci $wifi.Key}}'
+        option encryption '{{uci $wifi.Encryption}}'
+
+{{-   if ne $wifi.MACFilterType "disable" }}
+        option macfilter '{{uci $wifi.MACFilterType}}'
+{{-   end}}
+{{-   if $wifi.MACFilterList}}
+        option maclist '{{range $i, $m := $wifi.MACFilterList}}{{if $i}} {{end}}{{uci $m}}{{end}}'
+{{-   end}}
+{{- end}}
+{{- end}}

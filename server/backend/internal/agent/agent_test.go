@@ -1,0 +1,82 @@
+package agent
+
+import "testing"
+
+func TestParseVersion(t *testing.T) {
+	cases := []struct {
+		in      string
+		wantOK  bool
+		wantVer semver
+	}{
+		{"1.2.0", true, semver{1, 2, 0}},
+		{"1.1.1", true, semver{1, 1, 1}},
+		{"1.1.0", true, semver{1, 1, 0}},
+		{"1.2", true, semver{1, 2, 0}},
+		{"2", true, semver{2, 0, 0}},
+		{"1.2.0-r1", true, semver{1, 2, 0}},
+		{"", false, semver{}},
+		{"garbage", false, semver{}},
+		{"1.x.0", false, semver{}},
+		{"1.2.3.4", false, semver{}},
+	}
+	for _, c := range cases {
+		got, ok := parseVersion(c.in)
+		if ok != c.wantOK {
+			t.Errorf("parseVersion(%q) ok = %v, want %v", c.in, ok, c.wantOK)
+			continue
+		}
+		if ok && got != c.wantVer {
+			t.Errorf("parseVersion(%q) = %+v, want %+v", c.in, got, c.wantVer)
+		}
+	}
+}
+
+func TestClassify(t *testing.T) {
+	cases := []struct {
+		device   string
+		expected string
+		want     Status
+	}{
+		{"1.2.0", "1.2.0", StatusUpToDate},
+		{"1.2.0-r1", "1.2.0", StatusUpToDate},
+		{"1.2.3", "1.2.0", StatusUpToDate}, // ahead (unusual)
+		{"1.3.0", "1.2.0", StatusUpToDate}, // ahead on the minor
+		{"2.0.0", "1.2.0", StatusUpToDate}, // ahead on the major
+
+		{"1.2.1", "1.2.3", StatusUpdateAvailable},
+		{"1.2.0", "1.2.1", StatusUpdateAvailable},
+
+		{"1.1.9", "1.2.0", StatusOutdated},
+		{"1.0.0", "1.2.0", StatusOutdated},
+
+		{"0.9.0", "1.2.0", StatusVeryOld},
+		{"0.1.0", "1.2.0", StatusVeryOld},
+
+		{"", "1.2.0", StatusUnknown},
+		{"garbage", "1.2.0", StatusUnknown},
+		{"1.2.0", "", StatusUnknown},
+		{"1.2.0", "garbage", StatusUnknown},
+	}
+	for _, c := range cases {
+		if got := classify(c.device, c.expected); got != c.want {
+			t.Errorf("classify(%q, %q) = %q, want %q", c.device, c.expected, got, c.want)
+		}
+	}
+}
+
+func TestClassifyAgainstExpected(t *testing.T) {
+	// The real expected version is a fixed constant; sanity-check the tiers
+	// that can actually occur against it.
+	if got := Classify(ExpectedVersion); got != StatusUpToDate {
+		t.Errorf("Classify(ExpectedVersion) = %q, want %q", got, StatusUpToDate)
+	}
+	if got := Classify("1.1.1"); got != StatusOutdated {
+		t.Errorf("Classify(\"1.1.1\") = %q, want %q", got, StatusOutdated)
+	}
+	if got := Classify("0.9.0"); got != StatusVeryOld {
+		t.Errorf("Classify(\"0.9.0\") = %q, want %q", got, StatusVeryOld)
+	}
+	if got := Classify(""); got != StatusUnknown {
+		t.Errorf("Classify(\"\") = %q, want %q", got, StatusUnknown)
+	}
+}

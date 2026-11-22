@@ -1,0 +1,44 @@
+# The controller as a single container - see ../docs_dev/Install.md (the primary way there is a plain
+# `docker run`; this file is the alternative).
+#
+#   cp .env.example .env     # then edit it
+#   docker compose up -d --build
+#
+# State (database, PKI) lives in the "controller-data" volume: back it up.
+
+name: owrt-controller
+
+services:
+  controller:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+    image: owrt-controller:latest
+    container_name: owrt-controller
+    restart: unless-stopped
+    environment:
+      # first start only: the admin password (an Argon2 hash - generate with scripts/hash-password.sh)
+      OWC_INITIAL_ADMIN_PWD_HASH: ${OWC_INITIAL_ADMIN_PWD_HASH:?set OWC_INITIAL_ADMIN_PWD_HASH in .env (from scripts/hash-password.sh)}
+      # the name devices connect to - the server certificate is created for it
+      OWC_DEVICE_CONTROLLER_ENDPOINT: ${OWC_DEVICE_CONTROLLER_ENDPOINT:?set OWC_DEVICE_CONTROLLER_ENDPOINT in .env (the DNS name or IP address devices reach this host by)}
+      OWC_DEVICE_CONTROLLER_PORT: ${OWC_DEVICE_CONTROLLER_PORT:-8883}
+      # protects the onboarding commands in transit; typed in on the device when onboarding
+      OWC_DEVICE_ONBOARDING_PASSPHRASE: ${OWC_DEVICE_ONBOARDING_PASSPHRASE:?set OWC_DEVICE_ONBOARDING_PASSPHRASE in .env}
+      # more names/IPs the server certificate has to be valid for (e.g. the name you open the WebUI with)
+      OWC_TLS_EXTRA_HOSTNAMES: ${OWC_TLS_EXTRA_HOSTNAMES:-}
+      # only if you host the agent's apk repo yourself (see docs_dev/Install.md)
+      OWC_REPO_URL: ${OWC_REPO_URL:-https://openwrt.internal:8444}
+      # the controller's own HTTPS listener serving the agent apk repo's static files
+      OWC_REPO_LISTENER: ${OWC_REPO_LISTENER:-0.0.0.0:8444}
+      OWC_PATH_APKREPO: ${OWC_PATH_APKREPO:-/var/www/openwrt_controller_repo/}
+    volumes:
+      - controller-data:/data
+      - ${OWC_REPO_HOST_DIR:-./repo}:/var/www/openwrt_controller_repo
+    ports:
+      - "${OWC_WEB_PORT:-8443}:8443"   # WebUI + API (HTTPS)
+      - "${OWC_REPO_PORT:-8444}:8444"  # agent apk repo (HTTPS)
+      - "${OWC_MQTT_PORT:-8883}:8883"  # devices (MQTT over mutual TLS)
+
+volumes:
+  controller-data:
+    name: owrt-controller-data   # the same volume as `docker run -v owrt-controller-data:/data`

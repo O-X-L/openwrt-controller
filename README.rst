@@ -15,9 +15,7 @@ Intro
 
 The controller manages OpenWRT devices from one server.
 
-.. note::
-
-  Currently this project is focused on controling wireless-accesspoint devices.
+**Note**: Currently this project is focused on controling wireless-accesspoint devices.
 
 * **Controller (server)**:
 

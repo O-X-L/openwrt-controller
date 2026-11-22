@@ -1,0 +1,13 @@
+*
+!server/backend
+!server/frontend
+!client/package/controller-agent
+!test/e2e/device
+server/frontend/node_modules
+server/frontend/.svelte-kit
+server/frontend/.npm-home
+server/backend/.gocache
+server/backend/web/dist/*
+!server/backend/web/dist/.gitkeep
+server/backend/*.db
+server/backend/*.pid

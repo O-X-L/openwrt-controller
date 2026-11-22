@@ -1,0 +1,41 @@
+{{/*
+    Go text/template. Expected data root (all values pre-resolved - no nil
+    pointers, defaults/inheritance already applied upstream):
+
+        Device.ID   int    - this device's server-assigned ID
+        Device.Name string
+        Settings    types.EffectiveDeviceSystemSettings
+
+    See server/backend/internal/types/device_system_settings.go.
+*/}}
+# MANAGED BY OPENWRT-CONTROLLER! DO NOT MODIFY MANUALLY!
+
+# OpenWRT docs: https://openwrt.org/docs/guide-user/base-system/system_configuration
+
+config system 'system'
+        option hostname '{{ .Device.Kind }}{{ with sanitizeHostname .Device.Name }}-{{ . }}{{ end }}'
+        option description 'Agent #{{.Device.ID}}: {{uci .Device.Name}}'
+
+        option timezone '{{uci .Settings.Timezone}}'
+        option zonename '{{uci .Settings.TimezoneName}}'
+        option urandom_seed '{{uci .Settings.URandomSeedFile}}'
+        option ttylogin '{{if .Settings.RequireConsoleLogin}}1{{else}}0{{end}}'
+{{- if .Settings.SyslogForwarding}}
+        option log_remote '1'
+        option log_proto '{{uci .Settings.SyslogProtocol}}'
+        option log_ip '{{uci .Settings.SyslogServerIP}}'
+        option log_port '{{.Settings.SyslogServerPort}}'
+        option log_trailer_null '{{if .Settings.SyslogTCPTrailerNull}}1{{else}}0{{end}}'
+{{- if .Settings.SyslogPrefix}}
+        option log_prefix '{{uci .Settings.SyslogPrefix}}'
+{{- end}}
+{{- end}}
+        option conloglevel '{{.Settings.LogLevelKernel}}'
+        option cronloglevel '{{.Settings.LogLevelCron}}'
+
+config timeserver 'ntp'
+        option enabled '1'
+        option enable_server '0'
+{{- range .Settings.Timeservers}}
+        list server '{{uci .}}'
+{{- end}}

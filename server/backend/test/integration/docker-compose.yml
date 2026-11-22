@@ -1,0 +1,24 @@
+---
+# Minimal stack for the containerized integration tests: real Postgres,
+# plain (no mTLS - that's covered by the dev stack at
+# /workspace/dev/docker-compose.yml, not by this test suite). The MQTT
+# broker itself is embedded in-process by the code under test
+# (internal/mqttservice.EmbeddedBroker), so no separate broker container is
+# needed here. Ports are deliberately non-default so this can run alongside
+# the dev stack.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: controller_it_postgres
+    environment:
+      POSTGRES_USER: controller
+      POSTGRES_PASSWORD: test-secret
+      POSTGRES_DB: controller
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U controller"]
+      interval: 2s
+      timeout: 3s
+      retries: 20

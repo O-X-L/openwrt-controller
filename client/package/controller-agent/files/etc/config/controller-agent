@@ -1,0 +1,7 @@
+config agent 'main'
+    option server
+    option server_port 8883
+    option connect_id
+    option connect_key
+    option max_output_bytes 65536
+    option debug 0

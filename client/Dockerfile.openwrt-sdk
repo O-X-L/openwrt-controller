@@ -1,0 +1,39 @@
+# Base image for scripts/build_device_package.sh: a real, current OpenWrt
+# SDK (not the official `openwrt/sdk` Docker Hub image - its "snapshot" tag
+# is stale, confirmed 3+ years old via `podman inspect`, so it doesn't
+# reflect real apk-based building) plus the host build deps its Makefiles
+# need.
+#
+# The SDK tarball is NOT downloaded here: scripts/build_device_package.sh
+# downloads it once into a persistent host-side cache (build/sdk-cache/,
+# keyed by SDK_URL) and passes that directory as the build context. COPYing
+# the tarball in means the slow (~250MB) download survives `docker build
+# --no-cache` and image-layer prunes, and only re-runs when SDK_URL changes.
+# The extraction layer below is still cached by Docker as before.
+
+FROM docker.io/library/debian:13
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update -qq && apt-get install -y -qq \
+      curl zstd build-essential libncurses-dev zlib1g-dev gawk \
+      git gettext libssl-dev xsltproc rsync wget unzip python3 file fakeroot \
+    && rm -rf /var/lib/apt/lists/*
+
+# OpenWrt's own build system refuses to run as root.
+RUN useradd -m builduser
+
+# Pre-downloaded by scripts/build_device_package.sh; it sits in the build
+# context (build/sdk-cache/sdk.tar.zst).
+COPY sdk.tar.zst /tmp/sdk.tar.zst
+RUN mkdir -p /sdk \
+    && tar -I zstd -xf /tmp/sdk.tar.zst -C /sdk --strip-components=1 \
+    && rm /tmp/sdk.tar.zst \
+    && chown -R builduser /sdk
+
+USER builduser
+WORKDIR /sdk
+
+# Package-independent (doesn't need client/package/controller-agent to
+# exist yet), so it's done once here rather than on every build.
+RUN make defconfig >/dev/null

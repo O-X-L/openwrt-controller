@@ -1,0 +1,70 @@
+---
+
+services:
+  api:
+    build:
+      context: ../server/backend
+      dockerfile: Dockerfile
+    container_name: owrt_controller_api
+    restart: unless-stopped
+    # The image runs as uid 10001 (server/backend/Dockerfile), but the dev
+    # volumes (./sqlite, ./certs/clients) are owned by the invoking host user
+    # - run as that user so SQLite and client-cert writes don't hit "readonly".
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    environment:
+      OWC_WEB_LISTENER: 0.0.0.0:8443
+      OWC_TLS_ENABLED: ${OWC_TLS_ENABLED:-false}
+      OWC_PATH_DATA: /data
+      # dev default admin password is "dev-admin-password" (hash via scripts/hash-password.sh);
+      # $$ is compose's escaped literal dollar-sign in the argon2 hash string
+      OWC_INITIAL_ADMIN_PWD_HASH: ${OWC_INITIAL_ADMIN_PWD_HASH:-$$argon2d$$v=19$$m=65536,t=3,p=2$$UTcfFHVGziE3ral9iuBm4g$$/f5QoW8NgYKByaZtInjE9MKg2/OLXb8CF+xzvaiIHeE}
+      OWC_MQTT_LISTENER: 0.0.0.0:8883
+      OWC_DB_DRIVER: sqlite
+      OWC_DEVICE_CONTROLLER_ENDPOINT: ${OWC_DEVICE_CONTROLLER_ENDPOINT:-openwrt.internal}
+      OWC_DEVICE_CONTROLLER_PORT: "8883"
+      OWC_DEVICE_ONBOARDING_PASSPHRASE: ${OWC_DEVICE_ONBOARDING_PASSPHRASE:-dev-onboarding-passphrase}
+      OWC_MONITOR_INTERVAL_SECONDS: ${OWC_MONITOR_INTERVAL_SECONDS:-60}
+      OWC_DEV_FRONTEND_ORIGIN: http://localhost:5173  # allow requests from vite listener
+    volumes:
+      - ./certs/clients/:/data/pki/clients/:rw
+      - ./certs/subca.crt:/data/pki/subca.crt:ro
+      - ./certs/subca.key:/data/pki/subca.key:ro
+      - ./certs/api.crt:/data/pki/api.crt:ro
+      - ./certs/api.key:/data/pki/api.key:ro
+      - ./certs/ca.crt:/data/pki/ca.crt:ro
+      - ./sqlite/:/data/:rw
+    ports:
+      - "8443:8443"
+      - "8883:8883"
+    networks:
+      - owrt_controller
+
+  frontend:
+    image: docker.io/library/node:24-alpine
+    container_name: owrt_controller_frontend
+    working_dir: /app
+    environment:
+      HOME: /app/.npm-home
+      VITE_API_BASE: http://localhost:8443  # points to api-listener
+    volumes:
+      - ../server/frontend:/app
+    user: "${DOCKER_UID:-1000}:${DOCKER_GID:-1000}"
+    command: sh -c "[ -d node_modules ] || npm install; npm run dev -- --host"
+    ports:
+      - "5173:5173"
+    networks:
+      - owrt_controller
+
+  test-device:
+    build:
+      context: "$REPO_ROOT"
+      dockerfile: "${REPO_ROOT}/test/e2e/device/Dockerfile"
+      args:
+        # the OpenWrt release's rootfs image (scripts/dev/test_integration_e2e_device.sh builds + exports it)
+        ROOTFS_IMAGE: "${ROOTFS_IMAGE:-localhost/owrt-controller-test-rootfs:local}"
+    networks:
+      - owrt_controller
+
+networks:
+  owrt_controller:
+    driver: bridge
