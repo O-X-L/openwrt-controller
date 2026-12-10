@@ -6,9 +6,9 @@ Tests depend on the dev-certificates! Initialize them via: `bash scripts/dev/ini
 
 ----
 
-## AI Test-Tools
+## LLM/AI Test-Tools
 
-For the AI-environment see: /workspace/ai/Dockerfile
+For the AI-environment see: /workspace/dev/llm/DockerfileOpenCode
 
 DEV-Utils:
 

@@ -1,7 +1,7 @@
 FROM docker.io/library/debian:13
 
 # BUILD:
-#   docker build -t localhost/owrt-claude -f ./ai/DockerfileClaude --network=host --build-arg UID=$(id -u) --no-cache ./ai/
+#   docker build -t localhost/owrt-claude -f ./dev/llm/DockerfileClaude --network=host --build-arg UID=$(id -u) --no-cache ./dev/llm/
 # RUN:
 #   docker run -it --rm -v "$(pwd):/workspace:rw" localhost/owrt-claude:latest
 
@@ -39,7 +39,7 @@ RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go
 
 # Nested rootless podman: useradd's default subuid/subgid range (100000+)
 # lies outside the ID range this container's own user namespace has mapped
-# when started via scripts/dev/ai-container.sh (--userns=keep-id maps IDs
+# when started via scripts/dev/llm-container.sh (--userns=keep-id maps IDs
 # 0..~65536 only), which makes newuidmap fail with "Operation not permitted".
 # Pick a range inside that mapped range (and above the coder user's own ID).
 RUN echo "coder:10000:50000" > /etc/subuid \

@@ -13,7 +13,7 @@ then
   echo ''
   echo '### BUILDING ###'
   echo ''
-  "$CONTAINER_ENGINE" build -t localhost/owrt-opencode -f "${PATH_REPO}/ai/DockerfileOpenCode" --network=host  --build-arg UID=$(id -u) --no-cache "${PATH_REPO}/ai/"
+  "$CONTAINER_ENGINE" build -t localhost/owrt-dev-llm -f "${PATH_REPO}/dev/llm/DockerfileOpenCode" --network=host  --build-arg UID=$(id -u) --no-cache "${PATH_REPO}/dev/llm/"
 fi
 
 echo ''
@@ -22,9 +22,9 @@ echo ''
 mkdir -p "${PATH_REPO}/.opencode/repos/"
 chmod 700 "${PATH_REPO}/.opencode/"
 
-"$CONTAINER_ENGINE" run -it --rm --name "owrt-claude-$(date '+%s')" \
+"$CONTAINER_ENGINE" run -it --rm --name "owrt-dev-llm-$(date '+%s')" \
   --network=host \
   --privileged \
   -v "$(pwd):/workspace:rw" \
   -v "${PATH_REPO}/.opencode/:/home/coder/.local/:rw" $CONTAINER_ENGINE_ARGS \
-  localhost/owrt-opencode:latest
+  localhost/owrt-dev-llm:latest

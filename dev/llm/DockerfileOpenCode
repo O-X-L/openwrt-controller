@@ -1,7 +1,7 @@
 FROM docker.io/library/debian:13
 
 # BUILD:
-#   docker build -t localhost/owrt-opencode -f ./ai/DockerfileOpenCode --network=host  --build-arg UID=$(id -u) --no-cache ./ai/
+#   docker build -t localhost/owrt-opencode -f ./dev/llm/DockerfileOpenCode --network=host  --build-arg UID=$(id -u) --no-cache ./dev/llm/
 # RUN:
 #   docker run -it --rm -v "$(pwd):/workspace:rw" -v "$HOME/.local/share/opencode_owrt:/home/coder/.local/share/opencode" --network=host localhost/owrt-opencode:latest
 
@@ -21,11 +21,16 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     lua5.4 liblua5.4-dev \
     && python3 -m virtualenv /usr/local/bin/pyvenv \
     && /bin/bash -c "source /usr/local/bin/pyvenv/bin/activate && python3 -m pip install pyyaml yamllint sphinx sphinx-immaterial" \
-    && curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
-    && apt-get install -y --no-install-recommends nodejs \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --uid "$UID" --user-group --shell /bin/bash --home-dir /home/coder --create-home coder
+
+# Install nodeJS from official repo
+RUN curl -fsSL https://deb.nodesource.com/setup_24.x | bash - \
+    && apt-get install -y --no-install-recommends nodejs \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
 
 # Install Go from the official tarball
 RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go.tar.gz \
@@ -36,7 +41,7 @@ RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go
 
 # Nested rootless podman: useradd's default subuid/subgid range (100000+)
 # lies outside the ID range this container's own user namespace has mapped
-# when started via scripts/dev/ai-container.sh (--userns=keep-id maps IDs
+# when started via scripts/dev/llm-container.sh (--userns=keep-id maps IDs
 # 0..~65536 only), which makes newuidmap fail with "Operation not permitted".
 # Pick a range inside that mapped range (and above the coder user's own ID).
 RUN echo "coder:10000:50000" > /etc/subuid \
@@ -44,7 +49,8 @@ RUN echo "coder:10000:50000" > /etc/subuid \
 
 # Install OpenCode (replaces the previous run-deepseek-cli package).
 # The npm package `opencode-ai` provides the `opencode` binary.
-RUN npm install -g opencode-ai@latest
+RUN npm install -g opencode-ai@latest \
+    && npm cache clean --force
 
 WORKDIR /workspace
 

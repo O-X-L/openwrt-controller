@@ -148,8 +148,8 @@ scripts/                - top-level scripts.
 build/                  - gitignored build output (e.g. build/pkg/ from
                           build_device_package.sh). Not checked in.
 
-scripts/dev/ai-container.sh / ai/         - dev-container wrapper for running Claude
-                                       Code against this repo. Tooling, not
+scripts/dev/llm-container.sh / dev/llm/         - dev-container wrapper for running OpenCode
+                                       against this repo. Tooling, not
                                        part of the product.
 ```
 

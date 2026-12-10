@@ -156,5 +156,5 @@ local_docs_build: ## Build the Sphinx documentation (needs sphinx + sphinx-immat
 
 ## Misc
 
-ai_agent: ## Start the AI dev container
-	bash scripts/dev/ai-container.sh
+llm_agent: ## Start the LLM/AI dev container
+	bash scripts/dev/llm-container.sh
