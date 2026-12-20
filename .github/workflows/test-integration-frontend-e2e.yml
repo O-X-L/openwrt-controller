@@ -1,0 +1,27 @@
+name: Frontend E2E tests
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'server/frontend/**'
+      - 'server/backend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'server/frontend/**'
+      - 'server/backend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  frontend-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run WebUI E2E tests
+        run: bash scripts/dev/test_integration_e2e_webui.sh

@@ -1,0 +1,25 @@
+name: Device integration tests - Config Templates
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'server/backend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'server/backend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run device Config-Template Tests
+        run: bash scripts/dev/test_integration_device_config_templates.sh

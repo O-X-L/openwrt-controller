@@ -1,0 +1,25 @@
+name: Unit tests - Backend
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'server/backend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'server/backend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Backend unit tests (Go)
+        run: bash scripts/dev/test_unit_backend.sh

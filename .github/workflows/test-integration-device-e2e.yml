@@ -1,0 +1,27 @@
+name: Device integration tests - E2E
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'client/**'
+      - 'server/backend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'client/**'
+      - 'server/backend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run device E2E Tests
+        run: bash scripts/dev/test_integration_e2e_device.sh

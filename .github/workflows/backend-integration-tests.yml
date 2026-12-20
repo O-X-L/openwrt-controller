@@ -1,0 +1,28 @@
+name: Backend integration tests
+
+on:
+  pull_request:
+    branches: [latest]
+  push:
+    branches: [latest]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-integration:
+    name: Backend integration tests (SQLite + Postgres)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/backend/go.mod
+          cache-dependency-path: server/backend/go.sum
+
+      # run.sh drives `go test -tags=integration` on the host against a
+      # containerized Postgres, so the Go toolchain must be on the runner.
+      - name: Run backend integration tests
+        run: bash scripts/dev/test_integration_backend.sh

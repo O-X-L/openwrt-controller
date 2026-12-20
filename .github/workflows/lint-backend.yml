@@ -1,0 +1,31 @@
+name: Lint - Backend (go vet)
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'server/backend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'server/backend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/backend/go.mod
+          cache-dependency-path: server/backend/go.sum
+
+      - name: go vet
+        run: go vet ./...
+        working-directory: server/backend

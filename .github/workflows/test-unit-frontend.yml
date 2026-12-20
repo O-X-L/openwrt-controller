@@ -1,0 +1,25 @@
+name: Unit tests - Frontend
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'server/frontend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'server/frontend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  unit-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Frontend unit tests (Node/TypeScript)
+        run: bash scripts/dev/test_unit_frontend.sh

@@ -1,0 +1,45 @@
+name: Lint - Frontend (svelte-check)
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'server/frontend/**'
+  push:
+    branches: [latest]
+    paths:
+      - 'server/frontend/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/frontend/package.json
+
+      # package-lock.json and shadcn/ are git-ignored (created by
+      # scripts/dev/init_dev.sh), so install and generate them the same way
+      # the root Dockerfile's web stage does.
+      - name: Install dependencies
+        run: |
+          npm install
+          npm run init-shadcn
+        working-directory: server/frontend
+
+      # svelte-check resolves the tsconfig's $lib/$app/$shadcn aliases through
+      # .svelte-kit/tsconfig.json, so generate it before checking.
+      - name: svelte-check
+        run: |
+          npx svelte-kit sync
+          npm run check
+        working-directory: server/frontend
