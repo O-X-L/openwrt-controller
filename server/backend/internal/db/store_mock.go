@@ -26,6 +26,8 @@ type TestMockDeviceStore struct {
 	UpdateDeviceModelFunc            func(deviceID int, model string) error
 	UpdateDeviceFirmwareVersionFunc  func(deviceID int, version string) error
 	UpdateDeviceAgentVersionFunc     func(connectID, version string) error
+	UpdateDeviceApkPinVersionFunc    func(deviceID int, compat string) error
+	ListDevicesWithStaleApkPinFunc   func(expected string) ([]types.Device, error)
 	SetDeviceOnlineFunc              func(connectID string, at time.Time) error
 	SetDeviceOfflineFunc             func(connectID string, wentOfflineAt time.Time) error
 	ListStaleOnlineDevicesFunc       func(cutoff time.Time) ([]types.Device, error)
@@ -155,6 +157,20 @@ func (m *TestMockDeviceStore) UpdateDeviceAgentVersion(connectID, version string
 		return m.UpdateDeviceAgentVersionFunc(connectID, version)
 	}
 	return nil
+}
+
+func (m *TestMockDeviceStore) UpdateDeviceApkPinVersion(deviceID int, compat string) error {
+	if m.UpdateDeviceApkPinVersionFunc != nil {
+		return m.UpdateDeviceApkPinVersionFunc(deviceID, compat)
+	}
+	return nil
+}
+
+func (m *TestMockDeviceStore) ListDevicesWithStaleApkPin(expected string) ([]types.Device, error) {
+	if m.ListDevicesWithStaleApkPinFunc != nil {
+		return m.ListDevicesWithStaleApkPinFunc(expected)
+	}
+	return nil, nil
 }
 
 func (m *TestMockDeviceStore) SetDeviceOnline(connectID string, at time.Time) error {

@@ -1,10 +1,23 @@
 #!/bin/sh
-# Documentation: docs_dev/client/setup.md
+# Documentation: https://github.com/O-X-L/openwrt-controller/blob/latest/docs_dev/client/setup.md
+# Onboarding script. The controller's onboarding command fetches this script
+# and pipes the encrypted config blob into it. Nothing is baked into this
+# script - the blob (decrypted on-device with the onboarding passphrase)
+# carries the agent's identity + certificates AND the repo URL, repo-signing
+# pubkey and agent compatibility line needed to install the package. Keeping
+# those values in the (encrypted) blob keeps the onboarding command short and
+# hides them from casual tampering in transit.
+#
+# Run it with an optional argument to install from a local .apk instead of the
+# repo (offline onboarding): `sh setup.sh local` (glob /tmp/controller-agent-*.apk)
+# or `sh setup.sh /path/to/controller-agent.apk`.
 set -e
 
-REPO_APK="https://openwrt.internal:8444/packages.adb"
-REPO_PUBKEY_B64=""
-
+# Packages needed only during onboarding and removed again by cleanup() on exit.
+# The lua-eco hash modules are only for decrypt_config's PBKDF2 - the agent's own
+# runtime deps (lua-eco, lua-eco-mqtt, ...) come from the package's Makefile
+# DEPENDS and are deliberately NOT listed here. curl is installed by the
+# onboarding command itself (to fetch this script), not here, but is transient too.
 TRANSIENT_PKGS="curl coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256"
 
 cleanup() {
@@ -80,14 +93,7 @@ KDF_EOF
 
 echo "Installing dependencies.."
 apk update >/dev/null
-apk add coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256 >/dev/null
-
-echo "Adding apk-repository & installing controller-agent.."
-echo "$REPO_PUBKEY_B64" | base64 -d > /etc/apk/keys/controller-agent.pem
-echo "$REPO_APK" > /etc/apk/repositories.d/controller-agent.list
-
-apk update >/dev/null
-apk add controller-agent
+apk add $TRANSIENT_PKGS >/dev/null
 
 CONFIG_BLOB_ENC=$(cat)
 
@@ -101,7 +107,7 @@ else
   printf "\n"
 fi
 
-echo "Configuring controller-agent.."
+echo "Decrypting onboarding config.."
 if ! CONFIG_BLOB=$(decrypt_config "$CONFIG_BLOB_ENC" "$CONFIG_ENC_PASSPHRASE"); then
   echo "ERROR: onboarding aborted - nothing was configured; run the onboarding command again." >&2
   exit 1
@@ -115,11 +121,61 @@ SERVER=$(get_field server)
 SERVER_PORT=$(get_field server_port)
 CONNECT_ID=$(get_field connect_id)
 CONNECT_KEY=$(get_field connect_key)
+REPO_URL=$(get_field repo_url)
+REPO_PUBKEY_B64=$(get_field repo_pubkey_b64)
+AGENT_COMPAT=$(get_field agent_compat)
 
 if [ -z "$SERVER" ] || [ -z "$CONNECT_ID" ] || [ -z "$CONNECT_KEY" ]; then
   echo "ERROR: the decrypted onboarding config is incomplete (server/connect_id/connect_key) - nothing was configured." >&2
   exit 1
 fi
+
+# --- Package install: from the repo (default) or a local .apk (offline) ---
+install_from_repo() {
+  echo "Adding apk-repository & installing controller-agent.."
+  if [ -z "$REPO_URL" ]; then
+    echo "ERROR: the onboarding config has no repo_url - nothing was installed." >&2
+    exit 1
+  fi
+  if [ -z "$REPO_PUBKEY_B64" ]; then
+    echo "ERROR: the onboarding config has no repo_pubkey_b64 - nothing was installed." >&2
+    exit 1
+  fi
+  echo "$REPO_PUBKEY_B64" | base64 -d > /etc/apk/keys/controller-agent.pem
+  echo "${REPO_URL%/}/packages.adb" > /etc/apk/repositories.d/controller-agent.list
+
+  apk update >/dev/null
+  if [ -n "$AGENT_COMPAT" ]; then
+    apk add "controller-agent~${AGENT_COMPAT}"
+  else
+    apk add controller-agent
+  fi
+}
+
+install_from_local() {
+  # $1 = the .apk to install (a path or a glob); defaults to /tmp/controller-agent-*.apk.
+  LOCAL_APK="${1:-/tmp/controller-agent-*.apk}"
+  echo "Installing controller-agent (offline, from a local .apk).."
+  if ! ls $LOCAL_APK >/dev/null 2>&1; then
+    echo "ERROR: no controller-agent .apk found at $LOCAL_APK - copy the package there first (e.g. scp build/pkg/controller-agent-*.apk root@<device>:/tmp/)" >&2
+    exit 1
+  fi
+  if [ -n "$REPO_PUBKEY_B64" ]; then
+    echo "$REPO_PUBKEY_B64" | base64 -d > /etc/apk/keys/controller-agent.pem
+  fi
+  apk update >/dev/null
+  apk add --allow-untrusted $LOCAL_APK
+}
+
+# Arg 1 selects how the agent package is installed:
+#   (no arg)     from the configured apk repository (online onboarding)
+#   "local"      from /tmp/controller-agent-*.apk (offline)
+#   "<path>.apk" from that exact local .apk file
+case "${1:-}" in
+  local) install_from_local "/tmp/controller-agent-*.apk" ;;
+  *.apk) install_from_local "$1" ;;
+  *)     install_from_repo ;;
+esac
 
 mkdir -p /etc/controller-agent/certs
 get_field ca_cert | base64 -d > /etc/controller-agent/certs/ca.crt

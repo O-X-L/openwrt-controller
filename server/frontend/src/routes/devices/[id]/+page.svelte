@@ -524,7 +524,7 @@
 		<Card.Header>
 			<div class="flex items-center justify-between gap-3">
 				<Card.Title>Statistics</Card.Title>
-				<Button variant="outline" size="sm" onclick={() => (statsOpen = !statsOpen)}>
+				<Button id="stats-toggle" variant="outline" size="sm" onclick={() => (statsOpen = !statsOpen)}>
 					{statsOpen ? 'Hide' : 'Show'}
 				</Button>
 			</div>

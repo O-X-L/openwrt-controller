@@ -114,6 +114,14 @@ type Device struct {
 	// (heartbeat's `v`), stored by mqttservice.recordAgentVersion. Empty until reported.
 	AgentVersion string `json:"agent_version,omitempty" gorm:"column:agent_version;not null;default:''"`
 
+	// ApkPinVersion is the agent compatibility line (internal/agent.ExpectedVersion,
+	// e.g. "1.2") the device's /etc/apk/world constraint was last re-pinned to.
+	// Recorded by mqttservice when an apk-pin task finishes; compared against
+	// agent.ExpectedVersion by internal/apkpin to decide whether a re-pin is
+	// still owed (empty = never re-pinned, so a fresh device reads as stale).
+	// Internal-only, never surfaced to the WebUI.
+	ApkPinVersion string `json:"-" gorm:"column:apk_pin_version;not null;default:''"`
+
 	// FirmwareStatus classifies FirmwareVersion against the latest stable release
 	// (internal/firmware.Classify) - computed on read. Empty = unknown.
 	FirmwareStatus string `json:"firmware_status,omitempty" gorm:"-"`

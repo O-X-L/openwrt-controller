@@ -35,6 +35,13 @@ const (
 	TASK_KIND_GENERIC = "generic"
 	TASK_KIND_CONFIG  = "config"
 
+	// TASK_KIND_APK_PIN is a dedicated task type that re-pins a device's apk
+	// version constraint (/etc/apk/world's controller-agent entry) to a new
+	// compatibility line - dispatched by internal/apkpin after a controller
+	// upgrade. Delivered over the same rx/task topic as TASK_KIND_GENERIC; the
+	// agent routes it to its dedicated handle_apk_pin handler.
+	TASK_KIND_APK_PIN = "apk_pin"
+
 	TASK_STATUS_QUEUED     = "queued"
 	TASK_STATUS_DISPATCHED = "dispatched"
 

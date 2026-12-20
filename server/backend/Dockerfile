@@ -5,7 +5,7 @@ RUN go mod download
 COPY . .
 # The version is read from VERSION (kept in sync with CHANGELOG.md) and baked in
 # via -ldflags, so it shows on /healthz and in the WebUI header.
-RUN bash ./build.sh /out/controller
+RUN sh ./build.sh /out/controller
 
 FROM docker.io/library/alpine:3.20
 ENV OWC_CONTAINERIZED=1

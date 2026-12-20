@@ -749,6 +749,13 @@ deciding *when* and *for whom* to actually call it.
   (what placement/coverage fidelity is "enough"); **Agent** to implement once
   scoped.
 
+* **D15 - Device list: sort order.** Sort the device list by name by default
+  (stable, case-insensitive) and offer sort-by on the other columns (status,
+  model, last-heartbeat), toggled from the column headers and remembered across
+  reloads. Today the list comes back in insertion/id order, so a fleet's order
+  drifts as devices are added. This is client-side sorting of the already-loaded
+  list - no API/backend change. Owner: **Agent** (small, self-contained).
+
 ### F. Multi-user authentication & access control
 
 * **F1 - User authentication via SAML / LDAP.** Today the WebUI and API share a

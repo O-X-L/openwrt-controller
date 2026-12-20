@@ -176,7 +176,7 @@ func issueServerCert(root *CA, certPath, keyPath string, hosts []string) error {
 		cn = dnsNames[0]
 	}
 
-	key, err := ecdsa.GenerateKey(caCurve, rand.Reader)
+	key, err := ecdsa.GenerateKey(leafCurve, rand.Reader)
 	if err != nil {
 		return err
 	}

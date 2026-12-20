@@ -163,73 +163,45 @@ Both ways below end the same: the agent (`controller-agent`) is installed and co
 
   We are happy to accept contributions for extending this list of supported models. Most only need a very minimal config added.
 
-### Option 1: Semi-Automated onboarding
+### Option 1: Automated onboarding (default)
 
-#### First-Time Setup
+By default the onboarding command fetches the agent package from the
+project's **public apk-repository** (served from GitHub or Codeberg - see
+`OWC_REPO_MIRROR`), so there is nothing to configure:
 
-1. Add your Repo-URL to the server-config first - `build_agent_repo.sh` reads `OWC_REPO_URL` from it, so the URL is not prompted for:
+1. Add the new device over the WebUI and copy the whole onboarding-command.
 
-  ```sh
-  echo 'OWC_REPO_URL=https://<YOUR-DOMAIN>:8444' >> /etc/openwrt-controller/config
-  ```
+2. Paste the whole onboarding-command into the shell of the new device.
 
-2. Build the client-side agent-service package (uses the `OWC_REPO_URL` from step 1; without it there, the script prompts for the URL):
+For an offline/self-sustained setup, or to sign the packages with your own
+key, run a **local apk-repository** instead - see
+`docs/source/usage/local_apk_repo.rst`. In short:
 
-  ```sh
-  cd /var/lib/openwrt-controller
-  bash scripts/build_agent_repo.sh
-  ```
+```sh
+cd /var/lib/openwrt-controller
+bash scripts/build_local_apk_repo.sh sync   # or: build (needs docker/podman)
+```
 
-3. Restart the controller so the WebUI's onboarding command uses the new URL:
-
-  ```sh
-  docker restart owrt-controller
-  ```
-
-4. Install a webserver like nginx to serve the apk-repository:
-
-  ```sh
-  apt install -y nginx
-  systemctl enable --now nginx
-  cp /var/lib/openwrt-controller/examples/nginx.conf /etc/nginx/sites-available/openwrt-controller
-  # modify nginx-site config as needed/wanted
-  ln -s /etc/nginx/sites-available/openwrt-controller /etc/nginx/sites-enabled/
-  systemctl restart nginx
-  ```
-
-5. Ensure client-devices can access the repository over HTTPS (firewall etc): `curl --insecure -v https://<YOUR-DOMAIN>:8444/setup.sh`
-
-#### Onboarding devices
-
-1. Add the new device over the WebUI and copy the whole onboarding-command
-
-2. Paste the whole onboarding-command into the shell of the new device
+Then set `OWC_REPO_URL=https://<YOUR-DOMAIN>:8444` (and
+`OWC_REPO_SIGNING_PUBKEY` if you built your own) and restart the controller
+so onboarding commands point at it.
 
 #### How-to change the Repository
 
-If the server-side repository was moved to a new domain or has a new (*internal / self-signed*) server-certificate - you will have to update the repository on all client-devices!
+If the server-side repository was moved to a new domain or has a new
+(*internal / self-signed*) server-certificate, update the repository
+server-side (re-run `scripts/build_local_apk_repo.sh` and set `OWC_REPO_URL`
+accordingly), then re-point the already-onboarded devices with `update_repo.sh`:
 
-You can do it like this:
-
-1. Server-side - regenerate the repository-files & agent-package (set/update `OWC_REPO_URL` in `/etc/openwrt-controller/config` first if the URL changed - the script reads it from there, no prompt):
-
-  ```sh
-  cd /var/lib/openwrt-controller
-  bash scripts/build_agent_repo.sh
-  docker restart owrt-controller
-  ```
-
-2. Client-side - download the repo-update script and run it:
-
-  ```sh
-  apk update
-  apk add curl
-  curl -sSL --insecure 'https://openwrt.internal:8444/update_repo.sh' -o /tmp/update_repo.sh
-  sh /tmp/update_repo.sh
-  apk add controller-agent
-  apk upgrade controller-agent
-  /etc/init.d/controller-agent restart
-  ```
+```sh
+apk update
+apk add curl
+curl -sSL --insecure 'https://<YOUR-DOMAIN>:8444/update_repo.sh' -o /tmp/update_repo.sh
+REPO_APK='https://<YOUR-DOMAIN>:8444' REPO_PUBKEY_B64='<pubkey>' sh /tmp/update_repo.sh
+apk add controller-agent
+apk upgrade controller-agent
+/etc/init.d/controller-agent restart
+```
 
 ----
 
@@ -251,13 +223,13 @@ You can do it like this:
 2. Transfer these files to "`/tmp/`" on the device that should be onboarded:
 
   * `./build/pkg/controller-agent-<VERSION>.apk`
-  * `./client/setup_local.sh`
+  * `./build/pkg/setup.sh` (*the same script used for online onboarding*)
 
   Example:
   
     ```sh
     scp -O -P22 ./controller-agent-1.1.1-r1.apk root@<DEVICE-IP>:/tmp/
-    scp -O -P22 ./setup_local.sh root@<DEVICE-IP>:/tmp/
+    scp -O -P22 ./setup.sh root@<DEVICE-IP>:/tmp/
     ```
 
 3. Create a file called "`onboarding.txt`" to contain the onboarding-config-blob
@@ -267,10 +239,11 @@ You can do it like this:
 
 4. Copy that "`onboarding.txt`" also to "`/tmp/`" on the device (*or create it there in the first place*)
 
-5. Start the onboarding-script and provide the "`onboarding passphrase`" when you are promted for it:
+5. Start the onboarding-script (with `local` to install from the copied `.apk`)
+   and provide the "`onboarding passphrase`" when you are promted for it:
 
   ```sh
-  cat /tmp/onboarding.txt | sh /tmp/setup_local.sh
+  cat /tmp/onboarding.txt | sh /tmp/setup.sh local
   ```
 
 

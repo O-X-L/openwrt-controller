@@ -193,6 +193,29 @@ func (s *DefaultDeviceStore) UpdateDeviceAgentVersion(connectID, version string)
 	return checkAffected(res.RowsAffected)
 }
 
+// UpdateDeviceApkPinVersion records the agent compatibility line a device's
+// /etc/apk/world constraint was last re-pinned to - written by mqttservice
+// when an apk-pin task finishes successfully.
+func (s *DefaultDeviceStore) UpdateDeviceApkPinVersion(deviceID int, compat string) error {
+	res := s.DB.Model(&types.Device{}).Where("id = ?", deviceID).Update("apk_pin_version", compat)
+	if res.Error != nil {
+		return res.Error
+	}
+	return checkAffected(res.RowsAffected)
+}
+
+// ListDevicesWithStaleApkPin returns every device whose stored apk pin
+// (Device.ApkPinVersion) differs from expected - i.e. devices whose
+// /etc/apk/world constraint still needs to be re-pinned. Used by
+// internal/apkpin's reconciliation job.
+func (s *DefaultDeviceStore) ListDevicesWithStaleApkPin(expected string) ([]types.Device, error) {
+	var devices []types.Device
+	if err := s.DB.Where("apk_pin_version <> ?", expected).Find(&devices).Error; err != nil {
+		return nil, err
+	}
+	return devices, nil
+}
+
 // UpdateDeviceIPAddresses replaces the addresses a device reported. Select
 // makes GORM write the column even when the list is empty.
 func (s *DefaultDeviceStore) UpdateDeviceIPAddresses(deviceID int, ips []types.DeviceIP) error {

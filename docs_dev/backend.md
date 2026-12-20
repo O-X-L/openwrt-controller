@@ -18,9 +18,9 @@ Minimal Go backend for the OpenWRT Controller described in the root
 
 * **Device identity & PKI**: the root of trust is an external PKI - the
   service never generates its own root. It's handed an intermediate sub-CA
-  (cert + key, ECDSA/P-256 - chosen over Ed25519 for broader client-cert
+  (cert + key, ECDSA/P-521 - chosen over Ed25519 for broader client-cert
   support on embedded TLS stacks, and over RSA for smaller keys/faster
-  signing) via `OWC_CA_CERT_PATH` / `OWC_CA_KEY_PATH`, defaulting to
+  signing; leaf certs use P-384) via `OWC_CA_CERT_PATH` / `OWC_CA_KEY_PATH`, defaulting to
   `/data/pki/subca.{crt,key}` - produced by `cmd/devcerts` (run via
   `scripts/dev/init_dev.sh`), the same `internal/pki.Bootstrap` the controller
   runs at startup. The dev stack

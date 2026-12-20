@@ -65,20 +65,29 @@ describe('OpenWRT Controller WebUI', () => {
 
   const deviceName = `e2e-device-${Date.now()}`;
 
-  it('creates a device and shows its one-time onboarding blob', async () => {
+  it('creates a device and shows its one-time onboarding command and blob', async () => {
     await browser.url('/devices');
     await $('#name').setValue(deviceName);
     await $('button=Create').click();
 
-    // The add-device dialog now shows the raw base64 config blob (what
-    // docs_dev/Install.md's manual-onboarding flow pipes into setup_local.sh) rather
-    // than only the full curl command - a single long base64 line with its
-    // own copy button, shown only once.
-    const blob = $('pre');
+    // The add-device dialog shows the copy-paste onboarding command first ...
+    const command = $('pre');
+    await command.waitForDisplayed({ timeout: 10000 });
+    const commandText = await command.getText();
+    await expect(commandText).toContain('sh /tmp/setup.sh');
+
+    // ... and the raw base64 config blob behind a collapsible "manual /
+    // offline onboarding" section (what docs_dev/Install.md's manual flow
+    // pipes into setup.sh).
+    await browser.execute(() => {
+      document.querySelector('details')?.setAttribute('open', '');
+    });
+    const blob = $('details pre');
     await blob.waitForDisplayed({ timeout: 10000 });
     const blobText = await blob.getText();
     await expect(blobText).toMatch(/^[A-Za-z0-9+/=]+$/);
     await expect(blobText.length).toBeGreaterThan(200);
+
     await expect($('button=Copy')).toBeDisplayed();
     await expect($('p*=copy it now')).toBeDisplayed();
     await expect($(`a*=${deviceName}`)).toBeDisplayed();
@@ -118,11 +127,13 @@ describe('OpenWRT Controller WebUI', () => {
     await expect($('dt=Wireless clients')).toBeDisplayed();
 
     // The statistics card starts collapsed; its charts (incl. the new
-    // "Uptime" sawtooth) are only rendered after clicking Show.
+    // "Uptime" sawtooth) are only rendered after clicking Show. Its toggle has
+    // a stable id (#stats-toggle) because the page has another Show/Hide button
+    // (the Network card) that would otherwise be matched by `button=Show`.
     await expect($('h3=Uptime')).not.toBeDisplayed();
-    await $('button=Show').click();
+    await $('#stats-toggle').click();
     await $('h3=Uptime').waitForDisplayed({ timeout: 10000 });
-    await $('button=Hide').click();
+    await $('#stats-toggle').click();
     await expect($('h3=Uptime')).not.toBeDisplayed();
   });
 
@@ -215,6 +226,6 @@ describe('OpenWRT Controller WebUI', () => {
       timeout: 10000,
       timeoutMsg: 'expected a redirect to /login after logging out'
     });
-    await expect($('#token')).toBeDisplayed();
+    await expect($('#username')).toBeDisplayed();
   });
 });

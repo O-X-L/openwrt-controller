@@ -86,7 +86,15 @@
 	let groupFilter = $state<string[]>([]);
 	let modelFilter = $state<string[]>([]);
 
-	const groupOptions = $derived(groups.map((g) => ({ value: String(g.id), label: g.pretty_name })));
+	// Groups sorted for display: the "Default" group (is_default) first, then
+	// alphabetical - used by both the add-device dropdown and the group filter.
+	const sortedGroups = $derived(
+		[...groups].sort((a, b) => {
+			if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;
+			return a.pretty_name.localeCompare(b.pretty_name);
+		})
+	);
+	const groupOptions = $derived(sortedGroups.map((g) => ({ value: String(g.id), label: g.pretty_name })));
 	const modelOptions = $derived.by(() => {
 		const models = [...new Set(devices.map((d) => d.model).filter((m): m is string => !!m))].sort();
 		return [...models.map((m) => ({ value: m, label: m })), { value: UNMANAGED, label: 'unmanaged' }];
@@ -227,8 +235,7 @@
 						bind:value={newGroupId}
 						class="h-9 rounded-md border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs outline-none"
 					>
-						<option value="">default</option>
-						{#each groups as g (g.id)}
+						{#each sortedGroups as g (g.id)}
 							<option value={g.id}>{g.pretty_name}</option>
 						{/each}
 					</select>
@@ -244,23 +251,22 @@
 					<p class="mb-2 font-medium text-foreground">
 						Onboarding information for device "{justOnboarded.name}":
 					</p>
-					{#if justOnboarded.repo_url_set}
-						<p class="mb-2 text-sm font-medium text-foreground">
-							Run this on the device:
-						</p>
-						<div class="flex items-start gap-2">
-							<pre class="max-h-60 flex-1 overflow-auto rounded bg-neutral-900 p-2 text-xs text-neutral-100">{justOnboarded.onboarding_command}</pre>
-							<Button variant="outline" onclick={copyCommand}>{copyLabel}</Button>
-						</div>
-					{:else}
-						<p class="mb-2 text-sm font-medium text-foreground">
-							Payload for manual onboarding:
-						</p>
-						<div class="flex items-start gap-2">
+					<p class="mb-2 text-sm font-medium text-foreground">
+						Run this on the device:
+					</p>
+					<div class="flex items-start gap-2">
+						<pre class="max-h-60 flex-1 overflow-auto rounded bg-neutral-900 p-2 text-xs text-neutral-100">{justOnboarded.onboarding_command}</pre>
+						<Button variant="outline" onclick={copyCommand}>{copyLabel}</Button>
+					</div>
+					<details class="mt-2 text-sm">
+						<summary class="cursor-pointer text-foreground">
+							Manual / offline onboarding payload
+						</summary>
+						<div class="mt-2 flex items-start gap-2">
 							<pre class="max-h-40 flex-1 overflow-auto rounded bg-neutral-900 p-2 text-xs break-all text-neutral-100">{justOnboarded.onboarding_blob}</pre>
 							<Button variant="outline" onclick={copyBlob}>{copyLabel}</Button>
 						</div>
-					{/if}
+					</details>
 					<p class="mb-2 text-xs font-medium text-foreground">
 						(only shown once - copy it now)
 					</p>

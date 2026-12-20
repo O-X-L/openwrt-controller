@@ -71,7 +71,7 @@ export interface DeviceOnboarding extends Device {
 	client_key_pem: string;
 	onboarding_command: string;
 	onboarding_blob: string; // the base64-encrypted config blob, for manual setup
-	repo_url_set: boolean;  // true when the operator self-hosts the repo (OWC_REPO_URL is set)
+	repo_url_set: boolean; // true when the operator runs a custom/local repo (OWC_REPO_URL is set)
 }
 
 export interface Group {

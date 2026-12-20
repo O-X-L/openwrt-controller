@@ -160,7 +160,7 @@ run_case() {
   if [ "$cert" = "default" ]; then net_start_controller; else net_start_controller "${cert}.crt" "${cert}.key"; fi
 
   # Guard against a vacuous test: the broker must really be presenting the intended certificate.
-  local want_cn="$c"; [ "$cert" = "default" ] && want_cn="openwrt-api"
+  local want_cn="$c"; [ "$cert" = "default" ] && want_cn="api"
   local got_cn; got_cn="$(net_presented_cn)"
   if [ "$got_cn" != "$want_cn" ]; then
     fail "test setup: broker presents CN='${got_cn}', expected '${want_cn}' - controller did not pick up the crafted cert"

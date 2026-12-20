@@ -95,6 +95,11 @@
 	body {
 		@apply bg-background text-foreground antialiased;
 	}
+	/* Clickable controls show a pointer cursor (the browser default is an arrow). */
+	button:not(:disabled),
+	summary {
+		cursor: pointer;
+	}
 }
 
 .dark {

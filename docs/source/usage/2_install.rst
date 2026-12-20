@@ -92,11 +92,18 @@ Dependencies
 
   * ``8443/tcp`` (*WebUI / API*)
   * ``8883/tcp`` (*MQTT for device-control*)
-  * ``8444/tcp`` (*APK package-repository for devices*)
+  * ``8444/tcp`` (*APK package-repository - optional, only when self-hosting a mirror; see*
+    :ref:`Local APK-Repository <usage_local_apk_repo>`)
 
   *Note: ports can be changed - see* :ref:`Configuration <usage_config>`
 
   *Note: migrating to new MQTT/APK-Repo ports later on is possible but currently requires manual changes to the config of each existing device*
+
+* Devices need internet access during onboarding: by default they download the
+  agent package from the project's **public apk repository** (GitHub/Codeberg)
+  and its ``lua-eco`` dependencies from the official OpenWrt feeds. For an
+  offline/self-sustained setup, self-host a local mirror instead - see
+  :ref:`Local APK-Repository <usage_local_apk_repo>`.
 
 
 .. example:: Method 1: Containerized - built locally
@@ -212,11 +219,13 @@ Install
       Start it::
 
           docker run -d --name owrt-controller --restart always \
-            -p 8443:8443 -p 8883:8883 -p 8444:8444 \
+            -p 8443:8443 -p 8883:8883 \
             -v /var/local/openwrt-controller:/data \
             --env-file /etc/openwrt-controller/config \
             owrt-controller
 
+      (*Add ``-p 8444:8444`` only if you self-host a local apk repository - see*
+      :ref:`Local APK-Repository <usage_local_apk_repo>`.)
 
       All data is stored in the ``/data`` volume (``/var/local/openwrt-controller/`` directory).
 

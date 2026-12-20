@@ -1,14 +1,19 @@
 // Package agent knows the controller-agent package version this controller
-// release expects devices to run, and classifies each device's reported agent
+// release is *compatible* with, and classifies each device's reported agent
 // version against it. This is the agent analogue of internal/firmware's
 // "available-update check" (Roadmap.md B21): a derived, per-device status
-// ("up-to-date" / "update-available" / "outdated" / "very-old"), computed on
-// read and never stored.
+// ("up-to-date" / "outdated" / "very-old"), computed on read and never stored.
+//
+// ExpectedVersion is only the major.minor of the apk package version - the
+// *compatibility line* (e.g. "1.2" = 1.2.*). Patch releases within that line
+// are hotfixes that apk's own version pinning (~1.2) picks up; they are never
+// "out of date" from the controller's point of view. Devices on a different
+// major.minor line are flagged so they can be re-pinned/upgraded.
 //
 // Unlike firmware, the expected version is not fetched: the controller and
 // the controller-agent ship together from this repo, so it is a build-time
 // constant. Keep ExpectedVersion in sync with the apk package's PKG_VERSION
-// in client/package/controller-agent/Makefile whenever the agent is bumped.
+// in client/package/controller-agent/Makefile (drop the patch component).
 package agent
 
 import (
@@ -16,10 +21,10 @@ import (
 	"strings"
 )
 
-// ExpectedVersion is the controller-agent package version this controller
-// release expects devices to run - the same value as the apk package's
-// PKG_VERSION in client/package/controller-agent/Makefile.
-const ExpectedVersion = "1.2.0"
+// ExpectedVersion is the controller-agent compatibility line (major.minor of
+// the apk package's PKG_VERSION in client/package/controller-agent/Makefile)
+// this controller release expects devices to be on.
+const ExpectedVersion = "1.2"
 
 // Status classifies a device's controller-agent version against
 // ExpectedVersion. StatusUnknown (the zero value) means "not classifiable":

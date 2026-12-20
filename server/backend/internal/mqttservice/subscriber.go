@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"controller/internal/agent"
 	"controller/internal/config"
 	"controller/internal/config/openwrt_models"
 	"controller/internal/db"
@@ -246,8 +247,31 @@ func HandleTaskResponse(store *db.DataStore, topic string, payload []byte) error
 
 	if envelope.Trigger == "end" {
 		recordMonitoringStat(store, envelope)
+		recordApkPin(store, envelope)
 	}
 	return nil
+}
+
+// recordApkPin stores the agent compatibility line a device's apk-pin task just
+// applied (internal/agent.ExpectedVersion), so internal/apkpin's reconciliation
+// job knows the device is current and does not re-dispatch. Only a successfully
+// finished apk-pin task (rc=0) records - a failed one leaves the device stale
+// for the next reconciliation pass.
+func recordApkPin(store *db.DataStore, envelope taskEventEnvelope) {
+	if envelope.RC != 0 {
+		return
+	}
+	t, err := store.Task.GetTaskByTaskID(envelope.ID)
+	if err != nil {
+		slog.Error("mqttservice: failed to load task for apk-pin recording", "task_id", envelope.ID, "error", err)
+		return
+	}
+	if t.Kind != config.TASK_KIND_APK_PIN {
+		return
+	}
+	if err := store.Device.UpdateDeviceApkPinVersion(t.DeviceID, agent.ExpectedVersion); err != nil {
+		slog.Error("mqttservice: failed to record apk pin version", "device_id", t.DeviceID, "error", err)
+	}
 }
 
 // recordMonitoringStat parses a finished generic-task's output only when the task

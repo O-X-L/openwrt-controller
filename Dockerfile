@@ -25,7 +25,7 @@ COPY server/backend/ ./
 COPY --from=web /src/server/backend/web/dist ./web/dist
 # The version is read from server/backend/VERSION (kept in sync with CHANGELOG.md)
 # and baked in via -ldflags, so it shows on /healthz and in the WebUI header.
-RUN bash ./build.sh /out/controller
+RUN sh ./build.sh /out/controller
 
 FROM docker.io/library/alpine:3.20
 # the service user's UID (a build arg is scoped to its stage - it has to be declared here)

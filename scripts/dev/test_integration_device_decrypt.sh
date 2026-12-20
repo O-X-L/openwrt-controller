@@ -41,9 +41,11 @@ net_onboard_device
 # The real onboarding command, and the exact function that ships
 # ---------------------------------------------------------------------------
 ONBOARDING_JSON="${WORK}/dev/onboarding.json"
-COMMAND="$(jq -r .onboarding_command "$ONBOARDING_JSON")"
-BLOB="$(sed -n 's/.* echo \([^ ]*\) | sh .*/\1/p' <<<"$COMMAND")"
-[ -n "$BLOB" ] || { fail "could not extract the encrypted blob from the onboarding command: ${COMMAND:0:120}"; exit 1; }
+# The API returns the encrypted blob directly (onboarding_blob), the same
+# value the chunked onboarding command reassembles on the device - no need to
+# parse it back out of the (now printf-chunked) command.
+BLOB="$(jq -r .onboarding_blob "$ONBOARDING_JSON")"
+{ [ -n "$BLOB" ] && [ "$BLOB" != "null" ]; } || { fail "the API response has no onboarding_blob"; exit 1; }
 
 SETUP_SH="${SETUP_SH:-client/setup.sh}"   # (override: point the test at a modified copy, to check it can fail)
 awk '/^decrypt_config\(\) \{/,/^\}$/' "$SETUP_SH" > "${WORK}/decrypt_config.sh"

@@ -10,7 +10,10 @@ Dependencies
 ************
 
 * OpenWRT 25.12 or later (the ``apk`` package manager)
-* Can reach the controller on ports (MQTT & APK-Repository as configured)
+* Can reach the controller on the MQTT port (``8883`` by default)
+* Internet access during onboarding (the agent package comes from the public apk
+  repository, its ``lua-eco`` dependencies from the OpenWrt feeds) - for an
+  offline setup, self-host a :ref:`local apk-repository <usage_local_apk_repo>` instead
 * A `supported device model <https://github.com/O-X-L/openwrt-controller/tree/latest/server/backend/internal/config/openwrt_models>`_
   to manage config — otherwise the device will be in monitoring-only mode
 
@@ -27,21 +30,16 @@ Dependencies
 The agent repository
 ********************
 
-The onboarding command fetches the agent package from an apk repository. Two
-ways to provide one:
+The onboarding command fetches the agent package from an apk repository. By
+default this is the project's **public repository** (served from GitHub or
+Codeberg - see :ref:`Configuration <usage_config>`), so nothing has to be
+configured here.
 
-* **Controller-hosted** (simplest) — build the package and signed repo index on
-  the server with ``sudo scripts/build_agent_repo.sh``; it publishes to
-  ``/var/www/openwrt_controller_repo/``, which the controller serves over
-  HTTPS on port ``8444``. Set ``OWC_REPO_URL`` to
-  ``https://<endpoint>:8444`` (e.g. in the env file) and restart the
-  controller so onboarding commands point at it.
-
-* **Self-hosted** — serve the same files from your own web server (nginx) and
-  set ``OWC_REPO_URL`` to that URL.
-
-The repository can be moved to a new domain later; already-onboarded devices
-are updated with ``update_repo.sh`` (see ``docs_dev/Install.md``).
+For an offline/self-sustained setup, or to sign the packages with your own
+key, run a **local apk-repository** instead - see
+:ref:`Local APK-Repository <usage_local_apk_repo>`. The repository can be
+moved to a new domain later; already-onboarded devices are updated with
+``update_repo.sh`` (see ``docs_dev/Install.md``).
 
 Onboarding
 **********
@@ -52,9 +50,9 @@ Option 1 — automated (recommended)
     the certificates/config and starts the service.
 
 Option 2 — manual
-    Build the ``.apk`` package, copy it and ``setup_local.sh`` to the device,
-    then pipe the onboarding config blob into it, entering the passphrase when
-    prompted.
+    Build the ``.apk`` package, copy it and ``setup.sh`` to the device, then
+    pipe the onboarding config blob into ``sh setup.sh local``, entering the
+    passphrase when prompted.
 
 After onboarding
 ****************

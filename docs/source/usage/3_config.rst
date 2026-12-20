@@ -110,12 +110,12 @@ API, TLS & PKI
     Default: ``0.0.0.0:8883``.
 
 **OWC_REPO_LISTENER**
-    Address of the controller's own HTTPS listener that serves the agent apk
-    repo's static files (the built ``.apk``, ``packages.adb``, ``setup.sh``,
-    ... from ``scripts/build_agent_repo.sh``/``build_device_package.sh``). A
-    separate listener from ``OWC_WEB_LISTENER``, using the same
-    ``OWC_TLS_CERT``/``OWC_TLS_KEY`` server certificate. Default:
-    ``0.0.0.0:8444``.
+    Address of the controller's own HTTPS listener that serves a local agent
+    apk repo's static files (the ``.apk``, ``packages.adb``, ``setup.sh``, ...
+    from ``scripts/build_local_apk_repo.sh``). A separate listener from
+    ``OWC_WEB_LISTENER``, using the same ``OWC_TLS_CERT``/``OWC_TLS_KEY``
+    server certificate. Default: ``0.0.0.0:8444``. Only relevant when running
+    a :ref:`local apk-repository <usage_local_apk_repo>`.
 
 **OWC_TLS_ENABLED**
     ``1``/``true`` serves the API over HTTPS; anything else serves plain HTTP.
@@ -154,9 +154,9 @@ API, TLS & PKI
     the stack (e.g. Postgres).
 
 **OWC_PATH_APKREPO**
-    The directory ``OWC_REPO_LISTENER`` serves. Mount the built repo here to
-    let the controller host it directly. Default:
-    ``/var/www/openwrt_controller_repo/``.
+    The directory ``OWC_REPO_LISTENER`` serves. ``scripts/build_local_apk_repo.sh``
+    publishes a local repository here so the controller can host it directly.
+    Default: ``/var/www/openwrt_controller_repo/``.
 
 ----
 
@@ -167,8 +167,23 @@ Device onboarding
     The port onboarding commands tell devices to connect to (the MQTT mTLS port). Default: ``8883`` / MQTT-Listener-Port.
 
 **OWC_REPO_URL**
-    Base URL of the agent apk repo the devices fetch from. The onboarding command
-    downloads ``setup.sh`` from ``<repo-url>/setup.sh``. Default: ``https://openwrt.internal:8444``.
+    Base URL of the agent apk repo the devices fetch from. Setting it switches
+    the controller to a custom/local repository (see
+    :ref:`Local APK-Repository <usage_local_apk_repo>`); the onboarding command
+    downloads ``setup.sh`` from ``<repo-url>/setup.sh``. When unset, the public
+    repository selected by ``OWC_REPO_MIRROR`` is used.
+
+**OWC_REPO_MIRROR**
+    Which public apk-repository mirror to use when ``OWC_REPO_URL`` is unset:
+    ``github`` (default) or ``codeberg``. The public repository is a plain git
+    repo served as static files, so there is no dedicated web-server to run.
+    Default: ``github``.
+
+**OWC_REPO_SIGNING_PUBKEY**
+    Base64 apk repo-signing public key to trust, overriding the hardcoded
+    public-repository key. Only needed for a custom repository that re-signs
+    its own packages (a plain mirror keeps the project's key). This is what the
+    onboarding command embeds in the (encrypted) config blob.
 
 ----
 

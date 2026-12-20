@@ -60,11 +60,14 @@ npm run build   # production build into server/backend/web/dist
 Full test suite: `scripts/dev/test_all.sh` (see `Testing.md` for the individual
 unit/integration/e2e scripts and what each covers).
 
-## Self-hosted agent repo (device onboarding)
+## Agent apk repo (device onboarding)
 
-`scripts/build_agent_repo.sh` builds the `controller-agent` apk, signs the repo
-index, and publishes `setup.sh` + `packages.adb` to the self-hosted repo
-devices fetch from. See `Install.md` for the full onboarding flow.
+Devices onboard from the project's public apk repository by default. For a
+self-hosted/offline repo, `scripts/build_local_apk_repo.sh sync` mirrors the
+public packages, or `build_local_apk_repo.sh build` builds them from source
+(calls `build_device_package.sh`). Maintainers publish to the public repo with
+`scripts/publish_repo.sh`. See `docs/source/usage/local_apk_repo.rst` and
+`Install.md` for the full onboarding flow.
 
 ## Admin password helpers
 

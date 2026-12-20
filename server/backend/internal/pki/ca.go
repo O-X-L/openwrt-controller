@@ -4,13 +4,16 @@
 // already-signed intermediate sub-CA (cert + key) and uses it to dynamically
 // sign client certs, so it never generates its own root.
 //
-// Keys are ECDSA on the NIST P-256 curve. That's the recommended choice
-// here over Ed25519: P-256 gives the same modern, small-key/fast-signature
-// properties, but with much broader X.509/TLS-client-cert support across
-// the constrained TLS stacks OpenWRT devices actually run (LuaSec/wolfSSL,
-// older OpenSSL builds) - Ed25519 client-cert support on those is patchy.
-// It's also a clear upgrade over RSA: smaller keys and certs, faster
-// signing, which matters on low-CPU devices.
+// Keys are ECDSA. The CA signing keys (root + sub-CA) use NIST P-521
+// (~256-bit classical) because they are long-lived and sign everything; the
+// leaf keys (server + client certificates) use P-384 (~192-bit) - a balance
+// of strength and per-device handshake cost. ECDSA is chosen over Ed25519
+// for its much broader X.509/TLS-client-cert support across the constrained
+// TLS stacks OpenWRT devices actually run (mbedTLS via lua-eco, wolfSSL,
+// OpenSSL) - Ed25519 client-cert support on those is patchier. The signature
+// hash follows the signer's own curve automatically (Go pairs P-384 with
+// SHA-384, P-521 with SHA-512). No ECDSA curve is post-quantum: Shor's
+// algorithm breaks the elliptic-curve discrete-log problem regardless of size.
 package pki
 
 import (
@@ -34,7 +37,15 @@ const (
 	caCommonName   = "OpenWRT Controller CA"
 )
 
-var caCurve = elliptic.P256()
+var (
+	// caCurve is the curve for the CA signing keys (root + sub-CA): the
+	// strongest curve here, since these keys are long-lived and sign every
+	// other certificate.
+	caCurve = elliptic.P521()
+	// leafCurve is the curve for leaf keys (server + client certificates):
+	// strong enough, and cheaper to handshake on low-CPU devices.
+	leafCurve = elliptic.P384()
+)
 
 // CA holds the certificate + private key used to sign device client certs.
 type CA struct {
@@ -124,7 +135,7 @@ func (ca *CA) SignClientCert(commonName string) (certPEM string, keyPEM string, 
 		return "", "", errors.New("pki: commonName must not be empty")
 	}
 
-	key, err := ecdsa.GenerateKey(caCurve, rand.Reader)
+	key, err := ecdsa.GenerateKey(leafCurve, rand.Reader)
 	if err != nil {
 		return "", "", err
 	}

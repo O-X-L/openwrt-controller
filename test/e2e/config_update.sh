@@ -76,7 +76,7 @@ else
   FAILED=1
 fi
 
-assert_task_events "$task" start apply end || FAILED=1
+assert_task_events "$task" rcv start apply end || FAILED=1
 
 if echo "$task" | jq -r '.events' | grep -q '"rollback_success"'; then
   fail "FAIL: expected no rollback_success field in task events (no rollback attempted), got: $(echo "$task" | jq -r '.events')"

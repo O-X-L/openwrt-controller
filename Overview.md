@@ -60,19 +60,17 @@ client/                 - OpenWRT-side agent (Lua 5.4 on lua-eco). Implemented +
                                 installs the real apk package into / renders
                                 config against, shared by all of them rather
                                 than each building its own copy
-  setup.sh                    - the actual onboarding logic (trust the apk
-                                repo key, register the feed, apk add, parse
-                                the piped config blob into a real UCI file
-                                + certs; see internal/onboarding.
-                                SetupScriptURL), fetched and run by the
-                                short onboarding command server/backend's
-                                onboarding package generates
-                                (curl + pipe the config blob into it via
-                                `sh`). scripts/build_device_package.sh
-                                bakes the real apk repo-signing public key
-                                into this file's REPO_PUBKEY_B64 at build
-                                time before publishing it. apk only -
-                                OpenWrt >=25 ships apk exclusively,
+  setup.sh                    - the actual onboarding logic, fetched and run
+                                by the short onboarding command server/backend's
+                                onboarding package generates (curl + pipe the
+                                encrypted config blob into it via `sh`). It is
+                                generic - the repo URL, repo-signing pubkey and
+                                agent compatibility line ride inside the blob,
+                                so it decrypts first, then trusts the repo key,
+                                registers the feed, `apk add controller-agent~<compat>`,
+                                and lays out /etc/config/controller-agent + certs
+                                (see internal/onboarding.BuildConfigBlob). apk
+                                only - OpenWrt >=25 ships apk exclusively,
                                 24.10-and-earlier opkg exclusively; opkg
                                 support was dropped (see CHANGELOG.md)
 
@@ -129,7 +127,10 @@ scripts/                - top-level scripts.
   client-package related: build_device_package.sh (builds the apk package +
                            signed repo index against client/Dockerfile.
                            openwrt-sdk, output to build/pkg/),
-                           test_client_package_install.sh
+                           build_local_apk_repo.sh (sync the public mirror or
+                           build a local agent apk repo),
+                           publish_repo.sh (maintainer: publish apk/ to the
+                           public mirror), test_client_package_install.sh
                            (builds it fresh and actually installs it in a
                            throwaway real OpenWrt userland container - both
                            from a local file and via a served custom feed),
@@ -148,8 +149,8 @@ scripts/                - top-level scripts.
 build/                  - gitignored build output (e.g. build/pkg/ from
                           build_device_package.sh). Not checked in.
 
-scripts/dev/llm-container.sh / dev/llm/         - dev-container wrapper for running OpenCode
-                                       against this repo. Tooling, not
+scripts/dev/llm-container.sh / dev/llm/         - dev-container wrapper for running Claude
+                                       Code against this repo. Tooling, not
                                        part of the product.
 ```
 
@@ -165,7 +166,7 @@ for the full picture:
   sees) together. The API hands a task straight to the broker in-process -
   no internal HTTP hop between them.
 
-Key internal packages: `internal/pki` (self-signed CA, **ECDSA/P-256**,
+Key internal packages: `internal/pki` (self-signed CA, **ECDSA/P-521** CA keys / P-384 leaf keys,
 issues one client-cert per device at onboarding), `internal/onboarding`
 (builds the copy-paste onboarding command), `internal/db` (SQLite by
 default, Postgres as an opt-in, both via GORM - devices + tasks + the

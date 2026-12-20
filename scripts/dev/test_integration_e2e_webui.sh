@@ -74,7 +74,10 @@ echo "### Building the frontend inside a throwaway node container (server/fronte
 # node_modules/ and the build output stay owned by that user, not root;
 # HOME is repointed into the mount since the numeric non-root user has no
 # real home directory in the image otherwise, which breaks npm's cache.
-docker run --rm \
+# --network=host: npm install needs working DNS; the default bridge's DNS is
+# flaky/broken on some rootless setups (EAI_AGAIN) - host networking inherits
+# the host's own resolver, same as the device-test containers.
+docker run --rm --network=host \
   -v "${REPO_ROOT}/server":/app/server \
   -w /app/server/frontend \
   -e HOME=/app/server/frontend/.npm-home \

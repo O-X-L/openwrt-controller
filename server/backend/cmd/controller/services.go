@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"controller/internal/apiserver"
+	"controller/internal/apkpin"
 	"controller/internal/cleanup"
 	"controller/internal/config"
 	"controller/internal/db"
@@ -70,6 +71,7 @@ func startBackgroundJobs(store *db.DataStore, publisher mqttservice.Publisher) (
 		wifistats.NewStatsRetentionJob(store, wifiStatsRetention),
 		wifistats.NewClientsRetentionJob(store, wifiClientsRetention),
 		firmware.NewUpdateJob(),
+		apkpin.NewJob(store, publisher),
 	)
 	cleanupRunner.Start()
 

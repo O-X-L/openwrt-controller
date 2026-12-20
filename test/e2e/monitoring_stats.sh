@@ -55,8 +55,8 @@ fi
 
 # assert_stat_field <monitor_type> <jq_path> - waits (via utils.sh's
 # wait_for_stat) for monitor_type's first recorded value and checks
-# jq_path (a filter starting with ".", e.g. ".used_percent" or the nested
-# ".eth0.rx_bytes" network-load needs) is present and non-null in it. Every
+# jq_path (a filter starting with ".", e.g. ".used_percent" or the
+# ".rx_bytes_per_sec" network-load needs) is present and non-null in it. Every
 # check after the first should resolve almost immediately: all of
 # monitor.Tasks' tickers are started together (internal/scheduler.Start),
 # so once one has fired, the others have too.
@@ -91,8 +91,8 @@ echo "### Waiting for diskspace-usage-tmp stats ###"
 assert_stat_field diskspace-usage-tmp .used_percent || FAILED=1
 
 echo "### Waiting for network-load stats ###"
-assert_stat_field network-load .eth0.rx_bytes || FAILED=1
-assert_stat_field network-load .eth0.rx_errs || FAILED=1
+assert_stat_field network-load .rx_bytes_per_sec || FAILED=1
+assert_stat_field network-load .rx_errs_per_sec || FAILED=1
 
 if [ "$FAILED" -ne 0 ]; then
   fail "### monitoring_stats FAILED ###"

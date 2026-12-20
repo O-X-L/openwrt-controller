@@ -1,9 +1,7 @@
-/dev/certs/*.crt
-/dev/certs/*.key
-/dev/certs/*.pem
-/dev/certs/*.pub
-/dev/certs/clients/*.crt
-/dev/certs/clients/*.key
+/dev/**/*.crt
+/dev/**/*.key
+/dev/**/*.pem
+/dev/**/*.pub
 /dev/sqlite/*.db
 /dev/sqlite/*.db-shm
 /dev/sqlite/*.db-wal

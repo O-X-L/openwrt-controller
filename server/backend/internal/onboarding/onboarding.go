@@ -11,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"controller/internal/agent"
 	"controller/internal/config"
 	"controller/internal/db"
 	"controller/internal/pki"
@@ -18,18 +19,19 @@ import (
 	"controller/internal/util"
 )
 
-// Setup script: the URL (config.GetSetupScriptURL) is the hosted onboarding script (client/setup.sh, built
-// and published by scripts/build_device_package.sh alongside the signed
-// apk repo) that does the actual work: trust the repo key, install the
-// package, and lay out /etc/config/controller-agent +
-// /etc/controller-agent/certs/* from the piped config blob. Fetching it
-// separately - rather than embedding all of that in the onboarding command
-// itself - is what lets the command below carry only the truly
-// device-specific bits (the config blob), not the fixed apk-trust/feed
-// setup every device needs identically.
+// Setup script: the URL (config.GetSetupScriptURL) is the hosted onboarding script (client/setup.sh, served
+// from the apk repo - the public mirror or a custom/local one) that does the
+// actual work: trust the repo key, install the package, and lay out
+// /etc/config/controller-agent + /etc/controller-agent/certs/* from the piped
+// config blob. Fetching it separately - rather than embedding all of that in
+// the onboarding command itself - is what lets the command below carry only
+// the encrypted config blob. The blob carries the device-specific identity
+// *and* the repo URL / signing pubkey / agent compatibility line setup.sh
+// needs (see BuildConfigBlob), so those values ride through encrypted too.
 //
-// Overridable with config.ENV_REPO_URL (the default is config.DefaultRepoURL),
-// for anyone who hosts the repo itself.
+// The repo is selected with config.ENV_REPO_URL (a custom/local repository)
+// or config.ENV_REPO_MIRROR (the public mirror), for anyone who hosts the
+// repo itself.
 // DeviceConfig is the payload embedded (base64-encoded) in the onboarding
 // command - everything the agent needs to reach and authenticate to the
 // controller.
@@ -53,6 +55,12 @@ func BuildConfigBlob(cfg DeviceConfig, systemSettings types.EffectiveGlobalSyste
 	fmt.Fprintf(&b, "ca_cert=%s\n", base64.StdEncoding.EncodeToString([]byte(cfg.CACertPEM)))
 	fmt.Fprintf(&b, "client_cert=%s\n", base64.StdEncoding.EncodeToString([]byte(cfg.ClientCert)))
 	fmt.Fprintf(&b, "client_key=%s\n", base64.StdEncoding.EncodeToString([]byte(cfg.ClientKey)))
+	// The repo URL, signing pubkey and agent compatibility line ride inside the
+	// encrypted blob (rather than as plaintext in the onboarding command) so the
+	// command stays short and these values aren't exposed/tamperable in transit.
+	fmt.Fprintf(&b, "repo_url=%s\n", config.GetRepoURL())
+	fmt.Fprintf(&b, "repo_pubkey_b64=%s\n", config.GetRepoSigningPubkeyB64())
+	fmt.Fprintf(&b, "agent_compat=%s\n", agent.ExpectedVersion)
 	return b.String()
 }
 
@@ -70,7 +78,7 @@ func RequiredSettingsMissing(s types.EffectiveGlobalSystemSettings) bool {
 // passphrase) that BuildOnboardingCommand embeds between `echo ` and
 // ` | sh /tmp/setup.sh`. Exposed separately so the WebUI's add-device
 // dialog can also show the raw blob for manual onboarding (docs_dev/Install.md's
-// "onboarding.txt", piped into setup_local.sh) - the two must be the exact
+// "onboarding.txt", piped into setup.sh) - the two must be the exact
 // same value, so they share this one function.
 func BuildEncryptedConfigBlob(cfg DeviceConfig, store db.GlobalSystemSettingsStore) (string, error) {
 	systemSettings, err := store.ResolveEffectiveGlobalSystemSettings()
@@ -123,7 +131,9 @@ func BuildOnboarding(cfg DeviceConfig, store db.GlobalSystemSettingsStore) (comm
 		return "", "", err
 	}
 
-	lines := []string{"apk add curl"}
+	// `apk update` first: a fresh device may not have fetched the OpenWrt feed
+	// index yet, and `apk add curl` would fail on a stale/empty one.
+	lines := []string{"apk update && apk add curl"}
 
 	// The repo (setup.sh + the apk feed) is served over HTTPS with a cert the
 	// device has to trust - normally the controller's own auto-generated root
@@ -150,9 +160,10 @@ func BuildOnboarding(cfg DeviceConfig, store db.GlobalSystemSettingsStore) (comm
 		}
 		lines = append(lines, fmt.Sprintf("printf '%%s' '%s' %s /tmp/onboarding.txt", chunk, op))
 	}
-	// cat the reassembled blob into setup.sh, then drop the (encrypted) temp
-	// file; `;` (not `&&`) so a wrong passphrase still leaves nothing behind.
-	lines = append(lines, "cat /tmp/onboarding.txt | sh /tmp/setup.sh; rm -f /tmp/onboarding.txt")
+	// cat the reassembled blob into setup.sh. The temp file is left behind on
+	// purpose: it's the (encrypted) blob, already on the device, so keeping it
+	// makes troubleshooting a failed onboarding easier.
+	lines = append(lines, "cat /tmp/onboarding.txt | sh /tmp/setup.sh")
 	command = strings.Join(lines, "\n")
 	return command, blob, nil
 }
@@ -188,7 +199,7 @@ func repoCertPEM() (string, error) {
 	}
 	pem, err := os.ReadFile(path)
 	if err != nil {
-		return "", fmt.Errorf("reading %s (repo cert): %w", path, err)
+		return "", fmt.Errorf("cannot read the repo CA certificate %q (OWC_REPO_CA_FILE, or OWC_ROOT_CA_CERT as fallback): %w", path, err)
 	}
 	return string(pem), nil
 }

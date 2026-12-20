@@ -72,6 +72,8 @@ type DeviceStore interface {
 	UpdateDeviceModel(deviceID int, model string) error
 	UpdateDeviceFirmwareVersion(deviceID int, version string) error
 	UpdateDeviceAgentVersion(connectID, version string) error
+	UpdateDeviceApkPinVersion(deviceID int, compat string) error
+	ListDevicesWithStaleApkPin(expected string) ([]types.Device, error)
 	UpdateDeviceIPAddresses(deviceID int, ips []types.DeviceIP) error
 	UpdateDeviceComment(deviceID int, comment string) error
 	UpdateDeviceGroup(deviceID, groupID int) error

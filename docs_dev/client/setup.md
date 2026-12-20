@@ -14,10 +14,11 @@ The script that turns a fresh OpenWrt device into a managed one. This document h
    ```
 
    `<blob>` is the device's config (`internal/onboarding.BuildConfigBlob`: `server`, `server_port`, `connect_id`,
-   `connect_key`, and the three PEMs, base64-encoded), gzipped and encrypted with the global onboarding passphrase.
-2. `setup.sh` is **hosted** with the apk repo. `scripts/build_device_package.sh` publishes it after substituting the
-   `REPO_PUBKEY_B64` placeholder with the real apk repo-signing public key (see `scripts/dev/generate_apk_signing_key.sh`).
-   The key is baked in at build time and deliberately not passed through the per-device command.
+   `connect_key`, the three PEMs - plus the repo URL, signing pubkey and agent compatibility line), gzipped and
+   encrypted with the global onboarding passphrase.
+2. `setup.sh` is **hosted** with the apk repo and is generic - nothing is baked in. The repo URL, signing pubkey and
+   agent compatibility line ride inside the encrypted blob, so the command itself stays short and those values are
+   hidden from casual tampering in transit.
 3. Keeping this logic in a hosted script - instead of embedding it in the generated command - means the per-device command
    carries only what is truly device-specific (the blob), not the fixed apk-trust/feed setup every device needs
    identically.
@@ -29,29 +30,22 @@ The blob is the *transport* format; the passphrase protects the config **in tran
 | Step | Detail |
 |---|---|
 | 1. Dependencies | `apk add coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256` |
-| 2. Repo + agent | writes the repo public key to `/etc/apk/keys/controller-agent.pem`, the feed to `/etc/apk/repositories.d/controller-agent.list`, `apk update`, `apk add controller-agent` |
-| 3. Blob | read from stdin (`cat`) |
-| 4. Passphrase | from `$ONBOARDING_PASSPHRASE` if set, else prompted on the controlling terminal |
-| 5. Decrypt | `decrypt_config` (below); fields parsed with `get_field` (`sed -n "s/^<name>=//p"`) |
-| 6. Validate | `server`, `connect_id`, `connect_key` must be non-empty, else abort |
+| 2. Blob | read from stdin (`cat`) |
+| 3. Passphrase | from `$ONBOARDING_PASSPHRASE` if set, else prompted on the controlling terminal |
+| 4. Decrypt | `decrypt_config` (below); fields parsed with `get_field` (`sed -n "s/^<name>=//p"`) |
+| 5. Validate | `server`, `connect_id`, `connect_key` must be non-empty, else abort |
+| 6. Repo + agent | writes the repo public key to `/etc/apk/keys/controller-agent.pem`, the feed to `/etc/apk/repositories.d/controller-agent.list`, `apk update`, `apk add controller-agent~<compat>` |
 | 7. Write | `ca.crt`, `client.crt`, `client.key` (mode 600) under `/etc/controller-agent/certs/`; `/etc/config/controller-agent` (mode 600) |
 | 8. Start | `/etc/init.d/controller-agent enable` + `start`, writes `/etc/controller-agent/.timestamp-onboarding.txt` |
 | 9. Cleanup | the `EXIT` trap removes the transient packages |
 
-Installing the agent (step 2) happens **before** decrypting, so a wrong passphrase leaves the agent installed but
-**unconfigured**: nothing is written to `/etc/config/controller-agent`, no certs.
+Decrypting (step 4) happens **before** the package is installed (step 6), so a wrong passphrase leaves the agent
+**not installed at all** - nothing is written to `/etc/config/controller-agent`, no certs, no package.
 
 Note what the package install itself does: OpenWrt's standard `default_postinst` (`/lib/functions.sh`, run for every
 package) **enables and starts** each init script a package ships (`"$i" enable` - unless it is an upgrade - and then
-`"$i" start`). So by the time `setup.sh` decrypts anything, `controller-agent` is already enabled and was started once
-with the still-empty default config. Consequences:
-
-* on a **successful** onboarding the explicit `enable` + `start` at the end simply restarts it with the real config;
-* after a **failed** onboarding the agent stays enabled and unconfigured: it exits with `Missing connect_id or
-  connect_key` and procd respawns it every 5 s until onboarding is run again successfully (log noise, a little CPU).
-  This is how it always was; `setup.sh` does not stop or disable it on failure, because it cannot tell an unconfigured
-  agent from one that works - re-running the command with a mistyped passphrase on an already-onboarded device must
-  not take its agent down.
+`"$i" start`). So by the time `setup.sh` writes the real config, `controller-agent` was already started once with the
+still-empty default config; the explicit `enable` + `start` at the end restarts it with the real config.
 
 ## Firmware upgrades
 
@@ -134,10 +128,12 @@ It runs once per onboarding, before the agent starts. Disk: the old tool chain (
 
 ## Patching for tests and the dev device
 
-The script is patched by pattern, so these lines must stay at column 0:
-
-* `REPO_PUBKEY_B64=...` - substituted at build time (`scripts/build_device_package.sh`);
-* `REPO_APK=...` - substituted by the tests and `scripts/dev/run_dev_device.sh` to point at a locally served feed
+`setup.sh` is generic and carries no baked values, so there is nothing to
+substitute at build time: the repo URL / pubkey / compat line come from the
+decrypted onboarding blob. The two install paths (`install_from_repo` /
+`install_from_local`) are both defined in `setup.sh` and selected by argument 1:
+`sh setup.sh` installs from the repo, `sh setup.sh local` (or
+`sh setup.sh <path>.apk`) installs from a local file.
 
 `decrypt_config` is extracted by name (`awk '/^decrypt_config\(\) \{/,/^\}$/'`) by
 `scripts/dev/test_integration_device_decrypt.sh`, so it must keep its one closing brace at column 0 and no other line of the

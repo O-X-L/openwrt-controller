@@ -100,6 +100,41 @@ func TestBuildOnboardingCommandUsesConfiguredRepoURL(t *testing.T) {
 	}
 }
 
+func TestBuildOnboardingEmbedsRepoValuesInBlob(t *testing.T) {
+	t.Setenv(config.ENV_REPO_URL, "https://repo.example.org:8444")
+	t.Setenv(config.ENV_REPO_SIGNING_PUBKEY, "c2lnbmluZy1rZXk=")
+
+	cfg := DeviceConfig{ConnectID: "id1", ConnectKey: "key1"}
+	command, blob, err := BuildOnboarding(cfg, testSystemSettingsStore())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The repo URL / signing pubkey / compat line ride inside the (encrypted)
+	// blob, not as plaintext in the command - so the command stays short and
+	// these values are hidden in transit.
+	if strings.Contains(command, "REPO_APK=") || strings.Contains(command, "REPO_PUBKEY_B64=") || strings.Contains(command, "AGENT_COMPAT=") {
+		t.Errorf("command must not carry repo values as plaintext env vars: %s", command)
+	}
+
+	// They are only recoverable by decrypting the blob, which this test's
+	// decryptConfigBlob stand-in does not do - so assert via BuildConfigBlob.
+	blobCfg := BuildConfigBlob(cfg, types.EffectiveGlobalSystemSettings{DeviceControllerEndpoint: "e", DeviceControllerPort: 8883})
+	for _, want := range []string{
+		"repo_url=https://repo.example.org:8444\n",
+		"repo_pubkey_b64=c2lnbmluZy1rZXk=\n",
+		"agent_compat=",
+	} {
+		if !strings.Contains(blobCfg, want) {
+			t.Errorf("blob must contain %q: %s", want, blobCfg)
+		}
+	}
+	// The encrypted blob itself must not leak them in plaintext.
+	if strings.Contains(blob, "https://repo.example.org:8444") || strings.Contains(blob, "c2lnbmluZy1rZXk=") {
+		t.Errorf("encrypted blob must not contain the repo values in plaintext: %s", blob)
+	}
+}
+
 func TestBuildOnboardingChunksBlobAcrossLines(t *testing.T) {
 	cfg := DeviceConfig{ConnectID: "id1", ConnectKey: "key1"}
 	command, blob, err := BuildOnboarding(cfg, testSystemSettingsStore())
@@ -112,15 +147,15 @@ func TestBuildOnboardingChunksBlobAcrossLines(t *testing.T) {
 		t.Fatalf("expected a multi-line command (install + fetch + chunks + cat), got %d lines: %s", len(lines), command)
 	}
 
-	// Line 1 installs curl; the fetch line downloads the setup script; the last
-	// line pipes the blob into it.
-	if lines[0] != "apk add curl" {
-		t.Errorf("first line must install curl: %q", lines[0])
+	// Line 1 refreshes the feed index and installs curl; the fetch line
+	// downloads the setup script; the last line pipes the blob into it.
+	if lines[0] != "apk update && apk add curl" {
+		t.Errorf("first line must refresh the index and install curl: %q", lines[0])
 	}
 	if lines[1] != "curl -sSL '"+config.GetSetupScriptURL()+"' -o /tmp/setup.sh" {
 		t.Errorf("second line must fetch %s: %q", config.GetSetupScriptURL(), lines[1])
 	}
-	if !strings.Contains(lines[len(lines)-1], "| sh /tmp/setup.sh") {
+	if !strings.Contains(lines[len(lines)-1], " sh /tmp/setup.sh") {
 		t.Errorf("last line must pipe the blob into the fetched setup script: %s", lines[len(lines)-1])
 	}
 
@@ -226,7 +261,7 @@ func TestBuildOnboardingCommandInvokesSetupScriptViaSh(t *testing.T) {
 	cfg := DeviceConfig{ConnectID: "id1", ConnectKey: "key1"}
 	cmd, _ := BuildOnboardingCommand(cfg, testSystemSettingsStore())
 
-	if !strings.Contains(cmd, "| sh /tmp/setup.sh") {
+	if !strings.Contains(cmd, " sh /tmp/setup.sh") {
 		t.Errorf("expected the fetched setup script to be invoked via `sh`, not executed directly: %s", cmd)
 	}
 	if strings.Contains(cmd, "| /tmp/setup.sh") {
@@ -241,8 +276,8 @@ func TestBuildOnboardingCommandInstallsFetchTools(t *testing.T) {
 	cfg := DeviceConfig{ConnectID: "id1", ConnectKey: "key1"}
 	cmd, _ := BuildOnboardingCommand(cfg, testSystemSettingsStore())
 
-	if !strings.HasPrefix(cmd, "apk add curl") {
-		t.Errorf("expected the command to install curl before fetching anything: %s", cmd)
+	if !strings.HasPrefix(cmd, "apk update && apk add curl") {
+		t.Errorf("expected the command to refresh the index and install curl before fetching anything: %s", cmd)
 	}
 }
 

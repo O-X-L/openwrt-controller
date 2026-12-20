@@ -48,7 +48,9 @@ func (p *LocalPublisher) IsDeviceConnected(connectID string) bool {
 
 func rxTopicForKind(connectID, kind string) (string, error) {
 	switch kind {
-	case config.TASK_KIND_GENERIC:
+	case config.TASK_KIND_GENERIC, config.TASK_KIND_APK_PIN:
+		// apk_pin rides the same rx/task topic as generic - the agent routes it
+		// to handle_apk_pin based on the payload shape (see types.AgentApkPinPayload).
 		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_TASK, nil
 	case config.TASK_KIND_CONFIG:
 		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_CONFIG, nil

@@ -146,14 +146,15 @@ sleep 1
 
 echo
 echo "### Check 3: full onboarding flow via setup.sh (blob parsing, cert layout, UCI config, apk trust+install) ###"
-# The real, build_device_package.sh-produced setup.sh (repo-signing pubkey
-# already baked in) - only REPO_APK is swapped to point at the local test
-# server, since that's inherently
-# untestable without DNS/TLS spoofing (mirrors Check 2's own local-feed
-# substitution). Everything else (pubkey trust, blob parsing, cert/config
-# layout) is the exact logic that ships.
+# The real, build_device_package.sh-produced setup.sh, used verbatim - it is
+# generic now: the repo URL / signing pubkey / compat line ride in the
+# (encrypted) config blob below, not baked into the script. The blob's
+# repo_url points at the local test server (mirrors Check 2's own local-feed
+# substitution), which is inherently untestable without DNS/TLS spoofing.
+# Everything else (pubkey trust, blob parsing, cert/config layout) is the
+# exact logic that ships.
 TEST_SETUP_SCRIPT=$(mktemp)
-sed "s|^REPO_APK=.*|REPO_APK=\"http://127.0.0.1:${HTTP_PORT}/packages.adb\"|" "${PKG_DIR}/setup.sh" > "${TEST_SETUP_SCRIPT}"
+cp "${PKG_DIR}/setup.sh" "${TEST_SETUP_SCRIPT}"
 
 # A synthetic config blob in the exact format internal/onboarding.
 # BuildConfigBlob produces, gzipped then encrypted the same way
@@ -187,6 +188,10 @@ fake_pem_field() {
 # see CHANGELOG.md's client/setup.sh fix) which tiny placeholders never reached;
 # it stays this size so any decrypt keeps being exercised the way real
 # onboarding commands look.
+# The repo values setup.sh needs after decrypting: the local feed (Check 2's
+# HTTP server), the real dev repo-signing pubkey, and the compatibility line
+# the built package's version falls under.
+REPO_PUBKEY_B64=$(base64 -w0 < "${SIGNING_PUB}")
 CONFIG_BLOB="server=openwrt.internal
 server_port=8883
 connect_id=test-connect-id
@@ -194,6 +199,9 @@ connect_key=test-connect-key
 ca_cert=$(fake_pem_field 'FAKE CA CERT ' 650)
 client_cert=$(fake_pem_field 'FAKE CLIENT CERT ' 450)
 client_key=$(fake_pem_field 'FAKE CLIENT KEY ' 180)
+repo_url=http://127.0.0.1:${HTTP_PORT}
+repo_pubkey_b64=${REPO_PUBKEY_B64}
+agent_compat=1.2
 "
 TEST_PASSPHRASE="test-onboarding-passphrase"
 # -A: single line, no 64-column wraps - matches EncryptAES256OpenSSL's own

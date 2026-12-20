@@ -306,9 +306,68 @@ local function run_command(cmd_str)
     return output, rc, original_size
 end
 
+-- handle_apk_pin re-pins the device's apk version constraint: it rewrites the
+-- controller-agent entry in /etc/apk/world to `controller-agent~<compat>`
+-- (adding it if absent). It never runs an apk upgrade - the package upgrade
+-- itself is a separate, operator-driven step (see docs_dev/client/setup.md).
+local function handle_apk_pin(payload_str)
+    local data = json.decode(payload_str)
+    if not data or not data.id or not data.compat then
+        print("Invalid apk-pin task payload format received.")
+        return
+    end
+
+    local task_id = data.id
+    local new_entry = "controller-agent~" .. tostring(data.compat)
+
+    mqtt_publish_wrapper(TOPIC_TX_TASK_RESPONSE, json.encode({
+        id = task_id,
+        trigger = "start",
+        result = "",
+        rc = 0,
+    }))
+
+    local world = read_file("/etc/apk/world")
+    local lines = {}
+    local replaced = false
+    if world then
+        for line in (world .. "\n"):gmatch("(.-)\n") do
+            if line == "controller-agent" or line:match("^controller-agent~") then
+                table.insert(lines, new_entry)
+                replaced = true
+            elseif line ~= "" then
+                table.insert(lines, line)
+            end
+        end
+    end
+    if not replaced then
+        table.insert(lines, new_entry)
+    end
+    local ok = write_file("/etc/apk/world", table.concat(lines, "\n") .. "\n")
+
+    local end_msg = json.encode({
+        id = task_id,
+        trigger = "end",
+        result = ok and ("apk world re-pinned to " .. new_entry) or "failed to write /etc/apk/world",
+        rc = ok and 0 or 1,
+    })
+    publish_end_event(TOPIC_TX_TASK_RESPONSE, "apk_pin", task_id, end_msg, false)
+    return true
+end
+
 local function handle_generic_task(payload_str)
     local data = json.decode(payload_str)
-    if not data or not data.id or not data.task then
+    if not data or not data.id then
+        print("Invalid task payload format received.")
+        return
+    end
+
+    -- apk-pin payloads carry `compat` (not a `task` command); route them to the
+    -- dedicated handler rather than running them as a shell command.
+    if data.compat and not data.task then
+        return handle_apk_pin(payload_str)
+    end
+    if not data.task then
         print("Invalid generic task payload format received.")
         return
     end
@@ -837,6 +896,7 @@ if select("#", ...) ~= 0 then
         run_command = run_command,
         truncate_output = truncate_output,
         trim = trim,
+        handle_apk_pin = handle_apk_pin,
         handle_generic_task = handle_generic_task,
         determine_changed_files = determine_changed_files,
         get_changed_file_list = get_changed_file_list,

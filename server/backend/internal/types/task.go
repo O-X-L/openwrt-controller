@@ -66,6 +66,16 @@ type AgentTaskPayload struct {
 	Persist  bool     `json:"persist,omitempty"`
 }
 
+// AgentApkPinPayload is published to <connect_id>/rx/task to re-pin the
+// device's apk version constraint (its /etc/apk/world entry) to a new
+// compatibility line - see config.TASK_KIND_APK_PIN. Distinct from
+// AgentTaskPayload (it carries Compat, not a Task command); the agent routes
+// it to handle_apk_pin rather than handle_generic_task.
+type AgentApkPinPayload struct {
+	ID     string `json:"id"`
+	Compat string `json:"compat"`
+}
+
 // AgentConfigPayload is what actually gets published to <connect_id>/rx/config.
 type AgentConfigPayload struct {
 	ID     string            `json:"id"`

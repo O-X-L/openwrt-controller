@@ -20,7 +20,7 @@
 	test_client_mqtt local_test_client_cleanup test_all \
 	local_lint_backend ct_lint_backend local_lint_frontend ct_lint_frontend \
 	hash_password admin_password_reset \
-	build_agent_repo build_device_package \
+	build_local_apk_repo build_device_package \
 	local_docs_build \
 	ai_agent
 
@@ -143,8 +143,8 @@ admin_password_reset: ## Reset the admin password in the DB
 
 ## Packaging
 
-build_agent_repo: ## Build + sign the self-hosted agent apk repo
-	bash scripts/build_agent_repo.sh
+build_local_apk_repo: ## Sync or build a local agent apk repo (sync|build)
+	bash scripts/build_local_apk_repo.sh
 
 build_device_package: ## Build the controller-agent apk package
 	bash scripts/build_device_package.sh

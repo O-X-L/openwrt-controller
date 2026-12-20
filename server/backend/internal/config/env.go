@@ -105,7 +105,18 @@ const (
 	ENV_DEVICE_ONBOARDING_PASSPHRASE = "OWC_DEVICE_ONBOARDING_PASSPHRASE"
 
 	// ENV_REPO_URL is the base URL of the agent apk repo devices fetch from (setup.sh, ...).
+	// When set it overrides the public mirror (ENV_REPO_MIRROR) entirely - this is the
+	// knob for a custom/local apk-repository (docs/source/usage/local_apk_repo.rst).
 	ENV_REPO_URL = "OWC_REPO_URL"
+
+	// ENV_REPO_MIRROR selects which public apk-repository mirror to use when
+	// ENV_REPO_URL is not set: "github" (default) or "codeberg".
+	ENV_REPO_MIRROR = "OWC_REPO_MIRROR"
+
+	// ENV_REPO_SIGNING_PUBKEY is the base64 apk repo-signing public key to trust,
+	// overriding the hardcoded public-repository default. Only needed for a custom
+	// repository that re-signs its own packages (a plain mirror keeps the project key).
+	ENV_REPO_SIGNING_PUBKEY = "OWC_REPO_SIGNING_PUBKEY"
 
 	// ENV_REPO_CA_FILE is the public cert/CA the repo is served with when it isn't the
 	// controller's root CA; the onboarding command embeds it as the repo's trust anchor.
@@ -410,11 +421,49 @@ func IsDeviceOnboardingPassphraseSetViaEnv() bool {
 	return ok && v != ""
 }
 
-// DefaultRepoURL is the project's hosted apk repo base URL.
-const DefaultRepoURL = "https://openwrt.internal:8444"
+// DefaultRepoMirror is the public apk-repository mirror used when OWC_REPO_MIRROR
+// is unset. The public repo is a plain git repo (the apk/ directory on the
+// "latest" branch) served as static files - no dedicated web-server to run.
+const DefaultRepoMirror = "github"
 
+// repoMirrorBaseURL maps a mirror name to that mirror's public apk-repository
+// base URL (the directory holding packages.adb + the .apk files + setup.sh).
+func repoMirrorBaseURL(mirror string) string {
+	switch strings.ToLower(strings.TrimSpace(mirror)) {
+	case "codeberg":
+		return "https://codeberg.org/OXL/openwrt-controller/raw/branch/latest/apk"
+	default:
+		return "https://raw.githubusercontent.com/O-X-L/openwrt-controller/refs/heads/latest/apk"
+	}
+}
+
+// GetRepoMirror returns the public-repository mirror (ENV_REPO_MIRROR, default
+// github). Only consulted when GetRepoURL falls back to the public mirror.
+func GetRepoMirror() string {
+	return getEnvOrDefault(ENV_REPO_MIRROR, DefaultRepoMirror)
+}
+
+// GetRepoURL returns the base URL of the agent apk repo devices fetch from:
+// OWC_REPO_URL when the operator runs a custom/local repository, else the
+// public mirror selected by OWC_REPO_MIRROR.
 func GetRepoURL() string {
-	return getEnvOrDefault(ENV_REPO_URL, DefaultRepoURL)
+	if v := os.Getenv(ENV_REPO_URL); v != "" {
+		return v
+	}
+	return repoMirrorBaseURL(GetRepoMirror())
+}
+
+// DefaultRepoSigningPubkeyB64 is the public repository's apk repo-signing
+// public key (base64 PEM) - the fallback for GetRepoSigningPubkeyB64. It must
+// match the key the public repo's packages.adb/.apk files are signed with.
+// The published copy lives at apk/signing.crt in the repo.
+const DefaultRepoSigningPubkeyB64 = "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUhZd0VBWUhLb1pJemowQ0FRWUZLNEVFQUNJRFlnQUVjdnVrUE5MWDVJSVdQeUtNMWJob255ampJVEJHdzU3VwpzYVAralhIc3FieW5EK20zUnFrK01CU01lVTI2WGVQaXF3dm1mM1cwMlJraXhoMzduc0VFYktDS0RmcjJiN2swCityQUZRWnIxSkpYc0N1R09yZWdYWXJvTEpzeWxWWlVHCi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo="
+
+// GetRepoSigningPubkeyB64 returns the base64 apk repo-signing public key the
+// onboarding command embeds so a device trusts the repo: OWC_REPO_SIGNING_PUBKEY
+// when set (a custom repo that re-signs), else the public-repository default.
+func GetRepoSigningPubkeyB64() string {
+	return getEnvOrDefault(ENV_REPO_SIGNING_PUBKEY, DefaultRepoSigningPubkeyB64)
 }
 
 // GetSetupScriptURL is where a device downloads the onboarding script from -
@@ -424,7 +473,7 @@ func GetSetupScriptURL() string {
 }
 
 // IsRepoURLSetViaEnv reports whether the operator explicitly set OWC_REPO_URL
-// (self-hosts the repo); the WebUI only shows the full onboarding command then.
+// (runs a custom/local apk-repository rather than the public mirror).
 func IsRepoURLSetViaEnv() bool {
 	v, ok := os.LookupEnv(ENV_REPO_URL)
 	return ok && v != ""

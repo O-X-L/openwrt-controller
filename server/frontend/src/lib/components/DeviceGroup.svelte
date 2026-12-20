@@ -22,6 +22,15 @@
 
 	const name = $derived(groups.find((g) => g.id === device.group_id)?.pretty_name ?? `#${device.group_id}`);
 
+	// "Default" (is_default) first, then alphabetical - same order as the
+	// device-list view's group dropdown.
+	const sortedGroups = $derived(
+		[...groups].sort((a, b) => {
+			if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;
+			return a.pretty_name.localeCompare(b.pretty_name);
+		})
+	);
+
 	async function startEditing() {
 		error = '';
 		if (groups.length === 0) {
@@ -64,7 +73,7 @@
 			aria-label="Group"
 			class="h-8 rounded-md border border-input bg-transparent px-2 py-1 text-sm shadow-xs outline-none"
 		>
-			{#each groups as g (g.id)}
+			{#each sortedGroups as g (g.id)}
 				<option value={String(g.id)}>{g.pretty_name}</option>
 			{/each}
 		</select>

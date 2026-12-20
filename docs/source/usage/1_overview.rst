@@ -39,16 +39,16 @@ Overview
         subgraph Ctrl-Svc ["Controller Service"]
             Ctrl-Web["HTTPS API + WebUI"]
             Ctrl-MQTT["MQTT broker"]
-            Ctrl-Repo["APK-Repository"]
         end
         subgraph Devices ["Devices"]
             Device-Svc["controller-agent Service"]
             Device-Pkgmgr["Package Manager"]
         end
+        Repo["APK-Repository (public by default, optional local mirror)"]
 
         Admins["Admins"] -->|"HTTPS :8443"| Ctrl-Web
         Device-Svc -->|"MQTT mTLS :8883"| Ctrl-MQTT
-        Device-Pkgmgr -->|"HTTPS :8444"| Ctrl-Repo
+        Device-Pkgmgr -->|"HTTPS"| Repo
 
 * The **device-control communication** is done over the MQTT (publish/subscribe) protocol. 
 
@@ -58,13 +58,14 @@ Overview
 
   Each device has a unique client-certificate.
 
-* A local APK-repository is utilized for **package-installation on devices**.
+* Devices install the agent package from an **APK-repository**.
+
+  * By default this is the project's **public repository** (served from GitHub or Codeberg) - nothing to set up.
 
   * The client-side package-version has to be compatible with the server-side controller version.
-  
-  * We like to allow for an independant/self-sustained setup.
 
-  * This project is still in an early stage. A public APK-repository is planned to be created later on.
+  * For an offline/self-sustained setup you can self-host a **local mirror** instead - see
+    :ref:`Local APK-Repository <usage_local_apk_repo>`.
 
 ----
 
@@ -196,8 +197,8 @@ Security
 
 * **PKI & device auth**
 
-  A self-signed root CA signs a sub-CA, which signs
-  one ECDSA/P-256 client certificate per device at onboarding; the broker
+  A self-signed root CA signs a sub-CA (both ECDSA/P-521), which signs
+  one ECDSA/P-384 client certificate per device at onboarding; the broker
   only accepts devices presenting a valid certificate. Devices are
   authenticated at the TLS handshake, before any application logic runs.
 
