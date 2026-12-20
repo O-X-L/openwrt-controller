@@ -28,16 +28,47 @@ export function connectionState(
 }
 
 /**
+ * Whether the device currently reads as online (a recent heartbeat) - the
+ * single source of truth the badge, the uptime display and the action
+ * buttons all share, so the WebUI can never disagree about a device's state.
+ * The broker's instant `online` connect/disconnect flag is deliberately *not*
+ * used: it can lag behind (a device that reconnected can still be flagged
+ * offline) while a heartbeat is the one signal that can only arrive over a
+ * live connection.
+ */
+export function isOnline(d: Pick<Device, 'online' | 'last_heartbeat_at'>, now: number): boolean {
+	return connectionState(d, now) === 'online';
+}
+
+/**
+ * Why an action can't be sent to this device right now because of its
+ * connection state, or '' if it can. Mirrors the badge's state so the
+ * buttons never contradict it.
+ */
+export function connectionBlockedReason(d: Pick<Device, 'online' | 'last_heartbeat_at'>, now: number): string {
+	switch (connectionState(d, now)) {
+		case 'online':
+			return '';
+		case 'contact_lost':
+			return 'Device has lost contact';
+		case 'offline':
+			return 'Device is offline';
+	}
+}
+
+/**
  * Why a config update can't be applied to this device right now, or '' if it
  * can. The server enforces the same rules (apply_config answers 400 for an
  * unmanaged or MAC-less device and 409 for an offline one) - this just keeps
  * the button from offering something that can't work.
  */
-export function applyBlockedReason(d: Pick<Device, 'model' | 'online' | 'mac_address'>): string {
+export function applyBlockedReason(
+	d: Pick<Device, 'model' | 'mac_address' | 'online' | 'last_heartbeat_at'>,
+	now: number
+): string {
 	if (!d.model) return 'No supported hardware model linked - config updates are unavailable';
 	if (!d.mac_address) return 'No MAC address reported yet - config updates are unavailable';
-	if (!d.online) return 'Device is offline';
-	return '';
+	return connectionBlockedReason(d, now);
 }
 
 /**
@@ -45,8 +76,8 @@ export function applyBlockedReason(d: Pick<Device, 'model' | 'online' | 'mac_add
  * server answers 409 for a device that is not connected; unlike a config
  * update it works for an unmanaged device too.
  */
-export function rebootBlockedReason(d: Pick<Device, 'online'>): string {
-	return d.online ? '' : 'Device is offline';
+export function rebootBlockedReason(d: Pick<Device, 'online' | 'last_heartbeat_at'>, now: number): string {
+	return connectionBlockedReason(d, now);
 }
 
 // Slack for clock differences and the heartbeat's own timing when comparing

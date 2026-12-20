@@ -5,6 +5,7 @@
 	import { Label } from '$shadcn/components/ui/label';
 	import { Button } from '$shadcn/components/ui/button';
 	import GroupTreeNode from '$lib/components/GroupTreeNode.svelte';
+	import SingleSelect from '$lib/components/SingleSelect.svelte';
 	import { api, ApiError } from '$lib/api';
 	import type { Group } from '$lib/types';
 	import { authState } from '$lib/auth.svelte';
@@ -35,6 +36,17 @@
 	}
 
 	const roots = $derived(groups.filter((g) => g.parent_id === null));
+
+	// "Default" (is_default) first, then alphabetical - same order as the
+	// device-list view's group dropdown.
+	const parentOptions = $derived(
+		[...groups]
+			.sort((a, b) => {
+				if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;
+				return a.pretty_name.localeCompare(b.pretty_name);
+			})
+			.map((g) => ({ value: String(g.id), label: g.pretty_name }))
+	);
 
 	async function createGroup(e: SubmitEvent) {
 		e.preventDefault();
@@ -81,7 +93,7 @@
 
 <div class="flex flex-col gap-6">
 	{#if authState.canWrite}
-		<Card.Root>
+		<Card.Root class="overflow-visible">
 			<Card.Header>
 				<Card.Title>Add group</Card.Title>
 			</Card.Header>
@@ -92,16 +104,8 @@
 						<Input id="name" bind:value={newName} placeholder="office-aps" required />
 					</div>
 					<div class="flex min-w-48 flex-col gap-1.5">
-						<Label for="parent">Parent</Label>
-						<select
-							id="parent"
-							bind:value={newParentId}
-							class="h-9 rounded-md border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs outline-none"
-						>
-							{#each groups as g (g.id)}
-								<option value={g.id}>{g.pretty_name}</option>
-							{/each}
-						</select>
+						<Label>Parent</Label>
+						<SingleSelect label="Parent" options={parentOptions} bind:value={newParentId} />
 					</div>
 					<Button type="submit" disabled={creating}>{creating ? 'Creating…' : 'Create'}</Button>
 				</form>

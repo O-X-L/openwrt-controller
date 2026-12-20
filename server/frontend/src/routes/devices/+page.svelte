@@ -17,11 +17,12 @@
 	import { downloadText } from '$lib/csv';
 	import { deviceCsv } from '$lib/deviceCsv';
 	import type { GroupDeviceRow } from '$lib/groupDevices';
-	import { applyBlockedReason, describeIps, deviceAddresses, primaryIp } from '$lib/device';
+	import { applyBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp } from '$lib/device';
 	import ConfigStatusBadge from '$lib/components/ConfigStatusBadge.svelte';
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
 	import MultiSelect from '$lib/components/MultiSelect.svelte';
+	import SingleSelect from '$lib/components/SingleSelect.svelte';
 	import { startPolling } from '$lib/poll';
 	import { matchesSearch, matchesSelection } from '$lib/filter';
 	import { api, ApiError } from '$lib/api';
@@ -218,7 +219,7 @@
 
 <div class="flex flex-col gap-6">
 	{#if authState.canWrite}
-		<Card.Root>
+		<Card.Root class="overflow-visible">
 			<Card.Header>
 				<Card.Title>Add device</Card.Title>
 			</Card.Header>
@@ -229,16 +230,8 @@
 					<Input id="name" bind:value={newName} placeholder="ap-office-1" required />
 				</div>
 				<div class="flex min-w-48 flex-col gap-1.5">
-					<Label for="group">Group (optional)</Label>
-					<select
-						id="group"
-						bind:value={newGroupId}
-						class="h-9 rounded-md border border-input bg-transparent px-2.5 py-1 text-sm shadow-xs outline-none"
-					>
-						{#each sortedGroups as g (g.id)}
-							<option value={g.id}>{g.pretty_name}</option>
-						{/each}
-					</select>
+					<Label>Group (optional)</Label>
+					<SingleSelect label="Group" options={groupOptions} bind:value={newGroupId} placeholder="Default group" />
 				</div>
 				<Button type="submit" disabled={creating}>{creating ? 'Creating…' : 'Create'}</Button>
 			</form>
@@ -357,14 +350,14 @@
 										<AgentStatusIcon status={d.agent_status} expectedVersion={expectedAgentVersion} />
 									</div>
 								</Table.Cell>
-								<Table.Cell class="text-muted-foreground">{d.online ? formatUptime(d.last_heartbeat_uptime) : '-'}</Table.Cell>
+								<Table.Cell class="text-muted-foreground">{isOnline(d, clock.now) ? formatUptime(d.last_heartbeat_uptime) : '-'}</Table.Cell>
 								<Table.Cell class="text-right">
 									{#if authState.canWrite}
 										<div class="flex items-start justify-end gap-2">
 											<ApplyConfigButton
 												deviceId={d.id}
-												disabled={!!applyBlockedReason(d)}
-												disabledReason={applyBlockedReason(d)}
+												disabled={!!applyBlockedReason(d, clock.now)}
+												disabledReason={applyBlockedReason(d, clock.now)}
 												highlight={d.config_status === 'outdated'}
 											/>
 											<Button variant="destructive" size="sm" onclick={() => deleteDevice(d.id)}>Delete</Button>

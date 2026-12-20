@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyBlockedReason, connectionState, CONTACT_LOST_AFTER_MS, OFFLINE_AFTER_MS } from './device.ts';
+import {
+	applyBlockedReason,
+	connectionBlockedReason,
+	connectionState,
+	CONTACT_LOST_AFTER_MS,
+	isOnline,
+	OFFLINE_AFTER_MS,
+	rebootBlockedReason
+} from './device.ts';
 
 const NOW = Date.parse('2026-10-31T18:00:00Z');
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
@@ -37,22 +45,51 @@ test('without any heartbeat the connect flag decides', () => {
 });
 
 test('apply is blocked for unmanaged, MAC-less and offline devices, with a reason', () => {
-	assert.match(applyBlockedReason({ online: true }), /hardware model/);
-	assert.match(applyBlockedReason({ model: 'm', online: true }), /MAC address/);
-	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff', online: false }), 'Device is offline');
-	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff', online: true }), '');
-	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff' }), 'Device is offline');
+	assert.match(applyBlockedReason({ online: true }, NOW), /hardware model/);
+	assert.match(applyBlockedReason({ model: 'm', online: true }, NOW), /MAC address/);
+	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff', online: false }, NOW), 'Device is offline');
+	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff', online: true }, NOW), '');
+	assert.equal(applyBlockedReason({ model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff' }, NOW), 'Device is offline');
 });
 
 test('an unmanaged device is reported as such even while offline', () => {
-	assert.match(applyBlockedReason({ online: false }), /hardware model/);
+	assert.match(applyBlockedReason({ online: false }, NOW), /hardware model/);
 });
 
-test('reboot is blocked only while the device is offline', async () => {
-	const { rebootBlockedReason } = await import('./device.ts');
-	assert.equal(rebootBlockedReason({ online: true }), '');
-	assert.notEqual(rebootBlockedReason({ online: false }), '');
-	assert.notEqual(rebootBlockedReason({}), '');
+test('reboot is blocked only while the device is offline', () => {
+	assert.equal(rebootBlockedReason({ online: true }, NOW), '');
+	assert.notEqual(rebootBlockedReason({ online: false }, NOW), '');
+	assert.notEqual(rebootBlockedReason({}, NOW), '');
+});
+
+// The badge (connectionState), the uptime display (isOnline) and the action
+// buttons (applyBlockedReason/rebootBlockedReason) must never disagree about
+// whether a device is online - the regression that prompted this is a device
+// whose broker `online` flag was stuck false while its heartbeats were still
+// recent: the badge showed Online, but the uptime was '-' and the buttons were
+// greyed out. Every snapshot here asserts the three agree.
+test('badge, uptime and buttons agree on the device state for every snapshot', () => {
+	const managed = { model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff' };
+	const snapshots: { label: string; d: { online?: boolean; last_heartbeat_at?: string } }[] = [
+		{ label: 'connected, no heartbeat yet', d: { online: true } },
+		{ label: 'never connected', d: { online: false } },
+		{ label: 'recent heartbeat but flag stuck false', d: { online: false, last_heartbeat_at: ago(2_000) } },
+		{ label: 'contact lost, flag true', d: { online: true, last_heartbeat_at: ago(CONTACT_LOST_AFTER_MS + 1) } },
+		{ label: 'contact lost, flag false', d: { online: false, last_heartbeat_at: ago(CONTACT_LOST_AFTER_MS + 1) } },
+		{ label: 'offline, stale heartbeat', d: { online: true, last_heartbeat_at: ago(OFFLINE_AFTER_MS + 1) } },
+		{ label: 'offline, nothing reported', d: {} }
+	];
+
+	for (const { label, d } of snapshots) {
+		const state = connectionState(d, NOW);
+		const online = state === 'online';
+		assert.equal(isOnline(d, NOW), online, `${label}: isOnline`);
+		assert.equal(rebootBlockedReason(d, NOW) === '', online, `${label}: reboot button`);
+		assert.equal(applyBlockedReason({ ...managed, ...d }, NOW) === '', online, `${label}: apply button`);
+		if (!online) {
+			assert.equal(rebootBlockedReason(d, NOW), connectionBlockedReason(d, NOW), `${label}: reboot reason matches state`);
+		}
+	}
 });
 
 test('rebootVerdict compares the uptime of the first later heartbeat with the time since the request', async () => {

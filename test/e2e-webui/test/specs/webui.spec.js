@@ -126,6 +126,24 @@ describe('OpenWRT Controller WebUI', () => {
     await expect($('dt=Firmware Version')).toBeDisplayed();
     await expect($('dt=Wireless clients')).toBeDisplayed();
 
+    // A device that never connected must be offline *everywhere*: the status
+    // badge, the uptime placeholder and the action buttons all derive from the
+    // same state and have to agree. Guards the regression where the badge read
+    // "Online" while the uptime was "-" and the buttons were greyed out.
+    const statusText = await browser.execute(() => {
+      const dt = [...document.querySelectorAll('dt')].find((el) => el.textContent.trim() === 'Status');
+      return dt?.nextElementSibling?.textContent?.trim() ?? '';
+    });
+    await expect(statusText).toBe('Offline');
+
+    const uptimeText = await browser.execute(() => {
+      const dt = [...document.querySelectorAll('dt')].find((el) => el.textContent.trim() === 'Uptime');
+      return dt?.nextElementSibling?.textContent?.trim() ?? '';
+    });
+    await expect(uptimeText).toBe('-');
+
+    await expect($('button=Reboot')).toBeDisabled();
+
     // The statistics card starts collapsed; its charts (incl. the new
     // "Uptime" sawtooth) are only rendered after clicking Show. Its toggle has
     // a stable id (#stats-toggle) because the page has another Show/Hide button

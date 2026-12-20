@@ -9,7 +9,7 @@
 	import { Badge, type BadgeVariant } from '$shadcn/components/ui/badge';
 	import ApplyConfigButton from '$lib/components/ApplyConfigButton.svelte';
 	import Timestamp from '$lib/components/Timestamp.svelte';
-	import { applyBlockedReason, deviceAddresses, rebootBlockedReason } from '$lib/device';
+	import { applyBlockedReason, deviceAddresses, isOnline, rebootBlockedReason } from '$lib/device';
 	import { formatUptime } from '$lib/format';
 	import { firmwareStatusText } from '$lib/firmware';
 	import { agentStatusText } from '$lib/agent';
@@ -22,6 +22,7 @@
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
 	import OnlineBadge from '$lib/components/OnlineBadge.svelte';
+	import { clock } from '$lib/clock.svelte';
 	import DeviceStats from '$lib/components/DeviceStats.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import MultiSelect from '$lib/components/MultiSelect.svelte';
@@ -335,14 +336,14 @@
 						{#if authState.canWrite}
 							<RebootButton
 								{device}
-								disabled={!!rebootBlockedReason(device)}
-								disabledReason={rebootBlockedReason(device)}
+								disabled={!!rebootBlockedReason(device, clock.now)}
+								disabledReason={rebootBlockedReason(device, clock.now)}
 								onRebooted={loadTasks}
 							/>
 							<ApplyConfigButton
 								deviceId={device.id}
-								disabled={!!applyBlockedReason(device)}
-								disabledReason={applyBlockedReason(device)}
+								disabled={!!applyBlockedReason(device, clock.now)}
+								disabledReason={applyBlockedReason(device, clock.now)}
 								highlight={device.config_status === 'outdated'}
 								onApplied={loadTasks}
 							/>
@@ -427,7 +428,7 @@
 					</dd>
 
 					<dt class="text-muted-foreground">Uptime</dt>
-					<dd>{device.online ? formatUptime(device.last_heartbeat_uptime) : '-'}</dd>
+					<dd>{isOnline(device, clock.now) ? formatUptime(device.last_heartbeat_uptime) : '-'}</dd>
 
 				</dl>
 			</Card.Content>
