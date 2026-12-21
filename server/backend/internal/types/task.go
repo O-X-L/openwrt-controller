@@ -76,6 +76,24 @@ type AgentApkPinPayload struct {
 	Compat string `json:"compat"`
 }
 
+// AgentSystemUpgradePayload is published to <connect_id>/rx/upgrade - the
+// handle_system_upgrade message. The agent
+// downloads URL (from the controller), verifies SHA256 and runs sysupgrade.
+type AgentSystemUpgradePayload struct {
+	ID            string `json:"id"`
+	URL           string `json:"url"`
+	SHA256        string `json:"sha256"`
+	SizeBytes     int64  `json:"size_bytes"`
+	TargetVersion string `json:"target_version"`
+	KeepConfig    bool   `json:"keep_config"`
+}
+
+// SystemUpgradeRequest is the user-facing request body for dispatching a
+// handle_system_upgrade message: the cached firmware image to flash.
+type SystemUpgradeRequest struct {
+	ImageID int `json:"image_id" validate:"required"`
+}
+
 // AgentConfigPayload is what actually gets published to <connect_id>/rx/config.
 type AgentConfigPayload struct {
 	ID     string            `json:"id"`
@@ -103,6 +121,12 @@ type AgentHeartbeat struct {
 	// AgentVersion is the controller-agent package version (e.g. "1.1.0"),
 	// reported as the heartbeat's `v` field. Empty from older agents.
 	AgentVersion string `json:"v"`
+
+	// FirmwareVersion is the OpenWrt release the device is running
+	// ("release.version"), reported as the heartbeat's `fw` field - so a
+	// firmware upgrade is visible within seconds of reconnect rather than
+	// waiting for the hourly hardware-model task. Empty from older agents.
+	FirmwareVersion string `json:"fw"`
 }
 
 // Task categories, for telling the backend's own scheduled monitoring apart

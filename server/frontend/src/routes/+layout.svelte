@@ -18,6 +18,7 @@
 	const navItems = [
 		{ href: '/devices', label: 'Devices' },
 		{ href: '/groups', label: 'Groups' },
+		{ href: '/firmware', label: 'Firmware' },
 		{ href: '/settings', label: 'Settings' }
 	];
 

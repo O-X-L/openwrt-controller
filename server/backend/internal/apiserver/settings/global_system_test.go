@@ -229,7 +229,7 @@ func TestHandleGlobalSystemGetResolveEffectiveErrorReturns500(t *testing.T) {
 	}
 }
 
-func TestHandleGlobalSystemPutIsFullReplace(t *testing.T) {
+func TestHandleGlobalSystemPutSetsOnlyProvidedField(t *testing.T) {
 	var upserted types.GlobalSystemSettings
 	store := &db.DataStore{
 		GlobalSystemSettings: &db.TestMockGlobalSystemSettingsStore{
@@ -240,7 +240,7 @@ func TestHandleGlobalSystemPutIsFullReplace(t *testing.T) {
 		},
 	}
 
-	body, _ := json.Marshal(GlobalSystemPutRequest{DeviceControllerEndpoint: strPtr("new.example.org")})
+	body := []byte(`{"device_controller_endpoint":"new.example.org"}`)
 	req := httptest.NewRequest(http.MethodPut, "/api/settings/global_system", bytes.NewReader(body))
 	rec := httptest.NewRecorder()
 	HandleGlobalSystemPut(store, validator.New())(rec, req)
@@ -251,8 +251,11 @@ func TestHandleGlobalSystemPutIsFullReplace(t *testing.T) {
 	if upserted.DeviceControllerEndpoint == nil || *upserted.DeviceControllerEndpoint != "new.example.org" {
 		t.Errorf("expected the given field to be set, got %+v", upserted)
 	}
-	if upserted.DeviceOnboardingPassphrase != nil || upserted.DeviceControllerPort != nil {
-		t.Errorf("expected every omitted field to be nil (fall back to env), got %+v", upserted)
+	// With no existing row, every omitted field stays nil (there's nothing to
+	// preserve, and nothing was explicitly provided).
+	if upserted.DeviceOnboardingPassphrase != nil || upserted.DeviceControllerPort != nil ||
+		upserted.RepoMirror != nil || upserted.RepoURL != nil || upserted.RepoCAFile != nil || upserted.RepoSigningPubkeyB64 != nil {
+		t.Errorf("expected every omitted field to stay nil, got %+v", upserted)
 	}
 }
 
@@ -423,3 +426,118 @@ func TestHandleGlobalSystemDeleteClearsOverrides(t *testing.T) {
 }
 
 func strPtr(v string) *string { return &v }
+
+func TestHandleGlobalSystemPutPreservesOmittedFields(t *testing.T) {
+	existingEndpoint := "controller.example.org"
+	existingRepoURL := "https://repo.example.org:8444"
+	var upserted types.GlobalSystemSettings
+	store := &db.DataStore{
+		GlobalSystemSettings: &db.TestMockGlobalSystemSettingsStore{
+			GetGlobalSystemSettingsFunc: func() (types.GlobalSystemSettings, error) {
+				return types.GlobalSystemSettings{
+					DeviceControllerEndpoint: &existingEndpoint,
+					RepoURL:                  &existingRepoURL,
+				}, nil
+			},
+			UpsertGlobalSystemSettingsFunc: func(fields types.GlobalSystemSettings) (types.GlobalSystemSettings, error) {
+				upserted = fields
+				return fields, nil
+			},
+		},
+	}
+
+	// The APK Repository page sends only its own fields - every other field
+	// (endpoint, port, repo_url) must be preserved, not nulled out.
+	body := []byte(`{"repo_mirror":"codeberg"}`)
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/global_system", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	HandleGlobalSystemPut(store, validator.New())(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if upserted.DeviceControllerEndpoint == nil || *upserted.DeviceControllerEndpoint != existingEndpoint {
+		t.Errorf("omitted device_controller_endpoint must be preserved, got %+v", upserted)
+	}
+	if upserted.RepoURL == nil || *upserted.RepoURL != existingRepoURL {
+		t.Errorf("omitted repo_url must be preserved, got %+v", upserted)
+	}
+	if upserted.RepoMirror == nil || *upserted.RepoMirror != "codeberg" {
+		t.Errorf("expected repo_mirror to be set, got %+v", upserted)
+	}
+}
+
+func TestHandleGlobalSystemPutExplicitNullClearsRepoURL(t *testing.T) {
+	existing := "https://repo.example.org:8444"
+	var upserted types.GlobalSystemSettings
+	store := &db.DataStore{
+		GlobalSystemSettings: &db.TestMockGlobalSystemSettingsStore{
+			GetGlobalSystemSettingsFunc: func() (types.GlobalSystemSettings, error) {
+				return types.GlobalSystemSettings{RepoURL: &existing}, nil
+			},
+			UpsertGlobalSystemSettingsFunc: func(fields types.GlobalSystemSettings) (types.GlobalSystemSettings, error) {
+				upserted = fields
+				return fields, nil
+			},
+		},
+	}
+
+	body := []byte(`{"repo_url":null}`)
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/global_system", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	HandleGlobalSystemPut(store, validator.New())(rec, req)
+
+	if rec.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if upserted.RepoURL != nil {
+		t.Errorf("expected an explicit null to clear repo_url, got %+v", upserted)
+	}
+}
+
+func TestHandleGlobalSystemPutRejectsInvalidRepoMirror(t *testing.T) {
+	store := &db.DataStore{GlobalSystemSettings: &db.TestMockGlobalSystemSettingsStore{}}
+
+	body := []byte(`{"repo_mirror":"gitlab"}`)
+	req := httptest.NewRequest(http.MethodPut, "/api/settings/global_system", bytes.NewReader(body))
+	rec := httptest.NewRecorder()
+	HandleGlobalSystemPut(store, validator.New())(rec, req)
+
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+}
+
+func TestHandleGlobalSystemGetReportsRepoValues(t *testing.T) {
+	store := &db.DataStore{
+		GlobalSystemSettings: &db.TestMockGlobalSystemSettingsStore{
+			GetGlobalSystemSettingsFunc: func() (types.GlobalSystemSettings, error) {
+				return types.GlobalSystemSettings{}, db.ErrNotFound
+			},
+			ResolveEffectiveGlobalSystemSettingsFunc: func() (types.EffectiveGlobalSystemSettings, error) {
+				return types.EffectiveGlobalSystemSettings{
+					DeviceControllerEndpoint: "controller.example.org",
+					DeviceControllerPort:     8883,
+					RepoMirror:               "codeberg",
+					RepoURL:                  "https://codeberg.org/OXL/openwrt-controller/raw/branch/latest/apk",
+					RepoSigningPubkeyB64:     "c2lnbmluZy1rZXk=",
+				}, nil
+			},
+		},
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "/api/settings/global_system", nil)
+	rec := httptest.NewRecorder()
+	HandleGlobalSystemGet(store)(rec, req)
+
+	var resp GlobalSystemGetResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatalf("failed to decode response: %v", err)
+	}
+	if resp.EffectiveRepoMirror != "codeberg" || resp.EffectiveRepoSigningPubkeyB64 != "c2lnbmluZy1rZXk=" {
+		t.Errorf("unexpected repo values: %+v", resp)
+	}
+	if len(resp.RepoMirrorOptions) != len(config.AvailableRepoMirrors()) {
+		t.Errorf("expected the mirror options to be reported, got %v", resp.RepoMirrorOptions)
+	}
+}

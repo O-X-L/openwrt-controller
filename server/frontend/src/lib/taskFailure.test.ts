@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { describeFailure, describeConfigDetails, isFailedStatus } from './taskFailure.ts';
+import { describeFailure, describeConfigDetails, describeUpgradeDetails, isFailedStatus } from './taskFailure.ts';
 
 const events = (...e: object[]) => JSON.stringify(e);
 const cfg = (status: string, ...e: object[]) => ({ status, kind: 'config', events: events(...e) });
@@ -140,4 +140,44 @@ test('malformed events never throw', () => {
 	const info = describeFailure(cfg('failed', { id: 'a', event: 'end', rollback_success: false, result_apply: {}, result_verify: {} }));
 	assert.ok(info);
 	assert.deepEqual(info.sections, []);
+});
+
+const upg = (status: string, ...e: object[]) => ({ status, kind: 'system_upgrade', events: events(...e) });
+
+test('a failed system_upgrade names the refusal reason and shows the compat output', () => {
+	const info = describeFailure(
+		upg(
+			'failed',
+			{ id: 'u', event: 'rcv' },
+			{ id: 'u', event: 'start' },
+			{ id: 'u', event: 'compat', result: 'Image checksum verified' },
+			{ id: 'u', event: 'apply', error: 'image incompatible or config cannot be preserved: the config is not compatible' }
+		)
+	)!;
+	assert.match(info.headline, /refused the upgrade/);
+	assert.match(info.headline, /config cannot be preserved/);
+	const byTitle = Object.fromEntries(info.sections.map((s) => [s.title, s.lines]));
+	assert.ok(byTitle['Error']);
+	assert.ok(byTitle['Compatibility check']);
+});
+
+test('a system_upgrade without an explicit error gets a generic failure headline', () => {
+	const info = describeFailure(upg('failed', { id: 'u', event: 'start' }))!;
+	assert.equal(info.headline, 'The upgrade failed.');
+});
+
+test('a system_upgrade surfaces its pre-flight/verify/compat progress whatever the status', () => {
+	const sections = describeUpgradeDetails(
+		upg(
+			'finished',
+			{ id: 'u', event: 'preflight', result: 'ok' },
+			{ id: 'u', event: 'verify', result: 'sha256=deadbeef' },
+			{ id: 'u', event: 'compat', result: 'Image checksum verified' }
+		)
+	);
+	assert.deepEqual(
+		sections.map((s) => s.title),
+		['Pre-flight', 'Verify', 'Compatibility check']
+	);
+	assert.deepEqual(describeUpgradeDetails(cfg('finished', { id: 'a', event: 'end' })), []);
 });

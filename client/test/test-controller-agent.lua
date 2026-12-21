@@ -110,6 +110,16 @@ local function find_task_response(mock_mqtt, trigger)
     return nil
 end
 
+local function find_upgrade_response(mock_mqtt, event)
+    for _, m in ipairs(mock_mqtt.published) do
+        if m.topic:match("/tx/upgrade_response$") then
+            local data = json.decode(m.payload)
+            if data and data.event == event then return data end
+        end
+    end
+    return nil
+end
+
 local function make_ubus_mock(uptime)
     return {
         call = function(_self, _obj, _method, _params)
@@ -134,6 +144,26 @@ assert_eq("table_contains nil table", false, agent.table_contains(nil, "apply"))
 
 local backup_path = agent.get_backup_path("/etc/config/network")
 assert_eq("backup path flattening", "/etc/controller-agent/config_backup/%etc%config%network", backup_path)
+
+assert_eq("rewrite_apk_world replaces an existing pin",
+    "other\ncontroller-agent~1.2\n", agent.rewrite_apk_world("other\ncontroller-agent~1.1\n", "controller-agent~1.2"))
+assert_eq("rewrite_apk_world replaces a bare controller-agent entry",
+    "controller-agent~1.2\n", agent.rewrite_apk_world("controller-agent\n", "controller-agent~1.2"))
+assert_eq("rewrite_apk_world appends when absent",
+    "base\ncontroller-agent~1.2\n", agent.rewrite_apk_world("base\n", "controller-agent~1.2"))
+assert_eq("rewrite_apk_world appends to a nil world",
+    "controller-agent~1.2\n", agent.rewrite_apk_world(nil, "controller-agent~1.2"))
+assert_eq("rewrite_apk_world drops empty lines and keeps the rest",
+    "a\nb\ncontroller-agent~1.2\n", agent.rewrite_apk_world("a\n\nb\n", "controller-agent~1.2"))
+
+assert_eq("parse_df_available_kb reads the available column",
+    61317, agent.parse_df_available_kb("Filesystem 1024-blocks Used Available Capacity Mounted on\ntmpfs 61440 123 61317 0% /tmp"))
+assert_eq("parse_df_available_kb returns nil on garbage", nil, agent.parse_df_available_kb("not df output"))
+
+assert_eq("decide_memory_profile below enter -> low", "low", agent.decide_memory_profile(1000, "normal", 16384, 24576))
+assert_eq("decide_memory_profile above exit -> normal", "normal", agent.decide_memory_profile(99999, "low", 16384, 24576))
+assert_eq("decide_memory_profile in the band keeps low", "low", agent.decide_memory_profile(20000, "low", 16384, 24576))
+assert_eq("decide_memory_profile in the band keeps normal", "normal", agent.decide_memory_profile(20000, "normal", 16384, 24576))
 
 -- -------------------------------------------------------------
 -- 2. Change Detection Tests (in-memory comparison, no md5sum)
@@ -457,6 +487,45 @@ assert_eq("locked config update reports no rollback attempted", nil, locked_end 
 agent.release_config_lock()
 
 -- -------------------------------------------------------------
+-- 8e. handle_system_upgrade Tests
+-- -------------------------------------------------------------
+-- The upgrade handler refuses to flash unless it can prove the firstboot
+-- reinstall will be possible (apk repo reachable + controller-agent available).
+-- With no repo configured, the preflight fails and the upgrade aborts before
+-- touching services/downloading - the deterministic path to test here.
+mock_mqtt.published = {}
+agent.handle_system_upgrade(json.encode({
+    id = "up-no-repo",
+    url = "https://controller.invalid/a/firmware/download/tok",
+    sha256 = "abc123",
+    size_bytes = 1024,
+    target_version = "25.12.6",
+}))
+
+local up_rcv = find_upgrade_response(mock_mqtt, "rcv")
+assert_true("system upgrade publishes rcv", up_rcv ~= nil and up_rcv.id == "up-no-repo")
+local up_start = find_upgrade_response(mock_mqtt, "start")
+assert_true("system upgrade publishes start", up_start ~= nil)
+local up_preflight = find_upgrade_response(mock_mqtt, "preflight")
+assert_true("system upgrade publishes a preflight event", up_preflight ~= nil)
+local up_apply = find_upgrade_response(mock_mqtt, "apply")
+assert_true("system upgrade aborts with an apply event", up_apply ~= nil)
+assert_true("aborted upgrade reports an error", up_apply and up_apply.error and up_apply.error ~= "")
+assert_true("aborted upgrade names the failure", up_apply and up_apply.error and (up_apply.error:match("preflight") or up_apply.error:match("repo")) ~= nil)
+assert_eq("aborted upgrade releases the config lock", false, agent.config_lock_exists())
+
+-- An invalid payload is rejected outright.
+mock_mqtt.published = {}
+agent.handle_system_upgrade(json.encode({ id = "up-bad" }))
+assert_eq("invalid upgrade payload publishes nothing", 0, #mock_mqtt.published)
+
+-- preflight_repo_script is self-contained and checks reachability + availability.
+local pfs = agent.preflight_repo_script()
+assert_true("preflight script checks the repo file", pfs:match("repositories%.d/controller%-agent%.list") ~= nil)
+assert_true("preflight script refreshes the index", pfs:match("apk update") ~= nil)
+assert_true("preflight script checks package availability", pfs:match("apk list controller%-agent") ~= nil)
+
+-- -------------------------------------------------------------
 -- 9. Post-Reboot Recovery Tests
 -- -------------------------------------------------------------
 agent._set_ubus_conn_for_testing(make_ubus_mock(30))
@@ -769,6 +838,13 @@ agent._set_version_for_testing("1.1.0")
 local hbv = json.decode(agent.heartbeat_payload() or "")
 assert_eq("the heartbeat reports the package version", "1.1.0", hbv and hbv.v)
 agent._set_version_for_testing(nil)
+
+-- firmware version: nil until set (startup reads `ubus call system board`), reported as `fw` once known
+assert_eq("no firmware version set: `fw` is left out", nil, hb and hb.fw)
+agent._set_firmware_version_for_testing("25.12.6")
+local hbfw = json.decode(agent.heartbeat_payload() or "")
+assert_eq("the heartbeat reports the firmware version", "25.12.6", hbfw and hbfw.fw)
+agent._set_firmware_version_for_testing(nil)
 
 local version_file = "/tmp/agent_test_version"
 write_file(version_file, "1.2.3\n")

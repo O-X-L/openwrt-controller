@@ -9,7 +9,7 @@
 	import { Badge, type BadgeVariant } from '$shadcn/components/ui/badge';
 	import ApplyConfigButton from '$lib/components/ApplyConfigButton.svelte';
 	import Timestamp from '$lib/components/Timestamp.svelte';
-	import { applyBlockedReason, deviceAddresses, isOnline, rebootBlockedReason } from '$lib/device';
+	import { applyBlockedReason, deviceAddresses, isOnline, rebootBlockedReason, upgradeBlockedReason } from '$lib/device';
 	import { formatUptime } from '$lib/format';
 	import { firmwareStatusText } from '$lib/firmware';
 	import { agentStatusText } from '$lib/agent';
@@ -18,6 +18,7 @@
 	import DeviceComment from '$lib/components/DeviceComment.svelte';
 	import DeviceGroup from '$lib/components/DeviceGroup.svelte';
 	import RebootButton from '$lib/components/RebootButton.svelte';
+	import FirmwareUpgradeButton from '$lib/components/FirmwareUpgradeButton.svelte';
 	import ConfigStatusBadge from '$lib/components/ConfigStatusBadge.svelte';
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
@@ -27,7 +28,7 @@
 	import BackLink from '$lib/components/BackLink.svelte';
 	import MultiSelect from '$lib/components/MultiSelect.svelte';
 	import { startPolling } from '$lib/poll';
-	import { describeFailure, describeConfigDetails, isFailedStatus } from '$lib/taskFailure';
+	import { describeFailure, describeConfigDetails, describeUpgradeDetails, isFailedStatus } from '$lib/taskFailure';
 	import { SvelteSet } from 'svelte/reactivity';
 	import { describeFailure as describeRequestFailure } from '$lib/http';
 	import {
@@ -347,6 +348,12 @@
 								highlight={device.config_status === 'outdated'}
 								onApplied={loadTasks}
 							/>
+							<FirmwareUpgradeButton
+								{device}
+								disabled={!!upgradeBlockedReason(device, clock.now)}
+								disabledReason={upgradeBlockedReason(device, clock.now)}
+								onUpgraded={loadTasks}
+							/>
 						{/if}
 					</div>
 				</div>
@@ -594,7 +601,11 @@
 					<Table.Body>
 						{#each taskRows as t (t.id)}
 							{@const failure = describeFailure(t)}
-							{@const details = failure ? failure.sections : describeConfigDetails(t)}
+							{@const details = failure
+								? failure.sections
+								: t.kind === 'system_upgrade'
+									? describeUpgradeDetails(t)
+									: describeConfigDetails(t)}
 							<Table.Row>
 								<Table.Cell>
 									<div class="flex flex-col items-start gap-1">

@@ -5,10 +5,12 @@ on:
     branches: [latest]
     paths:
       - 'client/**'
+      - '.github/workflows/test-integration-device-cleanup.yml'
   push:
     branches: [latest]
     paths:
       - 'client/**'
+      - '.github/workflows/test-integration-device-cleanup.yml'
   workflow_dispatch:
 
 permissions:

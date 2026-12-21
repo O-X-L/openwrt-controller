@@ -19,7 +19,7 @@ Design.md              - the design doc. Read this first.
 CHANGELOG.md            - one entry per shipped feature/session
 Roadmap.md              - remaining tasks vs. Vision.md
 Overview.md             - this file
-Dockerfile              - the production image (WebUI + controller); install/ has the compose file
+Dockerfile              - the production image (WebUI + controller); examples/docker/ has the compose file
 docs_dev/              - the rest of the developer docs, consolidated here:
                          backend.md (server architecture), client/ (agent,
                          mqtt-module and setup design notes), docs_dev/Config.md,

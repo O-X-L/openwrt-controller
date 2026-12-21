@@ -9,7 +9,6 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
-	"controller/internal/config"
 	"controller/internal/db"
 	"controller/internal/onboarding"
 	"controller/internal/pki"
@@ -105,7 +104,7 @@ func HandleCreate(store *db.DataStore, v *validator.Validate, ca *pki.CA, client
 			},
 			OnboardingCommand: onboardingCommand,
 			OnboardingBlob:    onboardingBlob,
-			RepoURLSet:        config.IsRepoURLSetViaEnv(),
+			RepoURLSet:        db.IsRepoURLConfigured(store.GlobalSystemSettings),
 		}
 
 		w.Header().Set("Content-Type", "application/json")

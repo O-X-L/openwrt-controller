@@ -285,3 +285,41 @@ func TestPKIAutoInitAndExtraHostnames(t *testing.T) {
 		t.Errorf("no hostnames expected")
 	}
 }
+
+func TestRepoMirrorBaseURLAndAvailableMirrors(t *testing.T) {
+	if got := RepoMirrorBaseURL("github"); got != "https://raw.githubusercontent.com/O-X-L/openwrt-controller/refs/heads/latest/apk" {
+		t.Errorf("unexpected github mirror URL: %q", got)
+	}
+	if got := RepoMirrorBaseURL("codeberg"); got != "https://codeberg.org/OXL/openwrt-controller/raw/branch/latest/apk" {
+		t.Errorf("unexpected codeberg mirror URL: %q", got)
+	}
+	if got := RepoMirrorBaseURL("oxl.app"); got != "https://openwrt-controller.oxl.app/apk" {
+		t.Errorf("unexpected oxl.app mirror URL: %q", got)
+	}
+	if got := RepoMirrorBaseURL(""); got != RepoMirrorBaseURL("github") {
+		t.Errorf("unknown/empty mirror must fall back to the github default, got %q", got)
+	}
+}
+
+func TestRepoEnvSetFlags(t *testing.T) {
+	os.Unsetenv(ENV_REPO_MIRROR)
+	os.Unsetenv(ENV_REPO_SIGNING_PUBKEY)
+	os.Unsetenv(ENV_REPO_CA_FILE)
+	if IsRepoMirrorSetViaEnv() || IsRepoSigningPubkeySetViaEnv() || IsRepoCAFileSetViaEnv() {
+		t.Error("expected every repo env-set flag to be false when unset")
+	}
+
+	t.Setenv(ENV_REPO_MIRROR, "codeberg")
+	t.Setenv(ENV_REPO_SIGNING_PUBKEY, "c2lnbmluZy1rZXk=")
+	t.Setenv(ENV_REPO_CA_FILE, "/etc/repo/ca.crt")
+	if !IsRepoMirrorSetViaEnv() || !IsRepoSigningPubkeySetViaEnv() || !IsRepoCAFileSetViaEnv() {
+		t.Error("expected every repo env-set flag to be true once set")
+	}
+
+	t.Setenv(ENV_REPO_MIRROR, "")
+	t.Setenv(ENV_REPO_SIGNING_PUBKEY, "")
+	t.Setenv(ENV_REPO_CA_FILE, "")
+	if IsRepoMirrorSetViaEnv() || IsRepoSigningPubkeySetViaEnv() || IsRepoCAFileSetViaEnv() {
+		t.Error("expected false for explicitly empty env vars - not usable values")
+	}
+}

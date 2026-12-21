@@ -232,9 +232,12 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     esac
     find /etc/controller-agent/certs/client.key -perm 600 | grep -q . \
       || { echo "FAIL: client.key is not 600"; exit 1; }
-    for p in curl coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256; do
+    for p in coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256; do
       if apk info -e "$p" | grep -q .; then echo "FAIL: onboarding-only package $p is still installed"; exit 1; fi
     done
+    # curl is a permanent controller-agent dependency (firmware downloads), so it
+    # must still be present after the onboarding cleanup.
+    apk info -e curl | grep -q . || { echo "FAIL: curl is not installed (expected as a controller-agent dependency)"; exit 1; }
     if apk info -e libopenssl3 libcrypto3 openssl-util | grep -q .; then
       echo "FAIL: OpenSSL is installed on the device"; exit 1
     fi
@@ -248,7 +251,8 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     rm -f /etc/controller-agent/tasks/config_keeptest
     for f in /etc/config/controller-agent /etc/controller-agent/certs/ca.crt /etc/controller-agent/certs/client.crt \
              /etc/controller-agent/certs/client.key /etc/apk/keys/controller-agent.pem \
-             /etc/apk/repositories.d/controller-agent.list; do
+             /etc/apk/repositories.d/controller-agent.list /etc/apk/world \
+             /etc/uci-defaults/zz-controller-agent-reinstall; do
       grep -qx "$f" /tmp/keep || { echo "FAIL: sysupgrade would not keep $f:"; cat /tmp/keep; exit 1; }
     done
     echo "onboarding flow checks: OK"
@@ -257,10 +261,10 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
 echo
 echo "### Check 4: disk-space budget (device_requirements.txt) ###"
 # Compares how much *additional* persistent storage the full onboarding
-# flow (apk-trust + the onboarding-only packages - curl, coreutils-base64/-stty,
+# flow (apk-trust + the onboarding-only packages - coreutils-base64/-stty,
 # uencrypt-mbedtls, the lua-eco hash modules - which setup.sh removes again, +
-# controller-agent and its lua-eco dependencies + certs/config - exactly
-# Check 3's own flow) consumes
+# controller-agent and its lua-eco dependencies incl. curl + certs/config -
+# exactly Check 3's own flow) consumes
 # against the budget documented in device_requirements.txt's DISK= line.
 # This is a delta, not the rootfs image's own absolute size: the base
 # rootfs tarball itself is unrelated to what this project adds, and the
@@ -371,7 +375,7 @@ echo "### Check 5: a wrong passphrase fails clearly and leaves nothing configure
     [ -z "$(uci -q get controller-agent.main.connect_id)" ] || { echo "FAIL: connect_id was written to the UCI config"; exit 1; }
     # (not asserted: whether the service is enabled or running - the default_postinst of OpenWrt enables and starts
     # the init scripts of a package at install time, before setup.sh configures anything; see docs_dev/client/setup.md)
-    for p in curl coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256; do
+    for p in coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256; do
       if apk info -e "$p" | grep -q .; then echo "FAIL: onboarding-only package $p left behind after a failed onboarding"; exit 1; fi
     done
     echo "failed-onboarding checks: OK"

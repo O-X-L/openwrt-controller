@@ -25,6 +25,7 @@ type DataStore struct {
 	Sawtooth             SawtoothStore
 	WifiClient           WifiClientStore
 	WifiSSIDStat         WifiSSIDStatStore
+	FirmwareImage        FirmwareImageStore
 }
 
 // AuthStore backs the DB-backed user + API-token + session auth system
@@ -63,6 +64,7 @@ type DeviceStore interface {
 	GetDeviceConnectKeyHash(connectID string) (string, error)
 	ListDevices() ([]types.Device, error)
 	ListDevicesByGroups(groupIDs []int) ([]types.Device, error)
+	ListDeviceModels() ([]string, error)
 	DeleteDevice(id int) error
 	IsCertRevoked(connectID string) (bool, error)
 	UpdateDeviceHeartbeat(connectID string, uptime int64, memRaw string, at time.Time) error
@@ -110,6 +112,11 @@ type TaskStore interface {
 	AppendTaskEvent(taskID string, eventJSON string, status string) error
 	DeleteTasksOlderThan(category string, cutoff time.Time) (int64, error)
 	MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error)
+	// GetOpenUpgradeTask returns the device's most recent system_upgrade task
+	// still in flight (status "upgrading"), or ErrNotFound - used by
+	// mqttservice to close an upgrade once the device reconnects with the
+	// target firmware version.
+	GetOpenUpgradeTask(deviceID int) (types.Task, error)
 }
 
 type StatStore interface {

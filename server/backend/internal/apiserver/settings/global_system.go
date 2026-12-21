@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
 
@@ -47,22 +48,39 @@ type GlobalSystemGetResponse struct {
 	DeviceControllerEndpointEnvSet    bool   `json:"device_controller_endpoint_env_set"`
 	DeviceControllerPortEnvSet        bool   `json:"device_controller_port_env_set"`
 	DeviceOnboardingPassphraseEnvSet  bool   `json:"device_onboarding_passphrase_env_set"`
+
+	// The apk-repository settings (see types.GlobalSystemSettings' repo_*
+	// fields): effective values the onboarding command actually uses, the
+	// env-set flags the WebUI uses to lock a field read-only, and the list of
+	// public-mirror options its dropdown renders.
+	EffectiveRepoMirror           string   `json:"effective_repo_mirror"`
+	EffectiveRepoURL              string   `json:"effective_repo_url"`
+	EffectiveRepoCAFile           string   `json:"effective_repo_ca_file"`
+	EffectiveRepoSigningPubkeyB64 string   `json:"effective_repo_signing_pubkey"`
+	RepoMirrorEnvSet              bool     `json:"repo_mirror_env_set"`
+	RepoURLEnvSet                 bool     `json:"repo_url_env_set"`
+	RepoCAFileEnvSet              bool     `json:"repo_ca_file_env_set"`
+	RepoSigningPubkeyEnvSet       bool     `json:"repo_signing_pubkey_env_set"`
+	RepoMirrorOptions             []string `json:"repo_mirror_options"`
 }
 
 type GlobalSystemPutRequest struct {
-	// DeviceOnboardingPassphrase is the one exception to this struct's
-	// otherwise-uniform "omitted key -> nil -> fall back to the env var"
-	// rule - see HandleGlobalSystemPut's doc comment for why, and
-	// putRequestPassphrase for how "the key was omitted entirely" is
-	// actually detected (this field alone can't tell that apart from an
-	// explicit `null`).
+	// DeviceOnboardingPassphrase is a secret (see putRequestPassphrase): a
+	// present value overrides it, an explicit null clears it, an omitted key
+	// leaves whatever's stored untouched.
 	DeviceOnboardingPassphrase *string `json:"device_onboarding_passphrase" validate:"omitempty,min=1"`
-	// DeviceControllerEndpoint/Port: nil (the JSON key omitted or
-	// explicitly null) means "fall back to the corresponding env var" - a
-	// present value always overrides it. See db.GlobalSystemSettingsStore.
-	// UpsertGlobalSystemSettings.
+	// DeviceControllerEndpoint/Port: a present value overrides, null clears,
+	// omitted leaves unchanged (see HandleGlobalSystemPut's doc comment).
 	DeviceControllerEndpoint *string `json:"device_controller_endpoint" validate:"omitempty,min=1"`
 	DeviceControllerPort     *int    `json:"device_controller_port" validate:"omitempty,min=1,max=65535"`
+
+	// Apk-repository settings (OWC_REPO_MIRROR / OWC_REPO_URL /
+	// OWC_REPO_CA_FILE / OWC_REPO_SIGNING_PUBKEY as DB overrides) - same
+	// present/null/omitted contract as the fields above.
+	RepoMirror           *string `json:"repo_mirror" validate:"omitempty,oneof=github codeberg"`
+	RepoURL              *string `json:"repo_url" validate:"omitempty,min=1"`
+	RepoCAFile           *string `json:"repo_ca_file" validate:"omitempty,min=1"`
+	RepoSigningPubkeyB64 *string `json:"repo_signing_pubkey" validate:"omitempty,min=1"`
 }
 
 // HandleGlobalSystemGet returns the controller's own raw global-system
@@ -98,22 +116,30 @@ func HandleGlobalSystemGet(store *db.DataStore) http.HandlerFunc {
 			DeviceControllerEndpointEnvSet:    config.IsDeviceControllerEndpointSetViaEnv(),
 			DeviceControllerPortEnvSet:        config.IsDeviceControllerPortSetViaEnv(),
 			DeviceOnboardingPassphraseEnvSet:  config.IsDeviceOnboardingPassphraseSetViaEnv(),
+			EffectiveRepoMirror:               effective.RepoMirror,
+			EffectiveRepoURL:                  effective.RepoURL,
+			EffectiveRepoCAFile:               effective.RepoCAFile,
+			EffectiveRepoSigningPubkeyB64:     effective.RepoSigningPubkeyB64,
+			RepoMirrorEnvSet:                  config.IsRepoMirrorSetViaEnv(),
+			RepoURLEnvSet:                     config.IsRepoURLSetViaEnv(),
+			RepoCAFileEnvSet:                  config.IsRepoCAFileSetViaEnv(),
+			RepoSigningPubkeyEnvSet:           config.IsRepoSigningPubkeySetViaEnv(),
+			RepoMirrorOptions:                 config.AvailableRepoMirrors(),
 		})
 	}
 }
 
-// HandleGlobalSystemPut is a full-replace, not a partial patch - see
-// settings.HandleGeneralPut's doc comment for the convention this follows:
-// an omitted field reverts to nil (fall back to the env var), not "leave
-// whatever was there before." DeviceOnboardingPassphrase is the deliberate
-// exception (see putRequestPassphrase): it's the one secret field in this
-// whole settings system, GET never echoes it back
-// (types.GlobalSystemSettings' `json:"-"`), so the WebUI has no value to
-// resend if it wants to leave the passphrase alone while changing something
-// else. Omitting that one key specifically means "leave whatever's
-// currently stored untouched" instead of "clear it" - sending an explicit
-// `"device_onboarding_passphrase": null` still clears it, same as every
-// other field.
+// HandleGlobalSystemPut persists the controller's global-system settings. The
+// contract per field: a present key with a value overrides, a present key with
+// an explicit null clears (falls back to the env var), and an omitted key
+// leaves whatever's already stored untouched. This "omit = preserve" rule is
+// deliberate - unlike settings.HandleGeneralPut's full-replace convention -
+// because the GET response and the PUT body serve two different pages (General
+// and APK Repository) that each only touch their own fields; full-replace here
+// would let one page silently null out the other's overrides. The one secret
+// field, DeviceOnboardingPassphrase, is a natural fit for the same rule (GET
+// never echoes it, so the WebUI has no value to resend when it means to leave
+// it alone).
 func HandleGlobalSystemPut(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
@@ -132,17 +158,31 @@ func HandleGlobalSystemPut(store *db.DataStore, v *validator.Validate) http.Hand
 			return
 		}
 
-		passphrase, err := putRequestPassphrase(body, req.DeviceOnboardingPassphrase, store)
-		if err != nil {
-			slog.Error("failed to resolve existing passphrase", "error", err)
+		existing, err := store.GlobalSystemSettings.GetGlobalSystemSettings()
+		if errors.Is(err, db.ErrNotFound) {
+			existing = types.GlobalSystemSettings{}
+		} else if err != nil {
+			slog.Error("failed to resolve existing global system settings", "error", err)
 			http.Error(w, "Failed to update settings", http.StatusInternalServerError)
 			return
 		}
 
+		// Which keys the request body actually contained, so a field can tell
+		// "omitted" (preserve) apart from an explicit null (clear).
+		var raw map[string]json.RawMessage
+		if err := json.Unmarshal(body, &raw); err != nil {
+			http.Error(w, "Invalid request", http.StatusBadRequest)
+			return
+		}
+
 		gs, err := store.GlobalSystemSettings.UpsertGlobalSystemSettings(types.GlobalSystemSettings{
-			DeviceOnboardingPassphrase: passphrase,
-			DeviceControllerEndpoint:   req.DeviceControllerEndpoint,
-			DeviceControllerPort:       req.DeviceControllerPort,
+			DeviceOnboardingPassphrase: pickField(raw, "device_onboarding_passphrase", req.DeviceOnboardingPassphrase, existing.DeviceOnboardingPassphrase),
+			DeviceControllerEndpoint:   pickField(raw, "device_controller_endpoint", req.DeviceControllerEndpoint, existing.DeviceControllerEndpoint),
+			DeviceControllerPort:       pickField(raw, "device_controller_port", req.DeviceControllerPort, existing.DeviceControllerPort),
+			RepoMirror:                 pickField(raw, "repo_mirror", normalizeRepoMirror(req.RepoMirror), existing.RepoMirror),
+			RepoURL:                    pickField(raw, "repo_url", req.RepoURL, existing.RepoURL),
+			RepoCAFile:                 pickField(raw, "repo_ca_file", req.RepoCAFile, existing.RepoCAFile),
+			RepoSigningPubkeyB64:       pickField(raw, "repo_signing_pubkey", req.RepoSigningPubkeyB64, existing.RepoSigningPubkeyB64),
 		})
 		if err != nil {
 			slog.Error("failed to upsert global system settings", "error", err)
@@ -156,33 +196,26 @@ func HandleGlobalSystemPut(store *db.DataStore, v *validator.Validate) http.Hand
 	}
 }
 
-// putRequestPassphrase resolves what DeviceOnboardingPassphrase should
-// actually be written: decoding the raw request body into
-// GlobalSystemPutRequest alone can't tell "the key was omitted" apart from
-// "the key was explicitly sent as null" (both decode to a nil *string) -
-// only a second, map-shaped decode of the same body can. If the key is
-// present (null or a value), the already-decoded req field is authoritative
-// (explicit null clears it, a string overrides it, matching every other
-// field here). If it's genuinely absent, the existing DB row's own value is
-// carried forward unchanged - a no-op DB row lookup already covered by
-// db.ErrNotFound meaning "no overrides at all yet" (nil passphrase either
-// way).
-func putRequestPassphrase(body []byte, decoded *string, store *db.DataStore) (*string, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(body, &raw); err != nil {
-		return nil, err
+// pickField resolves what a single settings field should be written as: the
+// decoded value when the request body contained that key (an explicit null is
+// preserved as nil = clear), else the existing stored value (omitted = leave
+// untouched).
+func pickField[T any](raw map[string]json.RawMessage, key string, decoded, existing *T) *T {
+	if _, present := raw[key]; present {
+		return decoded
 	}
-	if _, present := raw["device_onboarding_passphrase"]; present {
-		return decoded, nil
-	}
+	return existing
+}
 
-	existing, err := store.GlobalSystemSettings.GetGlobalSystemSettings()
-	if errors.Is(err, db.ErrNotFound) {
-		return nil, nil
-	} else if err != nil {
-		return nil, err
+// normalizeRepoMirror lowercases/trims a repo-mirror value so the DB stores a
+// canonical form ("github"/"codeberg"/"oxl.app") regardless of how it arrived. Nil stays
+// nil (an explicit null = clear must survive).
+func normalizeRepoMirror(v *string) *string {
+	if v == nil {
+		return nil
 	}
-	return existing.DeviceOnboardingPassphrase, nil
+	s := strings.ToLower(strings.TrimSpace(*v))
+	return &s
 }
 
 // HandleGlobalSystemDelete clears every override - idempotent, see

@@ -58,18 +58,27 @@ The package therefore ships `/lib/upgrade/keep.d/controller-agent`, so the devic
 * `/etc/config/controller-agent` (server, `connect_id`, `connect_key`)
 * `/etc/controller-agent/certs/` (the device's certificates)
 * `/etc/apk/keys/controller-agent.pem` and `/etc/apk/repositories.d/controller-agent.list` (the repo `setup.sh` set up)
+* `/etc/apk/world` (the apk version constraint `controller-agent~<compat>` - otherwise the reinstall would drop the pin)
 * `/etc/ssl/certs/ca-certificates.crt` (the CA bundle with the repo's cert appended by the onboarding command)
+* `/etc/uci-defaults/zz-controller-agent-reinstall` (the first-boot reinstall hook below)
+* `/usr/lib/controller-agent/version` (the agent version the hook re-pins to)
 
 The rest of `/etc/controller-agent/` is deliberately not kept: task files, config backups and staged files belong to
 the old firmware - a leftover config task file would make the reinstalled agent run its recovery (verify, maybe roll
 back to the old firmware's backups). End-events not yet acknowledged at upgrade time are lost; the server marks those
 tasks `timed_out`.
 
-After the upgrade `apk update && apk add controller-agent` brings the agent back as the **same** device - no new
-onboarding (the repo cert is still in the kept `ca-certificates.crt`, so the self-signed repo still verifies). `sysupgrade
--l` on a device lists what would be kept. Devices onboarded with an agent older than 1.1.1
-need the package upgraded first (`apk update && apk upgrade controller-agent`) for the list to exist. Reinstalling the
-agent automatically after an upgrade (an image with the agent built in, or a first-boot hook) is part of Roadmap B22.
+The package also ships a first-boot hook, `/etc/uci-defaults/zz-controller-agent-reinstall` (listed above so it
+survives the flash): on the first boot after a `sysupgrade`, OpenWrt runs it once and deletes it. It waits for the
+network (`ip route show` for a default route, bounded), then retries `apk update && apk add controller-agent~<compat>`
+(backoff, bounded attempts) - the compat line is read from the kept `/usr/lib/controller-agent/version` so the
+reinstall lands on the same compatibility line as before. On success `default_postinst` enables + starts the agent and
+it reconnects as the **same** device (no new onboarding - the repo cert is still in the kept `ca-certificates.crt`, so
+the self-signed repo still verifies). On repeated failure it logs a marker via `logger` (see `logread`) and exits
+non-zero so it is *not* deleted and retries on the next boot.
+
+`sysupgrade -l` on a device lists what would be kept. Devices onboarded with an agent older than 1.1.1 need the
+package upgraded first (`apk update && apk upgrade controller-agent`) for the list to exist.
 
 ### Why `coreutils-stty`
 

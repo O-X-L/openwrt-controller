@@ -24,6 +24,14 @@ func testSystemSettingsStore() db.GlobalSystemSettingsStore {
 				DeviceOnboardingPassphrase: "test-passphrase",
 				DeviceControllerEndpoint:   "test.openwrt.internal",
 				DeviceControllerPort:       8883,
+				// Repo fields resolve exactly like the real store does for an
+				// operator who hasn't set a DB override: straight from env (or
+				// the hardcoded defaults), so tests that t.Setenv(...) see
+				// their values flow through.
+				RepoMirror:           config.GetRepoMirror(),
+				RepoURL:              config.GetRepoURL(),
+				RepoCAFile:           config.GetRepoCertFile(),
+				RepoSigningPubkeyB64: config.GetRepoSigningPubkeyB64(),
 			}, nil
 		},
 	}
@@ -119,7 +127,12 @@ func TestBuildOnboardingEmbedsRepoValuesInBlob(t *testing.T) {
 
 	// They are only recoverable by decrypting the blob, which this test's
 	// decryptConfigBlob stand-in does not do - so assert via BuildConfigBlob.
-	blobCfg := BuildConfigBlob(cfg, types.EffectiveGlobalSystemSettings{DeviceControllerEndpoint: "e", DeviceControllerPort: 8883})
+	blobCfg := BuildConfigBlob(cfg, types.EffectiveGlobalSystemSettings{
+		DeviceControllerEndpoint: "e",
+		DeviceControllerPort:     8883,
+		RepoURL:                  config.GetRepoURL(),
+		RepoSigningPubkeyB64:     config.GetRepoSigningPubkeyB64(),
+	})
 	for _, want := range []string{
 		"repo_url=https://repo.example.org:8444\n",
 		"repo_pubkey_b64=c2lnbmluZy1rZXk=\n",

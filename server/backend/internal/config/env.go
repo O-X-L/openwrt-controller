@@ -110,7 +110,7 @@ const (
 	ENV_REPO_URL = "OWC_REPO_URL"
 
 	// ENV_REPO_MIRROR selects which public apk-repository mirror to use when
-	// ENV_REPO_URL is not set: "github" (default) or "codeberg".
+	// ENV_REPO_URL is not set: "github" (default) or "codeberg", or "oxl.app".
 	ENV_REPO_MIRROR = "OWC_REPO_MIRROR"
 
 	// ENV_REPO_SIGNING_PUBKEY is the base64 apk repo-signing public key to trust,
@@ -339,6 +339,13 @@ func GetSQLitePath() string {
 	return getEnvOrDefault(ENV_SQLITE_PATH, GetDataRoot()+"/controller_sqlite.db")
 }
 
+// GetFirmwareDir is where cached firmware images are stored (a subdirectory of
+// the data root. Each image's file lives
+// under this directory; the DB row holds the path + trusted sha256.
+func GetFirmwareDir() string {
+	return GetDataRoot() + "/firmware"
+}
+
 func GetWebListener() string {
 	return getEnvOrDefault(ENV_WEB_LISTENER, "127.0.0.1:8443")
 }
@@ -401,6 +408,34 @@ func GetDeviceOnboardingPassphrase() string {
 	return os.Getenv(ENV_DEVICE_ONBOARDING_PASSPHRASE)
 }
 
+// GetWebPort returns the API/WebUI listener's port, parsed from OWC_WEB_LISTENER
+// (default 8443). Devices fetch firmware images from this port (the same host as
+// their MQTT connection), so it must be device-reachable in production.
+func GetWebPort() int {
+	const defaultPort = 8443
+	_, p, err := net.SplitHostPort(GetWebListener())
+	if err != nil {
+		return defaultPort
+	}
+	n, err := strconv.Atoi(p)
+	if err != nil {
+		return defaultPort
+	}
+	return n
+}
+
+// GetDeviceFirmwareDownloadBaseURL is the controller URL devices fetch firmware
+// images from: https://<device-controller-endpoint>:<web-port> (http when TLS is
+// disabled). The device already trusts the controller's cert via the root CA it
+// was onboarded with.
+func GetDeviceFirmwareDownloadBaseURL() string {
+	scheme := "https"
+	if !GetTLSEnabled() {
+		scheme = "http"
+	}
+	return scheme + "://" + GetDeviceControllerEndpoint() + ":" + strconv.Itoa(GetWebPort())
+}
+
 // IsDeviceControllerEndpointSetViaEnv/PortSetViaEnv/PassphraseSetViaEnv
 // report whether the operator actually set the env var (distinct from the
 // getter, which returns a default even when unset). ResolveEffectiveGlobalSystemSettings
@@ -426,12 +461,26 @@ func IsDeviceOnboardingPassphraseSetViaEnv() bool {
 // "latest" branch) served as static files - no dedicated web-server to run.
 const DefaultRepoMirror = "github"
 
-// repoMirrorBaseURL maps a mirror name to that mirror's public apk-repository
+// repoMirrorNames is the set of public apk-repository mirrors the operator may
+// pick from (OWC_REPO_MIRROR / the WebUI's mirror dropdown) - keep in sync with
+// RepoMirrorBaseURL's switch below.
+var repoMirrorNames = []string{"github", "codeberg", "oxl.app"}
+
+// AvailableRepoMirrors returns the public apk-repository mirrors the operator
+// may select, in presentation order (the WebUI renders these as its dropdown
+// options so there's a single source of truth).
+func AvailableRepoMirrors() []string {
+	return repoMirrorNames
+}
+
+// RepoMirrorBaseURL maps a mirror name to that mirror's public apk-repository
 // base URL (the directory holding packages.adb + the .apk files + setup.sh).
-func repoMirrorBaseURL(mirror string) string {
+func RepoMirrorBaseURL(mirror string) string {
 	switch strings.ToLower(strings.TrimSpace(mirror)) {
 	case "codeberg":
 		return "https://codeberg.org/OXL/openwrt-controller/raw/branch/latest/apk"
+	case "oxl.app":
+		return "https://openwrt-controller.oxl.app/apk"
 	default:
 		return "https://raw.githubusercontent.com/O-X-L/openwrt-controller/refs/heads/latest/apk"
 	}
@@ -450,7 +499,7 @@ func GetRepoURL() string {
 	if v := os.Getenv(ENV_REPO_URL); v != "" {
 		return v
 	}
-	return repoMirrorBaseURL(GetRepoMirror())
+	return RepoMirrorBaseURL(GetRepoMirror())
 }
 
 // DefaultRepoSigningPubkeyB64 is the public repository's apk repo-signing
@@ -476,6 +525,27 @@ func GetSetupScriptURL() string {
 // (runs a custom/local apk-repository rather than the public mirror).
 func IsRepoURLSetViaEnv() bool {
 	v, ok := os.LookupEnv(ENV_REPO_URL)
+	return ok && v != ""
+}
+
+// IsRepoMirrorSetViaEnv reports whether the operator explicitly set
+// OWC_REPO_MIRROR (distinct from GetRepoMirror's "github" default).
+func IsRepoMirrorSetViaEnv() bool {
+	v, ok := os.LookupEnv(ENV_REPO_MIRROR)
+	return ok && v != ""
+}
+
+// IsRepoSigningPubkeySetViaEnv reports whether the operator explicitly set
+// OWC_REPO_SIGNING_PUBKEY (distinct from the public-repository default).
+func IsRepoSigningPubkeySetViaEnv() bool {
+	v, ok := os.LookupEnv(ENV_REPO_SIGNING_PUBKEY)
+	return ok && v != ""
+}
+
+// IsRepoCAFileSetViaEnv reports whether the operator explicitly set
+// OWC_REPO_CA_FILE.
+func IsRepoCAFileSetViaEnv() bool {
+	v, ok := os.LookupEnv(ENV_REPO_CA_FILE)
 	return ok && v != ""
 }
 

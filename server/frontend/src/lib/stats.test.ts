@@ -307,8 +307,8 @@ test('wifiTotalCountSeries reads the bucket total count', () => {
 test('wifiTotalSignalPoints reads avg/best/worst across SSIDs', () => {
 	const f = (avg: number, min: number, max: number) => ({ avg, min, max, count: 1 });
 	const buckets = [
-		{ bucket_start: at(0), ssids: [], total: { signal: f(-60, -70, -50) } },
-		{ bucket_start: at(5), ssids: [], total: { signal: f(-65, -75, -55) } }
+		{ bucket_start: at(0), ssids: [], total: { count: f(3, 3, 3), signal: f(-60, -70, -50) } },
+		{ bucket_start: at(5), ssids: [], total: { count: f(5, 5, 5), signal: f(-65, -75, -55) } }
 	];
 	const s = wifiTotalSignalPoints(buckets);
 	assert.deepEqual(s.avg.map((p) => p.v), [-60, -65]);

@@ -5,10 +5,12 @@ on:
     branches: [latest]
     paths:
       - 'server/frontend/**'
+      - '.github/workflows/test-unit-frontend.yml'
   push:
     branches: [latest]
     paths:
       - 'server/frontend/**'
+      - '.github/workflows/test-unit-frontend.yml'
   workflow_dispatch:
 
 permissions:

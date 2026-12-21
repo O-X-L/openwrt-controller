@@ -16,5 +16,6 @@
 oom
 /server/backend/.gocache/
 /server/backend/controller.pid
+/server/backend/controller
 /update-plan.md
 /docs/build/

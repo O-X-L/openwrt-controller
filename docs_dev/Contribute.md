@@ -95,7 +95,7 @@ client/test/       agent tests (run under lua-eco in a throwaway OpenWrt userlan
 scripts/           build/test/dev helper scripts
 test/              e2e + integration test harnesses
 dev/               dev docker-compose
-install/           single-container install compose + .env.example
+examples/docker/   single-container install compose + .env.example
 ```
 
 ## Further reading

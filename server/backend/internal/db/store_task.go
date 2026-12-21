@@ -201,3 +201,17 @@ func (s *DefaultTaskStore) MarkStuckTasksTimedOut(statuses []string, cutoff time
 	}
 	return res.RowsAffected, nil
 }
+
+// GetOpenUpgradeTask returns the device's most recent system_upgrade task that
+// is currently "upgrading" (the agent reported it is flashing), or ErrNotFound.
+// The newest by id: only one upgrade runs per device at a time in practice, but
+// "most recent" is the safe read if a stale one ever lingers.
+func (s *DefaultTaskStore) GetOpenUpgradeTask(deviceID int) (types.Task, error) {
+	var t types.Task
+	if err := s.DB.Where("device_id = ? AND kind = ? AND status = ?",
+		deviceID, config.TASK_KIND_SYSTEM_UPGRADE, config.TASK_STATUS_UPGRADING).
+		Order("id DESC").First(&t).Error; err != nil {
+		return t, translateNotFound(err)
+	}
+	return t, nil
+}

@@ -20,17 +20,20 @@ const (
 	COOKIE_CSRF    = "csrf"
 
 	// MQTT topic layout - must stay in sync with client/package/controller-agent/files/usr/sbin/controller-agent.lua
-	MQTT_TOPIC_PREFIX             = "openwrt/"
-	MQTT_TOPIC_RX_TASK            = "/rx/task"
-	MQTT_TOPIC_RX_CONFIG          = "/rx/config"
-	MQTT_TOPIC_TX_TASK_RESPONSE   = "/tx/task_response"
-	MQTT_TOPIC_TX_CONFIG_RESPONSE = "/tx/config_response"
-	MQTT_TOPIC_TX_HEARTBEAT       = "/tx/heartbeat"
+	MQTT_TOPIC_PREFIX              = "openwrt/"
+	MQTT_TOPIC_RX_TASK             = "/rx/task"
+	MQTT_TOPIC_RX_CONFIG           = "/rx/config"
+	MQTT_TOPIC_RX_UPGRADE          = "/rx/upgrade"
+	MQTT_TOPIC_TX_TASK_RESPONSE    = "/tx/task_response"
+	MQTT_TOPIC_TX_CONFIG_RESPONSE  = "/tx/config_response"
+	MQTT_TOPIC_TX_UPGRADE_RESPONSE = "/tx/upgrade_response"
+	MQTT_TOPIC_TX_HEARTBEAT        = "/tx/heartbeat"
 
 	// Subscription wildcards used by the mqtt-service
-	MQTT_SUB_TASK_RESPONSE   = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_TASK_RESPONSE
-	MQTT_SUB_CONFIG_RESPONSE = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_CONFIG_RESPONSE
-	MQTT_SUB_HEARTBEAT       = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_HEARTBEAT
+	MQTT_SUB_TASK_RESPONSE    = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_TASK_RESPONSE
+	MQTT_SUB_CONFIG_RESPONSE  = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_CONFIG_RESPONSE
+	MQTT_SUB_UPGRADE_RESPONSE = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_UPGRADE_RESPONSE
+	MQTT_SUB_HEARTBEAT        = MQTT_TOPIC_PREFIX + "+" + MQTT_TOPIC_TX_HEARTBEAT
 
 	TASK_KIND_GENERIC = "generic"
 	TASK_KIND_CONFIG  = "config"
@@ -41,6 +44,10 @@ const (
 	// upgrade. Delivered over the same rx/task topic as TASK_KIND_GENERIC; the
 	// agent routes it to its dedicated handle_apk_pin handler.
 	TASK_KIND_APK_PIN = "apk_pin"
+
+	// TASK_KIND_SYSTEM_UPGRADE is a dedicated task type for firmware upgrades,
+	// delivered over its own rx/upgrade topic.
+	TASK_KIND_SYSTEM_UPGRADE = "system_upgrade"
 
 	TASK_STATUS_QUEUED     = "queued"
 	TASK_STATUS_DISPATCHED = "dispatched"
@@ -54,6 +61,14 @@ const (
 
 	TASK_STATUS_STARTED   = "started"
 	TASK_STATUS_VERIFYING = "verifying"
+
+	// TASK_STATUS_UPGRADING is system-upgrade-only: the agent has reported it
+	// is flashing and going down. It is terminal only by observation - the
+	// device reconnects and its firmware version is compared to the target
+	// (mqttservice) to become finished/failed, or the timeout sweep marks it
+	// timed_out if it never comes back.
+	TASK_STATUS_UPGRADING = "upgrading"
+
 	TASK_STATUS_FINISHED  = "finished"
 	TASK_STATUS_FAILED    = "failed"
 	TASK_STATUS_TIMED_OUT = "timed_out"
@@ -77,10 +92,14 @@ const (
 	// expiry is enough for a single admin user; add rotation if/when real
 	// multi-user sessions need it.
 	SessionIdleTimeout = 24 * time.Hour
+
+	// FirmwareDownloadTokenTTL is how long an issued single-use firmware
+	// download token stays valid.
+	FirmwareDownloadTokenTTL = 15 * time.Minute
 )
 
 // TASK_STATUSES_IN_PROGRESS is every status a task can hold before it
 // reaches a terminal one - the canonical definition of "not done yet",
 // used by internal/cleanup's task-timeout-sweep job to find tasks stuck
 // mid-flight.
-var TASK_STATUSES_IN_PROGRESS = []string{TASK_STATUS_QUEUED, TASK_STATUS_DISPATCHED, TASK_STATUS_RECEIVED, TASK_STATUS_STARTED, TASK_STATUS_VERIFYING}
+var TASK_STATUSES_IN_PROGRESS = []string{TASK_STATUS_QUEUED, TASK_STATUS_DISPATCHED, TASK_STATUS_RECEIVED, TASK_STATUS_STARTED, TASK_STATUS_VERIFYING, TASK_STATUS_UPGRADING}

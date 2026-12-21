@@ -63,6 +63,11 @@ func HandleHeartbeat(store *db.DataStore, topic string, payload []byte) error {
 	// heartbeat. Best-effort like the stats below.
 	recordAgentVersion(store, connectID, hb.AgentVersion)
 
+	// The device's firmware version (heartbeat `fw`) - recorded on change and
+	// used to close a system_upgrade task once the device reconnects on the
+	// target version (see closeUpgradeTaskIfDone).
+	recordFirmwareVersionFromHeartbeat(store, connectID, hb.FirmwareVersion)
+
 	// The heartbeat is the source of the device's uptime history, stored as
 	// a compressed sawtooth (types.StatSawtooth), and of the agent's own
 	// memory stats. Best-effort: a failure here must never make the
@@ -98,6 +103,62 @@ func recordAgentVersion(store *db.DataStore, connectID, version string) {
 	if err := store.Device.UpdateDeviceAgentVersion(connectID, version); err != nil {
 		slog.Error("mqttservice: failed to store agent version", "connect_id", connectID, "version", version, "error", err)
 	}
+}
+
+// recordFirmwareVersionFromHeartbeat stores the firmware version reported in the
+// heartbeat (on change, mirroring recordAgentVersion) and closes an in-flight
+// system_upgrade task when the device reconnects on the target version - the
+// upgrade's "did it actually work" verdict, since the agent itself is killed by
+// sysupgrade and can't report its own end event.
+func recordFirmwareVersionFromHeartbeat(store *db.DataStore, connectID, version string) {
+	if version == "" {
+		return
+	}
+	d, err := store.Device.GetDeviceByConnectID(connectID)
+	if err != nil {
+		slog.Error("mqttservice: failed to load device for its firmware version", "connect_id", connectID, "error", err)
+		return
+	}
+	if d.FirmwareVersion != version {
+		if err := store.Device.UpdateDeviceFirmwareVersion(d.ID, version); err != nil {
+			slog.Error("mqttservice: failed to store firmware version", "device_id", d.ID, "version", version, "error", err)
+		}
+	}
+	closeUpgradeTaskIfDone(store, d.ID, version)
+}
+
+// closeUpgradeTaskIfDone resolves a device's open system_upgrade task once its
+// firmware version is known: finished on the target version, failed otherwise.
+// No-op unless there is an "upgrading" task (i.e. the device reported it was
+// flashing) - so a heartbeat from a device that never went down does nothing.
+func closeUpgradeTaskIfDone(store *db.DataStore, deviceID int, firmwareVersion string) {
+	task, err := store.Task.GetOpenUpgradeTask(deviceID)
+	if errors.Is(err, db.ErrNotFound) {
+		return
+	}
+	if err != nil {
+		slog.Error("mqttservice: failed to load open upgrade task", "device_id", deviceID, "error", err)
+		return
+	}
+
+	var payload types.AgentSystemUpgradePayload
+	if err := json.Unmarshal([]byte(task.PayloadJSON), &payload); err != nil {
+		slog.Error("mqttservice: failed to parse upgrade task payload", "task_id", task.TaskID, "error", err)
+		return
+	}
+	if payload.TargetVersion == "" {
+		return
+	}
+
+	status := config.TASK_STATUS_FAILED
+	if firmwareVersion == payload.TargetVersion {
+		status = config.TASK_STATUS_FINISHED
+	}
+	if err := store.Task.SetTaskStatus(task.TaskID, status); err != nil {
+		slog.Error("mqttservice: failed to close upgrade task", "task_id", task.TaskID, "error", err)
+		return
+	}
+	slog.Info("mqttservice: upgrade task resolved", "task_id", task.TaskID, "device_id", deviceID, "version", firmwareVersion, "status", status)
 }
 
 // agentMemoryThrottle is the minimum time between two agent-memory stat
@@ -634,4 +695,68 @@ func HandleConfigResponse(store *db.DataStore, topic string, payload []byte) err
 		return store.Device.UpdateDeviceLastConfigUpdate(connectID, time.Now(), configHash)
 	}
 	return nil
+}
+
+// HandleUpgradeResponse processes a message on <connect_id>/tx/upgrade_response:
+// the granular events of a handle_system_upgrade task. The final "going down"
+// event ("apply") flips the task to "upgrading"; completion (finished/failed) is
+// derived later from the reconnect + firmware version (closeUpgradeTaskIfDone),
+// not from any event - the agent is killed by sysupgrade before it can confirm.
+func HandleUpgradeResponse(store *db.DataStore, topic string, payload []byte) error {
+	if _, err := ConnectIDFromTopic(topic, config.MQTT_TOPIC_TX_UPGRADE_RESPONSE); err != nil {
+		return err
+	}
+
+	var envelope taskEventEnvelope
+	if err := json.Unmarshal(payload, &envelope); err != nil {
+		return fmt.Errorf("mqttservice: invalid upgrade_response payload: %w", err)
+	}
+	if envelope.ID == "" {
+		return fmt.Errorf("mqttservice: upgrade_response payload missing 'id'")
+	}
+
+	status := config.TASK_STATUS_STARTED
+	switch envelope.Event {
+	case "rcv":
+		status = config.TASK_STATUS_RECEIVED
+	case "start":
+		status = config.TASK_STATUS_STARTED
+	case "apply", "end":
+		// "apply" is the persisted "going down" event; a replayed "end" is the
+		// same thing (idempotent). An error here means the agent refused to
+		// flash (pre-flight/compat/RAM) - nothing was changed.
+		if envelope.Error != "" {
+			status = config.TASK_STATUS_FAILED
+		} else {
+			status = config.TASK_STATUS_UPGRADING
+		}
+	default:
+		// preflight/download/verify/compat progress events stay "started".
+		if envelope.Error != "" {
+			status = config.TASK_STATUS_FAILED
+		}
+	}
+
+	// A replayed "going down" event after the task already resolved (the
+	// completion hook runs on the heartbeat, the replay on connect - no
+	// guaranteed order) must not downgrade a finished/failed task back to
+	// "upgrading".
+	if status == config.TASK_STATUS_UPGRADING {
+		if prev, err := store.Task.GetTaskByTaskID(envelope.ID); err == nil && isTerminalTaskStatus(prev.Status) {
+			status = prev.Status
+		}
+	}
+
+	return store.Task.AppendTaskEvent(envelope.ID, string(payload), status)
+}
+
+// isTerminalTaskStatus reports whether a task status is one no further event may
+// move it out of (finished, failed, timed_out, failed_rolled_back).
+func isTerminalTaskStatus(status string) bool {
+	switch status {
+	case config.TASK_STATUS_FINISHED, config.TASK_STATUS_FAILED,
+		config.TASK_STATUS_TIMED_OUT, config.TASK_STATUS_FAILED_ROLLED_BACK:
+		return true
+	}
+	return false
 }

@@ -600,3 +600,48 @@ func TestMarkStuckTasksTimedOutNoMatches(t *testing.T) {
 		t.Errorf("expected 0 rows marked, got %d", n)
 	}
 }
+
+func TestGetOpenUpgradeTask(t *testing.T) {
+	taskStore, deviceStore := newTestTaskStore(t)
+	e, err := deviceStore.AddDevice("router-1", "abc123", "hash", newTestDefaultGroupID(t, deviceStore.DB))
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+
+	// No upgrade task yet -> ErrNotFound.
+	if _, err := taskStore.GetOpenUpgradeTask(e.ID); err != ErrNotFound {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+
+	// A queued/generic task must not match.
+	if _, err := taskStore.AddTask("g1", e.ID, config.TASK_KIND_GENERIC, `{}`, ""); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	if _, err := taskStore.GetOpenUpgradeTask(e.ID); err != ErrNotFound {
+		t.Fatalf("expected ErrNotFound for a generic task, got %v", err)
+	}
+
+	// An upgrade task still "started" must not match either.
+	up, err := taskStore.AddTask("u1", e.ID, config.TASK_KIND_SYSTEM_UPGRADE, `{"id":"u1"}`, "")
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	if err := taskStore.SetTaskStatus("u1", config.TASK_STATUS_STARTED); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	if _, err := taskStore.GetOpenUpgradeTask(e.ID); err != ErrNotFound {
+		t.Fatalf("expected ErrNotFound while still started, got %v", err)
+	}
+
+	// Flip it to "upgrading" -> it matches.
+	if err := taskStore.SetTaskStatus("u1", config.TASK_STATUS_UPGRADING); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	got, err := taskStore.GetOpenUpgradeTask(e.ID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.TaskID != "u1" || got.ID != up.ID {
+		t.Errorf("unexpected task: %+v", got)
+	}
+}

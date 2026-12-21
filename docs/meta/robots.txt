@@ -22,9 +22,6 @@ Disallow: /
 User-agent: ChatGPT-User
 Disallow: /
 
-User-agent: meta-externalagent
-Disallow: /
-
 User-agent: *
 Disallow:
 Sitemap: sitemap.xml

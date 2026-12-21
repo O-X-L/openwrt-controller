@@ -83,7 +83,7 @@ docker run --rm --network=host \
   -e HOME=/app/server/frontend/.npm-home \
   --user "$(id -u):$(id -g)" \
   "$NODE_IMAGE" \
-  sh -c "rm -rf node_modules && npm install && npm run build"
+  sh -c "rm -rf node_modules && npm install && npm run init-shadcn && npm run build"
 
 cd "${REPO_ROOT}/dev"
 source "${REPO_ROOT}/test/e2e/utils.sh"

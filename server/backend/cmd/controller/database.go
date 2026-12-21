@@ -61,5 +61,6 @@ func newDataStore(gormDB *gorm.DB) *db.DataStore {
 		Sawtooth:             &db.DefaultSawtoothStore{DB: gormDB},
 		WifiClient:           &db.DefaultWifiClientStore{DB: gormDB},
 		WifiSSIDStat:         &db.DefaultWifiSSIDStatStore{DB: gormDB},
+		FirmwareImage:        &db.DefaultFirmwareImageStore{DB: gormDB},
 	}
 }

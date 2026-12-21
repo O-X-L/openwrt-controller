@@ -39,11 +39,13 @@ const (
 )
 
 // Release is the cached snapshot of the OpenWrt release index: the latest
-// stable release and the previous (oldstable) one. OldStable may be empty
+// stable release, the previous (oldstable) one, and the full list of available
+// versions (newest first, release-candidates excluded). OldStable may be empty
 // (then the "very-old" tier collapses into "outdated").
 type Release struct {
 	Stable    string
 	OldStable string
+	Versions  []string
 }
 
 // refreshInterval is how often the latest-stable release is re-fetched.
@@ -73,6 +75,13 @@ func CurrentRelease() Release {
 // (e.g. "25.12.6"), or "" if none has been fetched yet.
 func LatestStable() string {
 	return CurrentRelease().Stable
+}
+
+// Versions returns the cached list of available OpenWrt releases (newest first,
+// release-candidates excluded), or nil if none has been fetched yet. The WebUI
+// firmware registry offers these when fetching an image for a model.
+func Versions() []string {
+	return CurrentRelease().Versions
 }
 
 // NewUpdateJob returns a cleanup.Job that fetches the OpenWrt release index on
@@ -110,8 +119,9 @@ func refresh() error {
 	}
 
 	var index struct {
-		Stable    string `json:"stable_version"`
-		OldStable string `json:"oldstable_version"`
+		Stable       string   `json:"stable_version"`
+		OldStable    string   `json:"oldstable_version"`
+		VersionsList []string `json:"versions_list"`
 	}
 	if err := json.Unmarshal(body, &index); err != nil {
 		return fmt.Errorf("openwrt release index is not valid JSON: %w", err)
@@ -123,9 +133,26 @@ func refresh() error {
 		return fmt.Errorf("openwrt release index stable_version %q is not a valid version", index.Stable)
 	}
 
-	current.Store(Release{Stable: index.Stable, OldStable: index.OldStable})
+	current.Store(Release{Stable: index.Stable, OldStable: index.OldStable, Versions: stableVersions(index.VersionsList)})
 	slog.Info("firmware: refreshed latest stable release", "stable_version", index.Stable, "oldstable_version", index.OldStable)
 	return nil
+}
+
+// stableVersions filters the release index's versions_list down to stable
+// releases (newest first): it drops release candidates ("25.12.0-rc5") and
+// anything empty/unparsable, keeping the order the index already sorts.
+func stableVersions(list []string) []string {
+	var out []string
+	for _, v := range list {
+		if v == "" || strings.Contains(v, "-") {
+			continue
+		}
+		if _, ok := parseVersion(v); !ok {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
 }
 
 // ClassifyDevice classifies deviceVersion against the currently cached

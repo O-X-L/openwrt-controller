@@ -30,9 +30,42 @@ func TestAddDevice(t *testing.T) {
 
 func TestGetDeviceByIDNotFound(t *testing.T) {
 	store := newTestDeviceStore(t)
-
 	if _, err := store.GetDeviceByID(42); err != ErrNotFound {
 		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
+func TestListDeviceModels(t *testing.T) {
+	store := newTestDeviceStore(t)
+	groupID := newTestDefaultGroupID(t, store.DB)
+
+	// three devices: two on model A, one on model B, one still unmanaged (no model)
+	for _, d := range []struct {
+		name, connectID string
+		model           *string
+	}{
+		{"a1", "ca1", strPtr("Model A")},
+		{"a2", "ca2", strPtr("Model A")},
+		{"b1", "cb1", strPtr("Model B")},
+		{"u1", "cu1", nil},
+	} {
+		dev, err := store.AddDevice(d.name, d.connectID, "hash", groupID)
+		if err != nil {
+			t.Fatalf("setup: %v", err)
+		}
+		if d.model != nil {
+			if err := store.UpdateDeviceModel(dev.ID, *d.model); err != nil {
+				t.Fatalf("setup: %v", err)
+			}
+		}
+	}
+
+	models, err := store.ListDeviceModels()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(models) != 2 || models[0] != "Model A" || models[1] != "Model B" {
+		t.Fatalf("expected distinct sorted [Model A Model B], got %v", models)
 	}
 }
 

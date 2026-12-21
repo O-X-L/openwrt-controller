@@ -107,6 +107,14 @@ export function describeFailure(task: { status: string; kind: string; events: st
 		};
 	}
 
+	if (task.kind === 'system_upgrade') {
+		const last = [...events].reverse().find((e) => e.event === 'apply' || e.event === 'end');
+		if (last && typeof last.error === 'string' && last.error !== '') {
+			return { headline: `The device refused the upgrade: ${last.error}`, sections: upgradeSections(events) };
+		}
+		return { headline: 'The upgrade failed.', sections: upgradeSections(events) };
+	}
+
 	// A generic task: a non-zero exit code, the command's output attached.
 	if (end && typeof end.rc === 'number') {
 		return {
@@ -115,6 +123,43 @@ export function describeFailure(task: { status: string; kind: string; events: st
 		};
 	}
 	return { headline: 'The task failed.', sections: [] };
+}
+
+// The device-reported progress of a system_upgrade task: the pre-flight, the
+// checksum verify and the sysupgrade -T compatibility verdict, plus any refusal
+// reason on the final "apply" event. Shared by describeFailure (failed) and
+// describeUpgradeDetails (successful/in-progress) so both surface the same info.
+function upgradeSections(events: AgentEvent[]): FailureSection[] {
+	const out: FailureSection[] = [];
+	const find = (name: string) => events.find((e) => e.event === name);
+
+	const preflight = find('preflight');
+	if (preflight && typeof preflight.result === 'string' && preflight.result !== '') {
+		out.push(...section('Pre-flight', [preflight.result]));
+	}
+	const verify = find('verify');
+	if (verify && typeof verify.result === 'string' && verify.result !== '') {
+		out.push(...section('Verify', [verify.result]));
+	}
+	const compat = find('compat');
+	if (compat && typeof compat.result === 'string' && compat.result !== '') {
+		out.push(...section('Compatibility check', [compat.result]));
+	}
+	const last = [...events].reverse().find((e) => e.event === 'apply' || e.event === 'end');
+	if (last && typeof last.error === 'string' && last.error !== '') {
+		out.push(...section('Error', [last.error]));
+	}
+	return out;
+}
+
+/**
+ * The details worth showing for a system_upgrade task whatever its status - the
+ * pre-flight/verify/compat output the agent reported (and the refusal reason on
+ * a failed one). Empty for anything but a system_upgrade task.
+ */
+export function describeUpgradeDetails(task: { kind: string; events: string }): FailureSection[] {
+	if (task.kind !== 'system_upgrade') return [];
+	return upgradeSections(parseEvents(task.events));
 }
 
 /**

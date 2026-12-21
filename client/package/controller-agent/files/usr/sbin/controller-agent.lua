@@ -15,6 +15,8 @@ local TOPIC_RX_TASK = "/rx/task"
 local TOPIC_TX_TASK_RESPONSE = "/tx/task_response"
 local TOPIC_RX_CONFIG = "/rx/config"
 local TOPIC_TX_CONFIG_RESPONSE = "/tx/config_response"
+local TOPIC_RX_UPGRADE = "/rx/upgrade"
+local TOPIC_TX_UPGRADE_RESPONSE = "/tx/upgrade_response"
 local TOPIC_TX_HEARTBEAT = "/tx/heartbeat"
 local TASK_DIR = "/etc/controller-agent/tasks/"
 local BACKUP_DIR = "/etc/controller-agent/config_backup/"
@@ -37,6 +39,9 @@ local GC_COLLECT_AFTER_BYTES = 16 * 1024
 local LOWMEM_ENTER_KB = 16384
 local LOWMEM_EXIT_KB = 24576
 local MEMORY_CHECK_INTERVAL_SEC = 10
+local UPGRADE_IMAGE_PATH = "/tmp/firmware-upgrade.bin"
+local RAM_SAFETY_MARGIN_KB = 8192
+local UPGRADE_PREFLIGHT_TIMEOUT_SEC = 120
 local LIMITS = {
     normal = { concurrency = MAX_CONCURRENT_GENERIC_TASKS, max_output_bytes = MAX_TASK_OUTPUT_BYTES,
                outbox_msgs = 200, outbox_bytes = 256 * 1024, gc_every_task = false },
@@ -54,6 +59,7 @@ local lowmem_exit_kb = LOWMEM_EXIT_KB
 local command_timeout_sec = COMMAND_TIMEOUT_SEC
 local debug_logging = false
 local package_version
+local firmware_version
 
 local function configure_gc()
     collectgarbage("incremental", GC_PAUSE, GC_STEPMUL)
@@ -162,6 +168,22 @@ local function read_package_version(path)
     content = trim(content)
     if content == "" then return nil end
     return content
+end
+
+local function read_rss_anon_kb(status_path)
+    local f = io.open(status_path or "/proc/self/status", "r")
+    if not f then return nil end
+    local content = f:read("*a")
+    f:close()
+    return tonumber(content:match("RssAnon:%s*(%d+)"))
+end
+
+local function read_mem_available_kb(meminfo_path)
+    local f = io.open(meminfo_path or "/proc/meminfo", "r")
+    if not f then return nil end
+    local content = f:read("*a")
+    f:close()
+    return tonumber(content:match("MemAvailable:%s*(%d+)"))
 end
 
 local function truncate_output(s, limit)
@@ -306,10 +328,25 @@ local function run_command(cmd_str)
     return output, rc, original_size
 end
 
--- handle_apk_pin re-pins the device's apk version constraint: it rewrites the
--- controller-agent entry in /etc/apk/world to `controller-agent~<compat>`
--- (adding it if absent). It never runs an apk upgrade - the package upgrade
--- itself is a separate, operator-driven step (see docs_dev/client/setup.md).
+local function rewrite_apk_world(world, new_entry)
+    local lines = {}
+    local replaced = false
+    if world then
+        for line in (world .. "\n"):gmatch("(.-)\n") do
+            if line == "controller-agent" or line:match("^controller%-agent~") then
+                table.insert(lines, new_entry)
+                replaced = true
+            elseif line ~= "" then
+                table.insert(lines, line)
+            end
+        end
+    end
+    if not replaced then
+        table.insert(lines, new_entry)
+    end
+    return table.concat(lines, "\n") .. "\n"
+end
+
 local function handle_apk_pin(payload_str)
     local data = json.decode(payload_str)
     if not data or not data.id or not data.compat then
@@ -328,22 +365,7 @@ local function handle_apk_pin(payload_str)
     }))
 
     local world = read_file("/etc/apk/world")
-    local lines = {}
-    local replaced = false
-    if world then
-        for line in (world .. "\n"):gmatch("(.-)\n") do
-            if line == "controller-agent" or line:match("^controller-agent~") then
-                table.insert(lines, new_entry)
-                replaced = true
-            elseif line ~= "" then
-                table.insert(lines, line)
-            end
-        end
-    end
-    if not replaced then
-        table.insert(lines, new_entry)
-    end
-    local ok = write_file("/etc/apk/world", table.concat(lines, "\n") .. "\n")
+    local ok = write_file("/etc/apk/world", rewrite_apk_world(world, new_entry))
 
     local end_msg = json.encode({
         id = task_id,
@@ -362,8 +384,6 @@ local function handle_generic_task(payload_str)
         return
     end
 
-    -- apk-pin payloads carry `compat` (not a `task` command); route them to the
-    -- dedicated handler rather than running them as a shell command.
     if data.compat and not data.task then
         return handle_apk_pin(payload_str)
     end
@@ -626,6 +646,135 @@ local function handle_config_update(payload_str)
     config_update_cleanup(task_id)
 end
 
+local function publish_upgrade_event(task_id, event, result, err)
+    local msg = { id = task_id, event = event }
+    if err then msg.error = err end
+    if result and result ~= "" then msg.result = result end
+    mqtt_publish_wrapper(TOPIC_TX_UPGRADE_RESPONSE, json.encode(msg))
+end
+
+local function stop_ram_heavy_services()
+    shell("/etc/init.d/uhttpd stop 2>/dev/null; wifi down 2>/dev/null")
+end
+
+local function restore_ram_heavy_services()
+    shell("wifi up 2>/dev/null; /etc/init.d/uhttpd start 2>/dev/null")
+end
+
+local function parse_df_available_kb(out)
+    for line in out:gmatch("[^\n]+") do
+        local available = line:match("^%S+%s+%S+%s+%S+%s+(%d+)")
+        if available then return tonumber(available) end
+    end
+    return nil
+end
+
+local function read_tmp_free_kb()
+    local _, out = shell("df -Pk /tmp")
+    return parse_df_available_kb(out)
+end
+
+local function has_enough_free_ram_for_firmware_image(size_bytes)
+    local needed_kb = math.ceil((size_bytes or 0) / 1024) + RAM_SAFETY_MARGIN_KB
+    local mem_kb = read_mem_available_kb()
+    local tmp_kb = read_tmp_free_kb()
+    if not mem_kb or not tmp_kb then
+        return false, string.format("could not determine free RAM (need %d kB)", needed_kb)
+    end
+    local free_kb = math.min(mem_kb, tmp_kb)
+    if free_kb < needed_kb then
+        return false, string.format("not enough free RAM: need %d kB, have %d kB", needed_kb, free_kb)
+    end
+    return true, ""
+end
+
+local function check_firmware_image_hash(want_hash)
+    local _, sumout = shell("sha256sum " .. shq(UPGRADE_IMAGE_PATH))
+    local got = sumout and sumout:match("^([0-9a-fA-F]+)")
+    local matched = got and got:lower() == tostring(want_hash):lower()
+    return matched, got
+end
+
+local function preflight_repo_script()
+    return table.concat({
+        'repo=$(cat /etc/apk/repositories.d/controller-agent.list 2>/dev/null | head -n1)',
+        '[ -n "$repo" ] || { echo "no apk repo configured"; exit 1; }',
+        'apk update >/dev/null 2>&1 || { echo "apk repo unreachable"; exit 1; }',
+        'apk list controller-agent 2>/dev/null | grep -q . || { echo "controller-agent not available in repo"; exit 1; }',
+        'echo ok',
+    }, "\n")
+end
+
+local function handle_system_upgrade(payload_str)
+    local data = json.decode(payload_str)
+    if not data or not data.id or not data.url or not data.sha256 then
+        print("Invalid system-upgrade payload format received.")
+        return
+    end
+
+    local task_id = data.id
+    publish_upgrade_event(task_id, "rcv")
+    publish_upgrade_event(task_id, "start")
+
+    if not acquire_config_lock() then
+        print("Upgrade rejected: another update is currently in progress.")
+        publish_upgrade_event(task_id, "apply", nil, "Update locked: another update is in progress")
+        return
+    end
+
+    local services_stopped = false
+    local function abort_upgrade(err)
+        if services_stopped then restore_ram_heavy_services() end
+        release_config_lock()
+        publish_upgrade_event(task_id, "apply", nil, err)
+    end
+
+    local rc, out = shell(preflight_repo_script(), UPGRADE_PREFLIGHT_TIMEOUT_SEC)
+    publish_upgrade_event(task_id, "preflight", trim(out))
+    if rc ~= 0 then
+        abort_upgrade(out ~= "" and ("preflight failed: " .. trim(out)) or "preflight failed")
+        return
+    end
+
+    stop_ram_heavy_services()
+    services_stopped = true
+
+    local enough_ram, msg = has_enough_free_ram_for_firmware_image(data.size_bytes)
+    if not enough_ram then
+        abort_upgrade(msg)
+        return
+    end
+
+    local _, rc = run_command("curl -fsSL --cacert /etc/controller-agent/certs/ca.crt -o " .. shq(UPGRADE_IMAGE_PATH) .. " " .. shq(data.url))
+    publish_upgrade_event(task_id, "download")
+    if rc ~= 0 then
+        abort_upgrade("firmware download failed (rc=" .. rc .. ")")
+        return
+    end
+
+    local image_hash_matched, image_hash = check_firmware_image_hash(data.sha256)
+    publish_upgrade_event(task_id, "verify", image_hash and ("sha256=" .. image_hash:lower()) or "")
+    if not image_hash_matched then
+        abort_upgrade("firmware checksum mismatch")
+        return
+    end
+
+    local compat_out, compat_rc = run_command("sysupgrade -T " .. shq(UPGRADE_IMAGE_PATH))
+    publish_upgrade_event(task_id, "compat", trim(compat_out))
+    if compat_rc ~= 0 then
+        abort_upgrade("image incompatible or config cannot be preserved: " .. trim(compat_out))
+        return
+    end
+
+    publish_end_event(TOPIC_TX_UPGRADE_RESPONSE, "upgrade", task_id, json.encode({ id = task_id, event = "apply" }), true)
+    eco.sleep(2)
+
+    local flag = (data.keep_config == false) and "-n " or ""
+    run_command("sysupgrade " .. flag .. shq(UPGRADE_IMAGE_PATH))
+
+    abort_upgrade("sysupgrade failed to start")
+end
+
 local function check_system_reboot()
     local sysinfo = ubus_conn:call("system", "info", {})
     if sysinfo and sysinfo.uptime and sysinfo.uptime < 60 then
@@ -801,6 +950,13 @@ local function dispatch_config_update(payload_str)
     end)
 end
 
+local function dispatch_system_upgrade(payload_str)
+    spawn_task("config", function()
+        handle_system_upgrade(payload_str)
+        full_gc()
+    end)
+end
+
 local end_events_replayed = false
 local leftover_recovery_running = false
 
@@ -832,33 +988,23 @@ local function handle_mqtt_on_message(topic, payload_str)
         dispatch_config_update(payload_str)
     elseif topic:match("/rx/task$") then
         dispatch_generic_task(payload_str)
+    elseif topic:match("/rx/upgrade$") then
+        dispatch_system_upgrade(payload_str)
     end
 end
 
-local function read_rss_anon_kb(status_path)
-    local f = io.open(status_path or "/proc/self/status", "r")
-    if not f then return nil end
-    local content = f:read("*a")
-    f:close()
-    return tonumber(content:match("RssAnon:%s*(%d+)"))
-end
-
-local function read_mem_available_kb(meminfo_path)
-    local f = io.open(meminfo_path or "/proc/meminfo", "r")
-    if not f then return nil end
-    local content = f:read("*a")
-    f:close()
-    return tonumber(content:match("MemAvailable:%s*(%d+)"))
+local function decide_memory_profile(avail_kb, current, enter_kb, exit_kb)
+    if avail_kb < enter_kb then
+        return "low"
+    elseif avail_kb > exit_kb then
+        return "normal"
+    end
+    return current
 end
 
 local function update_memory_state(avail_kb)
     if not avail_kb then return end
-    local new_profile = profile
-    if avail_kb < lowmem_enter_kb then
-        new_profile = "low"
-    elseif avail_kb > lowmem_exit_kb then
-        new_profile = "normal"
-    end
+    local new_profile = decide_memory_profile(avail_kb, profile, lowmem_enter_kb, lowmem_exit_kb)
     if new_profile == profile then return end
     profile = new_profile
     print(string.format("memory profile: %s (MemAvailable=%d kB)", profile, avail_kb))
@@ -874,6 +1020,7 @@ local function heartbeat_payload()
         uptime = sysinfo.uptime,
         mem = sysinfo.mem,
         v = package_version,
+        fw = firmware_version,
         mem_rss_anon_kb = read_rss_anon_kb(),
         mem_lua_kb = math.floor(collectgarbage("count") + 0.5),
         profile = profile
@@ -896,6 +1043,7 @@ if select("#", ...) ~= 0 then
         run_command = run_command,
         truncate_output = truncate_output,
         trim = trim,
+        rewrite_apk_world = rewrite_apk_world,
         handle_apk_pin = handle_apk_pin,
         handle_generic_task = handle_generic_task,
         determine_changed_files = determine_changed_files,
@@ -911,6 +1059,15 @@ if select("#", ...) ~= 0 then
         verify_config = verify_config,
         config_update_cleanup = config_update_cleanup,
         config_update_verify_rollback = config_update_verify_rollback,
+        handle_system_upgrade = handle_system_upgrade,
+        publish_upgrade_event = publish_upgrade_event,
+        preflight_repo_script = preflight_repo_script,
+        stop_ram_heavy_services = stop_ram_heavy_services,
+        restore_ram_heavy_services = restore_ram_heavy_services,
+        parse_df_available_kb = parse_df_available_kb,
+        read_tmp_free_kb = read_tmp_free_kb,
+        has_enough_free_ram_for_firmware_image = has_enough_free_ram_for_firmware_image,
+        check_firmware_image_hash = check_firmware_image_hash,
         check_system_reboot = check_system_reboot,
         handle_leftover_generic_task = handle_leftover_generic_task,
         handle_leftover_config_task = handle_leftover_config_task,
@@ -930,11 +1087,13 @@ if select("#", ...) ~= 0 then
         LIMITS = LIMITS,
         read_mem_available_kb = read_mem_available_kb,
         update_memory_state = update_memory_state,
+        decide_memory_profile = decide_memory_profile,
         get_profile = function() return profile end,
         output_limit = output_limit,
         MAX_TASK_OUTPUT_BYTES = MAX_TASK_OUTPUT_BYTES,
         dispatch_generic_task = dispatch_generic_task,
         dispatch_config_update = dispatch_config_update,
+        dispatch_system_upgrade = dispatch_system_upgrade,
         get_active_task_count = count_active,
         get_pending_generic_count = function() return #pending_generic_payloads end,
         _set_mqtt_client_for_testing = function(client) mqtt = client end,
@@ -942,6 +1101,7 @@ if select("#", ...) ~= 0 then
         _set_client_id_for_testing = function(id) client_id = id end,
         _set_max_output_for_testing = function(n) configured_max_output = n end,
         _set_command_timeout_for_testing = function(sec) command_timeout_sec = sec end,
+        _set_firmware_version_for_testing = function(v) firmware_version = v end,
     }
 end
 -- END TEST-ONLY
@@ -978,6 +1138,9 @@ local function startup()
         os.exit(1)
     end
 
+    local board = ubus_conn:call("system", "board", {})
+    firmware_version = board and board.release and board.release.version
+
     mqtt = Mqtt.new({
         host = server_host,
         port = server_port,
@@ -998,6 +1161,7 @@ local function startup()
     })
     mqtt:subscribe(MQTT_PREFIX .. client_id .. TOPIC_RX_TASK, 1)
     mqtt:subscribe(MQTT_PREFIX .. client_id .. TOPIC_RX_CONFIG, 1)
+    mqtt:subscribe(MQTT_PREFIX .. client_id .. TOPIC_RX_UPGRADE, 1)
     mqtt:start()
 
     eco.run(function()

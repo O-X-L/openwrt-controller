@@ -7,6 +7,7 @@
 	import { Button } from '$shadcn/components/ui/button';
 	import { Badge } from '$shadcn/components/ui/badge';
 	import ApplyConfigButton from '$lib/components/ApplyConfigButton.svelte';
+	import FirmwareUpgradeButton from '$lib/components/FirmwareUpgradeButton.svelte';
 	import CopyText from '$lib/components/CopyText.svelte';
 	import Timestamp from '$lib/components/Timestamp.svelte';
 	import OnlineBadge from '$lib/components/OnlineBadge.svelte';
@@ -17,7 +18,7 @@
 	import { downloadText } from '$lib/csv';
 	import { deviceCsv } from '$lib/deviceCsv';
 	import type { GroupDeviceRow } from '$lib/groupDevices';
-	import { applyBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp } from '$lib/device';
+	import { applyBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp, upgradeBlockedReason } from '$lib/device';
 	import ConfigStatusBadge from '$lib/components/ConfigStatusBadge.svelte';
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
@@ -359,8 +360,15 @@
 												disabled={!!applyBlockedReason(d, clock.now)}
 												disabledReason={applyBlockedReason(d, clock.now)}
 												highlight={d.config_status === 'outdated'}
+												size="xs"
 											/>
-											<Button variant="destructive" size="sm" onclick={() => deleteDevice(d.id)}>Delete</Button>
+											<FirmwareUpgradeButton
+												device={d}
+												disabled={!!upgradeBlockedReason(d, clock.now)}
+												disabledReason={upgradeBlockedReason(d, clock.now)}
+												size="xs"
+											/>
+											<Button variant="destructive" size="xs" onclick={() => deleteDevice(d.id)}>Delete</Button>
 										</div>
 									{/if}
 								</Table.Cell>

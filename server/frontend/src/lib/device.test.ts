@@ -7,7 +7,8 @@ import {
 	CONTACT_LOST_AFTER_MS,
 	isOnline,
 	OFFLINE_AFTER_MS,
-	rebootBlockedReason
+	rebootBlockedReason,
+	upgradeBlockedReason
 } from './device.ts';
 
 const NOW = Date.parse('2026-10-31T18:00:00Z');
@@ -60,6 +61,13 @@ test('reboot is blocked only while the device is offline', () => {
 	assert.equal(rebootBlockedReason({ online: true }, NOW), '');
 	assert.notEqual(rebootBlockedReason({ online: false }, NOW), '');
 	assert.notEqual(rebootBlockedReason({}, NOW), '');
+});
+
+test('upgrade is blocked for unmanaged and offline devices, with a reason', () => {
+	assert.match(upgradeBlockedReason({ online: true }, NOW), /hardware model/);
+	assert.match(upgradeBlockedReason({ online: false }, NOW), /hardware model/);
+	assert.equal(upgradeBlockedReason({ model: 'm', online: false }, NOW), 'Device is offline');
+	assert.equal(upgradeBlockedReason({ model: 'm', online: true }, NOW), '');
 });
 
 // The badge (connectionState), the uptime display (isOnline) and the action

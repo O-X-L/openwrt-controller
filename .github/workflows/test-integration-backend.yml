@@ -3,8 +3,15 @@ name: Backend integration tests
 on:
   pull_request:
     branches: [latest]
+    paths:
+      - 'server/backend/**'
+      - '.github/workflows/test-integration-backend.yml'
   push:
     branches: [latest]
+    paths:
+      - 'server/backend/**'
+      - '.github/workflows/test-integration-backend.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read

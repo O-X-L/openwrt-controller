@@ -30,6 +30,7 @@ func (s *Service) Subscribe() error {
 		{config.MQTT_SUB_HEARTBEAT, HandleHeartbeat},
 		{config.MQTT_SUB_TASK_RESPONSE, HandleTaskResponse},
 		{config.MQTT_SUB_CONFIG_RESPONSE, HandleConfigResponse},
+		{config.MQTT_SUB_UPGRADE_RESPONSE, HandleUpgradeResponse},
 	}
 
 	for _, sub := range subs {

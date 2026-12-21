@@ -54,6 +54,8 @@ func rxTopicForKind(connectID, kind string) (string, error) {
 		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_TASK, nil
 	case config.TASK_KIND_CONFIG:
 		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_CONFIG, nil
+	case config.TASK_KIND_SYSTEM_UPGRADE:
+		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_UPGRADE, nil
 	default:
 		return "", errUnknownTaskKind
 	}

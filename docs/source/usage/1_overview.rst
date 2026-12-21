@@ -1,6 +1,6 @@
 .. _usage_overview:
 
-.. |tech_stack| image:: https://skillicons.dev/icons?i=go,svelte,tailwind,lua
+.. |tech_stack| image:: ../_static/img/techstack.svg
    :class: wiki-img-xs
 
 .. include:: ../_include/head.rst

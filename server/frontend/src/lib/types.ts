@@ -12,9 +12,33 @@ export type FirmwareStatus = 'up-to-date' | 'update-available' | 'outdated' | 'v
 // (agent package version vs the version this controller release expects).
 export type AgentStatus = 'up-to-date' | 'update-available' | 'outdated' | 'very-old';
 
-// GET /api/firmware - the latest stable OpenWrt release the backend knows about.
+// GET /api/firmware - the latest stable OpenWrt release the backend knows about,
+// plus the full list of available releases (newest first, release-candidates
+// excluded) the firmware registry offers when fetching an image.
 export interface FirmwareInfo {
 	latest_stable: string;
+	versions: string[];
+}
+
+// types.FirmwareImage - one cached firmware image on the controller.
+export interface FirmwareImage {
+	id: number;
+	model: string;
+	version: string;
+	source: 'firmware-selector' | 'uploaded';
+	source_url?: string;
+	comment?: string;
+	sha256: string;
+	size_bytes: number;
+	cached_at: string;
+	created_at: string;
+}
+
+// GET /api/firmware-images/available/{model} - the selection-UI source.
+export interface FirmwareImageAvailable {
+	model: string;
+	latest_stable: string;
+	images: FirmwareImage[];
 }
 
 // GET /api/agent - the controller-agent version this controller release expects.
@@ -95,6 +119,10 @@ export interface GlobalSystemSettings {
 	created_at: string;
 	device_controller_endpoint: string | null;
 	device_controller_port: number | null;
+	repo_mirror: string | null;
+	repo_url: string | null;
+	repo_ca_file: string | null;
+	repo_signing_pubkey: string | null;
 }
 
 // GlobalSystemSettingsResponse is GET /api/settings/global_system's actual
@@ -109,6 +137,15 @@ export interface GlobalSystemSettingsResponse extends GlobalSystemSettings {
 	device_controller_endpoint_env_set: boolean;
 	device_controller_port_env_set: boolean;
 	device_onboarding_passphrase_env_set: boolean;
+	effective_repo_mirror: string;
+	effective_repo_url: string;
+	effective_repo_ca_file: string;
+	effective_repo_signing_pubkey: string;
+	repo_mirror_env_set: boolean;
+	repo_url_env_set: boolean;
+	repo_ca_file_env_set: boolean;
+	repo_signing_pubkey_env_set: boolean;
+	repo_mirror_options: string[];
 }
 
 export interface GeneralSettings {
@@ -183,12 +220,20 @@ export type TaskStatus =
 	| 'received'
 	| 'started'
 	| 'verifying'
+	| 'upgrading'
 	| 'finished'
 	| 'failed'
 	| 'timed_out'
 	| 'failed_rolled_back';
 
-export const TASK_STATUSES_IN_PROGRESS: TaskStatus[] = ['queued', 'dispatched', 'received', 'started', 'verifying'];
+export const TASK_STATUSES_IN_PROGRESS: TaskStatus[] = [
+	'queued',
+	'dispatched',
+	'received',
+	'started',
+	'verifying',
+	'upgrading'
+];
 
 // Task is the full shape server/backend's types.Task/GET /api/tasks/{task_id}
 // return - e.g. right after POST /api/devices/{id}/tasks, to poll the task
@@ -197,7 +242,7 @@ export interface Task {
 	id: number;
 	task_id: string;
 	device_id: number;
-	kind: 'generic' | 'config';
+	kind: 'generic' | 'config' | 'system_upgrade';
 	payload: string;
 	monitor_type?: string;
 	status: TaskStatus;
@@ -219,6 +264,7 @@ export const ALL_TASK_STATUSES: TaskStatus[] = [
 	'received',
 	'started',
 	'verifying',
+	'upgrading',
 	'finished',
 	'failed',
 	'failed_rolled_back',
@@ -227,7 +273,7 @@ export const ALL_TASK_STATUSES: TaskStatus[] = [
 
 export interface TaskListItem {
 	id: number;
-	kind: 'generic' | 'config';
+	kind: 'generic' | 'config' | 'system_upgrade';
 	monitor_type?: string;
 	command?: string; // an ad-hoc generic task's shell command (e.g. "reboot")
 	category: 'monitoring' | 'management';

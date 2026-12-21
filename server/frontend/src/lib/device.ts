@@ -80,6 +80,19 @@ export function rebootBlockedReason(d: Pick<Device, 'online' | 'last_heartbeat_a
 	return connectionBlockedReason(d, now);
 }
 
+/**
+ * Why a firmware upgrade can't be dispatched to this device right now, or '' if
+ * it can. The server rejects an unmanaged device (400) and an offline one (409);
+ * this just keeps the button from offering something that can't work.
+ */
+export function upgradeBlockedReason(
+	d: Pick<Device, 'model' | 'online' | 'last_heartbeat_at'>,
+	now: number
+): string {
+	if (!d.model) return 'No supported hardware model linked - firmware upgrades are unavailable';
+	return connectionBlockedReason(d, now);
+}
+
 // Slack for clock differences and the heartbeat's own timing when comparing
 // an uptime against the time since the reboot was requested.
 const REBOOT_UPTIME_SLACK_S = 10;

@@ -89,6 +89,9 @@ globals.
 | `GC_PAUSE` / `GC_STEPMUL` | 100 / 400 | Lua GC tuning, see [Memory](#memory) |
 | `GC_COLLECT_AFTER_BYTES` | 16 KiB | a task result above this triggers a full collect |
 | `LOWMEM_ENTER_KB` / `LOWMEM_EXIT_KB` | 16384 / 24576 | low-memory profile thresholds, see [Memory](#memory) |
+| `UPGRADE_IMAGE_PATH` | `/tmp/firmware-upgrade.bin` | where the firmware image is downloaded to before flashing |
+| `RAM_SAFETY_MARGIN_KB` | 8192 | free-RAM headroom required above the image size before download (see [System upgrade](#system-upgrade-rxupgrade)) |
+| `UPGRADE_PREFLIGHT_TIMEOUT_SEC` | 120 | the upgrade's apk-repo pre-flight may take this long |
 | `LIMITS` | per profile | see [Low-memory profile](#low-memory-profile) |
 
 The MQTT layer's limits are in [`mqtt-module.md`](mqtt-module.md#limits).
@@ -201,6 +204,10 @@ start message first. With `persist`, a task file (`generic_<id>`) is written whi
 is persisted (see [Persisted end-events](#persisted-end-events)). The task file is removed as soon as the command
 finished - from then on the end-event file is what must survive.
 
+A payload carrying `compat` (instead of `task`) is an **apk-pin** message, routed to `handle_apk_pin`: it rewrites the
+device's apk version constraint (`controller-agent~<compat>` in `/etc/apk/world`, added if absent) via the pure
+`rewrite_apk_world` helper - it never runs an apk upgrade.
+
 ## Config updates (`/rx/config`)
 
 Payload `{id, files, apply, verify}` - `files` maps target path to full file content. The steps, each reported to the
@@ -244,6 +251,57 @@ Backup names flatten the target path with `%`: `/etc/config/network` -> `%etc%co
 
 `verify_config`, `config_update_verify_rollback` and `config_update_cleanup` are declared before
 `handle_config_update` and `handle_leftover_config_task` so both close over them as upvalues.
+
+## System upgrade (`/rx/upgrade`)
+
+Payload `{id, url, sha256, size_bytes, target_version, keep_config}`. This is
+`handle_system_upgrade` - the firmware-upgrade task.
+The agent downloads the image from the controller,
+verifies it, and runs `sysupgrade`; because `sysupgrade` kills the agent, the
+task is not *finished* by the agent but by the controller observing the device
+come back on the target firmware version (via the heartbeat's `fw`, see
+[MQTT callbacks and heartbeat](#mqtt-callbacks-and-heartbeat)).
+
+The steps, each reported over `tx/upgrade_response` with an `event` so the
+controller can track progress in near-realtime:
+
+1. **`rcv`** and **`start`** events.
+2. **Lock** - the same config lock as a config update, so an upgrade and a config
+   update never run at once. A rejected upgrade sends an `apply` event with
+   `error = "Update locked: ..."`.
+3. **Pre-flight** (`preflight_repo_script`, bounded by
+   `UPGRADE_PREFLIGHT_TIMEOUT_SEC`) - the firstboot reinstall (see
+   [`setup.md`](setup.md) "Firmware upgrades") depends on the apk repo being
+   reachable and `controller-agent` being installable, so this is proven *before*
+   any flashing: `controller-agent.list` non-empty, `apk update` succeeds,
+   `apk list controller-agent` lists the package. A failure aborts the upgrade
+   (`preflight failed: ...`) without touching services or downloading.
+4. **Free RAM first** - `stop_ram_heavy_services` (`/etc/init.d/uhttpd stop;
+   wifi down`) runs *before* the download: the image lands in `/tmp` (tmpfs), and
+   a RAM-starved device can otherwise end up stuck needing a hard reboot.
+5. **Pre-download RAM check** - `min(MemAvailable, /tmp free) ≥
+   size_bytes/1024 + RAM_SAFETY_MARGIN_KB`, fail-closed (abort) when the number
+   can't be read. `read_tmp_free_kb` parses `df -Pk /tmp` (the 4th column).
+6. **Download** - `curl -fsSL --cacert /etc/controller-agent/certs/ca.crt -o
+   /tmp/firmware-upgrade.bin <url>` (curl is a controller-agent package
+   dependency; the device already trusts the controller's cert via its root CA).
+7. **Verify** - `sha256sum` of the downloaded file is compared to the payload's
+   `sha256` (busybox `sha256sum` - the same applet `/sbin/sysupgrade` itself
+   uses). A mismatch aborts.
+8. **Compatibility** - `sysupgrade -T <image>` (test mode, no flash) is reported
+   as the `compat` event; a non-zero exit aborts with the `-T` output ("image
+   incompatible or config cannot be preserved"). This is the "major image
+   change" guard - config-keepable images only.
+9. **Going down** - the `apply` event is persisted (`publish_end_event`) and a
+   2 s sleep lets its QoS1 PUBACK out, then `sysupgrade <image>` runs (with `-n`
+   only if the payload says `keep_config == false`; the happy path keeps config).
+
+Every abort (steps 3-9) restores the stopped services (`wifi up; /etc/init.d/
+uhttpd start`), releases the lock, and reports an `apply` event with the reason,
+so a refused/failed upgrade never leaves the AP degraded. The persisted
+`apply` end-event file lives under `TASK_DIR` and is deliberately *not* kept by
+`keep.d` - the flash wipes it; delivery relies on the QoS1 publish landing
+before the reboot.
 
 ## Recovery after a reboot or restart
 
@@ -311,6 +369,7 @@ module's dead-link signal:
 | `type` | always `"heartbeat"` |
 | `uptime`, `mem` | `ubus call system info` (`mem` in bytes, incl. `available`) |
 | `v` | the controller-agent package version, read once at startup from `/usr/lib/controller-agent/version` (shipped by the package's Makefile); left out when unreadable |
+| `fw` | the OpenWrt release (`release.version`), read once at startup from `ubus call system board`; left out when unreadable. The controller uses it to confirm a firmware upgrade ~seconds after reconnect instead of waiting for the hourly hardware-model task |
 | `mem_rss_anon_kb` | `RssAnon` of the agent's own process, read from `/proc/self/status` (no fork); left out if unreadable |
 | `mem_lua_kb` | the Lua heap, `collectgarbage("count")` rounded |
 | `profile` | `normal` / `low`, see [Low-memory profile](#low-memory-profile) |

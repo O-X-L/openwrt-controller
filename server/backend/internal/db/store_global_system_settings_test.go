@@ -169,3 +169,104 @@ func TestResolveEffectiveGlobalSystemSettingsMixesDBAndEnvPerField(t *testing.T)
 		t.Errorf("expected the env var to win over the DB override for the field it governs, got %+v", got)
 	}
 }
+
+func TestResolveEffectiveGlobalSystemSettingsRepoFieldsDefault(t *testing.T) {
+	store := newTestGlobalSystemSettingsStore(t)
+
+	got, err := store.ResolveEffectiveGlobalSystemSettings()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.RepoMirror != config.DefaultRepoMirror {
+		t.Errorf("expected the default mirror, got %q", got.RepoMirror)
+	}
+	if got.RepoURL != config.RepoMirrorBaseURL(config.DefaultRepoMirror) {
+		t.Errorf("expected the default mirror's base URL, got %q", got.RepoURL)
+	}
+	if got.RepoCAFile != "" {
+		t.Errorf("expected an empty repo CA file by default, got %q", got.RepoCAFile)
+	}
+	if got.RepoSigningPubkeyB64 != config.DefaultRepoSigningPubkeyB64 {
+		t.Errorf("expected the default signing pubkey, got %q", got.RepoSigningPubkeyB64)
+	}
+}
+
+func TestResolveEffectiveGlobalSystemSettingsRepoDBOverride(t *testing.T) {
+	store := newTestGlobalSystemSettingsStore(t)
+	if _, err := store.UpsertGlobalSystemSettings(types.GlobalSystemSettings{
+		RepoMirror:           strPtr("codeberg"),
+		RepoCAFile:           strPtr("/etc/repo/ca.crt"),
+		RepoSigningPubkeyB64: strPtr("c2lnbmluZy1rZXk="),
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got, err := store.ResolveEffectiveGlobalSystemSettings()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.RepoMirror != "codeberg" {
+		t.Errorf("expected the DB mirror override, got %q", got.RepoMirror)
+	}
+	if got.RepoURL != config.RepoMirrorBaseURL("codeberg") {
+		t.Errorf("expected the repo URL to follow the DB mirror override, got %q", got.RepoURL)
+	}
+	if got.RepoCAFile != "/etc/repo/ca.crt" || got.RepoSigningPubkeyB64 != "c2lnbmluZy1rZXk=" {
+		t.Errorf("unexpected repo overrides: %+v", got)
+	}
+}
+
+func TestResolveEffectiveGlobalSystemSettingsRepoURLOverrideWinsOverMirror(t *testing.T) {
+	store := newTestGlobalSystemSettingsStore(t)
+	if _, err := store.UpsertGlobalSystemSettings(types.GlobalSystemSettings{
+		RepoMirror: strPtr("codeberg"),
+		RepoURL:    strPtr("https://repo.example.org:8444"),
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got, err := store.ResolveEffectiveGlobalSystemSettings()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.RepoURL != "https://repo.example.org:8444" {
+		t.Errorf("expected a custom repo URL to win over the mirror, got %q", got.RepoURL)
+	}
+}
+
+func TestResolveEffectiveGlobalSystemSettingsRepoEnvWinsOverDB(t *testing.T) {
+	os.Setenv(config.ENV_REPO_URL, "https://env.example.org:8444")
+	defer os.Unsetenv(config.ENV_REPO_URL)
+
+	store := newTestGlobalSystemSettingsStore(t)
+	if _, err := store.UpsertGlobalSystemSettings(types.GlobalSystemSettings{
+		RepoURL: strPtr("https://db.example.org:8444"),
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	got, err := store.ResolveEffectiveGlobalSystemSettings()
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got.RepoURL != "https://env.example.org:8444" {
+		t.Errorf("expected the env var to win over the DB override, got %q", got.RepoURL)
+	}
+}
+
+func TestIsRepoURLConfigured(t *testing.T) {
+	store := newTestGlobalSystemSettingsStore(t)
+
+	if IsRepoURLConfigured(store) {
+		t.Error("expected false when nothing is configured")
+	}
+
+	if _, err := store.UpsertGlobalSystemSettings(types.GlobalSystemSettings{
+		RepoURL: strPtr("https://repo.example.org:8444"),
+	}); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !IsRepoURLConfigured(store) {
+		t.Error("expected true once a repo_url DB override exists")
+	}
+}

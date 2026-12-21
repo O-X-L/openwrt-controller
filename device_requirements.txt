@@ -2,8 +2,10 @@
 # additional persistent (flash) disk the full onboarding flow + installed
 # controller-agent consumes on a clean OpenWrt rootfs must not exceed this.
 
-# Note to RAM => with <5MB free RAM the agent goes into overload-protection 
+# Note to RAM => with <5MB free RAM the agent goes into overload-protection
 #   and pauses processing new tasks (rejecting them)
 
-DISK=1MB
+# curl (+ libcurl4 + libnghttp2) is a permanent controller-agent dependency
+# (used to download firmware images), so the budget covers it too.
+DISK=2MB
 RAM=8MB

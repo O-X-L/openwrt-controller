@@ -6,6 +6,7 @@ import (
 
 	"controller/internal/apiserver/auth"
 	"controller/internal/apiserver/device"
+	"controller/internal/apiserver/firmware_image"
 	"controller/internal/apiserver/group"
 	"controller/internal/apiserver/settings"
 	"controller/internal/apiserver/stat"
@@ -46,13 +47,25 @@ func (s *Server) setupRoutes() {
 	s.Mux.HandleFunc("DELETE /api/devices/{id}", authMW(device.HandleDelete(s.DataStore)))
 
 	s.Mux.HandleFunc("GET /api/firmware", authMW(handleFirmwareInfo))
+	s.Mux.HandleFunc("GET /api/firmware-models", authMW(handleFirmwareModels(s.DataStore)))
 	s.Mux.HandleFunc("GET /api/agent", authMW(handleAgentInfo))
+
+	s.Mux.HandleFunc("GET /api/firmware-images", authMW(firmware_image.HandleList(s.DataStore)))
+	s.Mux.HandleFunc("GET /api/firmware-images/available/{model}", authMW(firmware_image.HandleAvailable(s.DataStore)))
+	s.Mux.HandleFunc("POST /api/firmware-images/fetch", authMW(firmware_image.HandleFetch(s.DataStore, s.Validator)))
+	s.Mux.HandleFunc("POST /api/firmware-images/upload", authMW(firmware_image.HandleUpload(s.DataStore)))
+	s.Mux.HandleFunc("DELETE /api/firmware-images/{id}", authMW(firmware_image.HandleDelete(s.DataStore)))
+
+	// Device-facing firmware download - deliberately outside authMW (the token
+	// is the credential; see firmware_image.HandleDownload).
+	s.Mux.HandleFunc("GET /a/firmware/download/{token}", firmware_image.HandleDownload(s.DataStore))
 
 	s.Mux.HandleFunc("POST /api/devices/{id}/tasks", authMW(task.HandleCreateGeneric(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("GET /api/devices/{id}/tasks", authMW(task.HandleListByDevice(s.DataStore)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/config", authMW(task.HandleCreateConfig(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/reboot", authMW(task.HandleCreateReboot(s.DataStore, s.Publisher)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/apply_config", authMW(task.HandleApplyConfig(s.DataStore, s.Publisher)))
+	s.Mux.HandleFunc("POST /api/devices/{id}/upgrade", authMW(task.HandleUpgrade(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("GET /api/tasks/{task_id}", authMW(task.HandleGet(s.DataStore)))
 
 	s.Mux.HandleFunc("GET /api/stats_group/{id}/aggregate/{task}", authMW(stat.HandleGetAggregate(s.DataStore)))

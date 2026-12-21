@@ -16,9 +16,9 @@ set -e
 # Packages needed only during onboarding and removed again by cleanup() on exit.
 # The lua-eco hash modules are only for decrypt_config's PBKDF2 - the agent's own
 # runtime deps (lua-eco, lua-eco-mqtt, ...) come from the package's Makefile
-# DEPENDS and are deliberately NOT listed here. curl is installed by the
-# onboarding command itself (to fetch this script), not here, but is transient too.
-TRANSIENT_PKGS="curl coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256"
+# DEPENDS and are deliberately NOT listed here. curl is a permanent dependency of
+# the controller-agent package (firmware downloads), so it is NOT transient.
+TRANSIENT_PKGS="coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256"
 
 cleanup() {
   echo "Running cleanup.."

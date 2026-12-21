@@ -6,11 +6,13 @@ on:
     paths:
       - 'client/**'
       - 'server/backend/**'
+      - '.github/workflows/test-integration-device-tls.yml'
   push:
     branches: [latest]
     paths:
       - 'client/**'
       - 'server/backend/**'
+      - '.github/workflows/test-integration-device-tls.yml'
   workflow_dispatch:
 
 permissions:

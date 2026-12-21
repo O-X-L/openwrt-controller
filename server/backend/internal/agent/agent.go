@@ -24,7 +24,7 @@ import (
 // ExpectedVersion is the controller-agent compatibility line (major.minor of
 // the apk package's PKG_VERSION in client/package/controller-agent/Makefile)
 // this controller release expects devices to be on.
-const ExpectedVersion = "1.2"
+const ExpectedVersion = "1.3"
 
 // Status classifies a device's controller-agent version against
 // ExpectedVersion. StatusUnknown (the zero value) means "not classifiable":

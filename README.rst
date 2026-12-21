@@ -15,13 +15,15 @@ Intro
 
 The controller manages OpenWRT devices from one server.
 
-**Note**: Currently this project is focused on controling wireless-accesspoint devices.
+.. note::
+
+  Currently this project is focused on controling wireless-accesspoint devices.
 
 * **Controller (server)**:
 
   A single `golang <https://go.dev/>`_ binary running the HTTPS API, the WebUI and an `embedded MQTT broker <https://github.com/mochi-mqtt/server>`_. Backed by SQLite or Postgres.
 
-  The modern WebUI is built using `SvelteJS <https://svelte.dev/>`_, `TailwindCSS <http://tailwindcss.com/>`_ and `shadcn components<https://ui.shadcn.com/>`_.
+  The modern WebUI is built using `SvelteJS <https://svelte.dev/>`_, `TailwindCSS <http://tailwindcss.com/>`_ and `shadcn components <https://ui.shadcn.com/>`_.
 
 * **Agent (device)**:
 

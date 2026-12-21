@@ -58,8 +58,8 @@ func BuildConfigBlob(cfg DeviceConfig, systemSettings types.EffectiveGlobalSyste
 	// The repo URL, signing pubkey and agent compatibility line ride inside the
 	// encrypted blob (rather than as plaintext in the onboarding command) so the
 	// command stays short and these values aren't exposed/tamperable in transit.
-	fmt.Fprintf(&b, "repo_url=%s\n", config.GetRepoURL())
-	fmt.Fprintf(&b, "repo_pubkey_b64=%s\n", config.GetRepoSigningPubkeyB64())
+	fmt.Fprintf(&b, "repo_url=%s\n", systemSettings.RepoURL)
+	fmt.Fprintf(&b, "repo_pubkey_b64=%s\n", systemSettings.RepoSigningPubkeyB64)
 	fmt.Fprintf(&b, "agent_compat=%s\n", agent.ExpectedVersion)
 	return b.String()
 }
@@ -85,6 +85,14 @@ func BuildEncryptedConfigBlob(cfg DeviceConfig, store db.GlobalSystemSettingsSto
 	if err != nil {
 		return "", err
 	}
+	return encryptConfigBlob(cfg, systemSettings)
+}
+
+// encryptConfigBlob is BuildEncryptedConfigBlob's core, separated out so
+// BuildOnboarding can resolve the effective settings once and reuse them
+// (for the blob, the setup-script URL and the repo CA cert) instead of
+// resolving them several times.
+func encryptConfigBlob(cfg DeviceConfig, systemSettings types.EffectiveGlobalSystemSettings) (string, error) {
 	if RequiredSettingsMissing(systemSettings) {
 		return "", fmt.Errorf("Required System-Settings are unset: Device-Controller-Endpoint and/or Device-Onboarding-Passphrase")
 	}
@@ -121,15 +129,20 @@ const onboardingBlobChunkSize = 160
 // and BuildEncryptedConfigBlob separately, which would encrypt twice and
 // produce two different (both valid, but needlessly distinct) ciphertexts.
 func BuildOnboarding(cfg DeviceConfig, store db.GlobalSystemSettingsStore) (command, blob string, err error) {
-	blob, err = BuildEncryptedConfigBlob(cfg, store)
+	systemSettings, err := store.ResolveEffectiveGlobalSystemSettings()
+	if err != nil {
+		return "", "", err
+	}
+	blob, err = encryptConfigBlob(cfg, systemSettings)
 	if err != nil {
 		return "", "", err
 	}
 
-	repoCert, err := repoCertPEM()
+	repoCert, err := repoCertPEM(systemSettings.RepoCAFile)
 	if err != nil {
 		return "", "", err
 	}
+	setupScriptURL := strings.TrimSuffix(systemSettings.RepoURL, "/") + "/setup.sh"
 
 	// `apk update` first: a fresh device may not have fetched the OpenWrt feed
 	// index yet, and `apk add curl` would fail on a stale/empty one.
@@ -151,7 +164,7 @@ func BuildOnboarding(cfg DeviceConfig, store db.GlobalSystemSettingsStore) (comm
 		}
 	}
 
-	lines = append(lines, fmt.Sprintf("curl -sSL '%s' -o /tmp/setup.sh", config.GetSetupScriptURL()))
+	lines = append(lines, fmt.Sprintf("curl -sSL '%s' -o /tmp/setup.sh", setupScriptURL))
 
 	for i, chunk := range chunkString(blob, onboardingBlobChunkSize) {
 		op := ">"
@@ -183,14 +196,15 @@ func chunkString(s string, size int) []string {
 }
 
 // repoCertPEM returns the repo's TLS trust anchor to embed in the onboarding
-// command: the file OWC_REPO_CA_FILE points at when the operator supplies a
-// custom cert, falling back to the controller's own auto-generated root CA
-// (OWC_ROOT_CA_CERT, the ca.crt that signs the api.crt nginx serves the repo
-// with - the server cert itself is a leaf and can't be used as a trust anchor).
-// Empty when neither path is configured (tests, or a misconfigured controller),
-// in which case the command fetches setup.sh without --cacert.
-func repoCertPEM() (string, error) {
-	path := config.GetRepoCertFile()
+// command: repoCAFile (the resolved OWC_REPO_CA_FILE path) when the operator
+// supplies a custom cert, falling back to the controller's own auto-generated
+// root CA (OWC_ROOT_CA_CERT, the ca.crt that signs the api.crt nginx serves
+// the repo with - the server cert itself is a leaf and can't be used as a
+// trust anchor). Empty when neither path is configured (tests, or a
+// misconfigured controller), in which case the command fetches setup.sh
+// without --cacert.
+func repoCertPEM(repoCAFile string) (string, error) {
+	path := repoCAFile
 	if path == "" {
 		path = config.GetRootCACert()
 	}

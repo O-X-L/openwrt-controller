@@ -2,6 +2,7 @@ package db
 
 import (
 	"errors"
+	"strings"
 
 	"gorm.io/gorm"
 
@@ -31,7 +32,8 @@ func (s *DefaultGlobalSystemSettingsStore) GetGlobalSystemSettings() (types.Glob
 // the row outright" case in UpsertGlobalSystemSettings, since a row with
 // every field nil carries no information a missing row doesn't already.
 func globalSystemSettingsIsEmpty(f types.GlobalSystemSettings) bool {
-	return f.DeviceOnboardingPassphrase == nil && f.DeviceControllerEndpoint == nil && f.DeviceControllerPort == nil
+	return f.DeviceOnboardingPassphrase == nil && f.DeviceControllerEndpoint == nil && f.DeviceControllerPort == nil &&
+		f.RepoMirror == nil && f.RepoURL == nil && f.RepoCAFile == nil && f.RepoSigningPubkeyB64 == nil
 }
 
 // UpsertGlobalSystemSettings is a full-replace, not a partial patch - an
@@ -105,6 +107,10 @@ func (s *DefaultGlobalSystemSettingsStore) ResolveEffectiveGlobalSystemSettings(
 		DeviceOnboardingPassphrase: config.GetDeviceOnboardingPassphrase(),
 		DeviceControllerEndpoint:   config.GetDeviceControllerEndpoint(),
 		DeviceControllerPort:       config.GetDeviceControllerPort(),
+		RepoMirror:                 config.GetRepoMirror(),
+		RepoURL:                    config.GetRepoURL(),
+		RepoCAFile:                 config.GetRepoCertFile(),
+		RepoSigningPubkeyB64:       config.GetRepoSigningPubkeyB64(),
 	}
 	if !config.IsDeviceOnboardingPassphraseSetViaEnv() && gs.DeviceOnboardingPassphrase != nil {
 		result.DeviceOnboardingPassphrase = *gs.DeviceOnboardingPassphrase
@@ -115,5 +121,38 @@ func (s *DefaultGlobalSystemSettingsStore) ResolveEffectiveGlobalSystemSettings(
 	if !config.IsDeviceControllerPortSetViaEnv() && gs.DeviceControllerPort != nil {
 		result.DeviceControllerPort = *gs.DeviceControllerPort
 	}
+	if !config.IsRepoMirrorSetViaEnv() && gs.RepoMirror != nil {
+		result.RepoMirror = *gs.RepoMirror
+	}
+	if !config.IsRepoURLSetViaEnv() && gs.RepoURL != nil {
+		result.RepoURL = *gs.RepoURL
+	} else if !config.IsRepoURLSetViaEnv() {
+		// No custom repo URL anywhere: derive the public-mirror base URL from
+		// the (possibly DB-overridden) mirror, rather than config.GetRepoURL's
+		// env/default mirror.
+		result.RepoURL = config.RepoMirrorBaseURL(result.RepoMirror)
+	}
+	if !config.IsRepoCAFileSetViaEnv() && gs.RepoCAFile != nil {
+		result.RepoCAFile = *gs.RepoCAFile
+	}
+	if !config.IsRepoSigningPubkeySetViaEnv() && gs.RepoSigningPubkeyB64 != nil {
+		result.RepoSigningPubkeyB64 = *gs.RepoSigningPubkeyB64
+	}
 	return result, nil
+}
+
+// IsRepoURLConfigured reports whether the operator runs a custom/local apk
+// repository: either OWC_REPO_URL is set in the environment, or a repo_url
+// override is stored in the DB. When false, devices onboard from the public
+// mirror and the controller's own repo listener (apiserver.ServeRepo) stays
+// off - it is only needed to serve a self-hosted repository.
+func IsRepoURLConfigured(store GlobalSystemSettingsStore) bool {
+	if config.IsRepoURLSetViaEnv() {
+		return true
+	}
+	gs, err := store.GetGlobalSystemSettings()
+	if err != nil || gs.RepoURL == nil {
+		return false
+	}
+	return strings.TrimSpace(*gs.RepoURL) != ""
 }

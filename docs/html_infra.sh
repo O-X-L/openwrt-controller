@@ -19,6 +19,7 @@ function log() {
 cd "$(dirname "$0")"
 
 SRC_DIR="$(pwd)"
+REPO_DIR="$(pwd)/.."
 
 TS="$(date +%s)"
 TMP_DIR="/tmp/${TS}"
@@ -55,6 +56,8 @@ sed -i "s|$HTML_META_SRC|$HTML_META_EN|g" */*.html
 # sed -i "s|$HTML_LOGO_LINK_SRC|$HTML_LOGO_LINK_EN|g" */*.html
 sed -i "s|$HTML_LANG_NONE|<$HTML_LANG_EN|g" *.html
 sed -i "s|$HTML_LANG_NONE|<$HTML_LANG_EN|g" */*.html
+
+cp -r "${REPO_DIR}/apk" "${DEST_DIR}/"
 
 log 'ACTIVATING'
 cd "$SRC_DIR"

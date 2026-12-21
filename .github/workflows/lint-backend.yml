@@ -5,10 +5,12 @@ on:
     branches: [latest]
     paths:
       - 'server/backend/**'
+      - '.github/workflows/lint-backend.yml'
   push:
     branches: [latest]
     paths:
       - 'server/backend/**'
+      - '.github/workflows/lint-backend.yml'
   workflow_dispatch:
 
 permissions:

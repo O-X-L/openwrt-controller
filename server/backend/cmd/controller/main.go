@@ -109,8 +109,10 @@ func run(ctx context.Context) error {
 	if err := apiSrv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("API server forced to shutdown", "error", err)
 	}
-	if err := repoSrv.Shutdown(shutdownCtx); err != nil {
-		slog.Error("repo server forced to shutdown", "error", err)
+	if repoSrv != nil {
+		if err := repoSrv.Shutdown(shutdownCtx); err != nil {
+			slog.Error("repo server forced to shutdown", "error", err)
+		}
 	}
 
 	sched.Stop()

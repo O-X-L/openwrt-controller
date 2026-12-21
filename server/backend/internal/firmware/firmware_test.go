@@ -68,6 +68,22 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestStableVersions(t *testing.T) {
+	got := stableVersions([]string{"25.12.7", "25.12.0-rc5", "", "24.10.8", "snapshot", "23.05.6", "garbage", "22.03.7"})
+	want := []string{"25.12.7", "24.10.8", "23.05.6", "22.03.7"}
+	if len(got) != len(want) {
+		t.Fatalf("stableVersions() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("stableVersions() = %v, want %v", got, want)
+		}
+	}
+	if stableVersions(nil) != nil {
+		t.Errorf("stableVersions(nil) = %v, want nil", stableVersions(nil))
+	}
+}
+
 func TestRefresh(t *testing.T) {
 	reset := func() { current.Store(Release{}) }
 
@@ -88,8 +104,9 @@ func TestRefresh(t *testing.T) {
 		if got := LatestStable(); got != "25.12.6" {
 			t.Errorf("LatestStable() = %q, want %q", got, "25.12.6")
 		}
-		if got := CurrentRelease(); got != (Release{Stable: "25.12.6", OldStable: "24.10.8"}) {
-			t.Errorf("CurrentRelease() = %+v, want stable+oldstable", got)
+		rel := CurrentRelease()
+		if rel.Stable != "25.12.6" || rel.OldStable != "24.10.8" || rel.Versions != nil {
+			t.Errorf("CurrentRelease() = %+v, want stable+oldstable (no versions)", rel)
 		}
 	})
 

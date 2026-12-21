@@ -56,6 +56,21 @@ func (s *DefaultDeviceStore) ListDevices() ([]types.Device, error) {
 	return devices, nil
 }
 
+// ListDeviceModels returns the distinct hardware-model strings onboarded
+// devices have linked (sorted), excluding devices still unmanaged (no model).
+// The WebUI's firmware registry offers exactly these models, so it never
+// proposes an image for a model the operator doesn't actually run.
+func (s *DefaultDeviceStore) ListDeviceModels() ([]string, error) {
+	models := []string{}
+	if err := s.DB.Model(&types.Device{}).
+		Where("model IS NOT NULL AND model <> ''").
+		Order("model").
+		Pluck("DISTINCT model", &models).Error; err != nil {
+		return nil, err
+	}
+	return models, nil
+}
+
 // ListDevicesByGroups returns every device belonging to any of groupIDs -
 // callers resolve which group IDs they mean first (a single direct group, or
 // a whole subtree via GroupStore.ListDescendantGroupIDs) - this method

@@ -14,6 +14,7 @@ type TestMockDeviceStore struct {
 	GetDeviceConnectKeyHashFunc      func(connectID string) (string, error)
 	ListDevicesFunc                  func() ([]types.Device, error)
 	ListDevicesByGroupsFunc          func(groupIDs []int) ([]types.Device, error)
+	ListDeviceModelsFunc             func() ([]string, error)
 	DeleteDeviceFunc                 func(id int) error
 	IsCertRevokedFunc                func(connectID string) (bool, error)
 	UpdateDeviceHeartbeatFunc        func(connectID string, uptime int64, memRaw string, at time.Time) error
@@ -71,6 +72,13 @@ func (m *TestMockDeviceStore) ListDevices() ([]types.Device, error) {
 func (m *TestMockDeviceStore) ListDevicesByGroups(groupIDs []int) ([]types.Device, error) {
 	if m.ListDevicesByGroupsFunc != nil {
 		return m.ListDevicesByGroupsFunc(groupIDs)
+	}
+	return nil, nil
+}
+
+func (m *TestMockDeviceStore) ListDeviceModels() ([]string, error) {
+	if m.ListDeviceModelsFunc != nil {
+		return m.ListDeviceModelsFunc()
 	}
 	return nil, nil
 }
@@ -259,6 +267,7 @@ type TestMockTaskStore struct {
 	AppendTaskEventFunc        func(taskID string, eventJSON string, status string) error
 	DeleteTasksOlderThanFunc   func(category string, cutoff time.Time) (int64, error)
 	MarkStuckTasksTimedOutFunc func(statuses []string, cutoff time.Time) (int64, error)
+	GetOpenUpgradeTaskFunc     func(deviceID int) (types.Task, error)
 }
 
 func (m *TestMockTaskStore) AddTask(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error) {
@@ -308,6 +317,13 @@ func (m *TestMockTaskStore) MarkStuckTasksTimedOut(statuses []string, cutoff tim
 		return m.MarkStuckTasksTimedOutFunc(statuses, cutoff)
 	}
 	return 0, nil
+}
+
+func (m *TestMockTaskStore) GetOpenUpgradeTask(deviceID int) (types.Task, error) {
+	if m.GetOpenUpgradeTaskFunc != nil {
+		return m.GetOpenUpgradeTaskFunc(deviceID)
+	}
+	return types.Task{}, ErrNotFound
 }
 
 // TestMockStatStore implements db.StatStore for testing.
@@ -1026,6 +1042,90 @@ func (m *TestMockWifiSSIDStatStore) GetWifiSSIDStatsForDevicesInRange(deviceIDs 
 func (m *TestMockWifiSSIDStatStore) DeleteWifiSSIDStatsOlderThan(cutoff time.Time) (int64, error) {
 	if m.DeleteWifiSSIDStatsOlderThanFunc != nil {
 		return m.DeleteWifiSSIDStatsOlderThanFunc(cutoff)
+	}
+	return 0, nil
+}
+
+// TestMockFirmwareImageStore implements db.FirmwareImageStore for testing.
+type TestMockFirmwareImageStore struct {
+	CreateFirmwareImageFunc          func(img types.FirmwareImage) (types.FirmwareImage, error)
+	GetFirmwareImageByIDFunc         func(id int) (types.FirmwareImage, error)
+	GetFirmwareImageByModelVersionFunc func(model, version string) (types.FirmwareImage, error)
+	ListFirmwareImagesFunc           func() ([]types.FirmwareImage, error)
+	ListFirmwareImagesByModelFunc    func(model string) ([]types.FirmwareImage, error)
+	DeleteFirmwareImageFunc          func(id int) error
+	CreateFirmwareDownloadTokenFunc  func(token string, firmwareImageID, deviceID int, expiresAt time.Time) (types.FirmwareDownloadToken, error)
+	GetFirmwareDownloadTokenFunc     func(token string) (types.FirmwareDownloadToken, error)
+	DeleteFirmwareDownloadTokenFunc  func(token string) error
+	DeleteExpiredFirmwareDownloadTokensFunc func(cutoff time.Time) (int64, error)
+}
+
+func (m *TestMockFirmwareImageStore) CreateFirmwareImage(img types.FirmwareImage) (types.FirmwareImage, error) {
+	if m.CreateFirmwareImageFunc != nil {
+		return m.CreateFirmwareImageFunc(img)
+	}
+	return types.FirmwareImage{}, nil
+}
+
+func (m *TestMockFirmwareImageStore) GetFirmwareImageByID(id int) (types.FirmwareImage, error) {
+	if m.GetFirmwareImageByIDFunc != nil {
+		return m.GetFirmwareImageByIDFunc(id)
+	}
+	return types.FirmwareImage{}, ErrNotFound
+}
+
+func (m *TestMockFirmwareImageStore) GetFirmwareImageByModelVersion(model, version string) (types.FirmwareImage, error) {
+	if m.GetFirmwareImageByModelVersionFunc != nil {
+		return m.GetFirmwareImageByModelVersionFunc(model, version)
+	}
+	return types.FirmwareImage{}, ErrNotFound
+}
+
+func (m *TestMockFirmwareImageStore) ListFirmwareImages() ([]types.FirmwareImage, error) {
+	if m.ListFirmwareImagesFunc != nil {
+		return m.ListFirmwareImagesFunc()
+	}
+	return []types.FirmwareImage{}, nil
+}
+
+func (m *TestMockFirmwareImageStore) ListFirmwareImagesByModel(model string) ([]types.FirmwareImage, error) {
+	if m.ListFirmwareImagesByModelFunc != nil {
+		return m.ListFirmwareImagesByModelFunc(model)
+	}
+	return []types.FirmwareImage{}, nil
+}
+
+func (m *TestMockFirmwareImageStore) DeleteFirmwareImage(id int) error {
+	if m.DeleteFirmwareImageFunc != nil {
+		return m.DeleteFirmwareImageFunc(id)
+	}
+	return nil
+}
+
+func (m *TestMockFirmwareImageStore) CreateFirmwareDownloadToken(token string, firmwareImageID, deviceID int, expiresAt time.Time) (types.FirmwareDownloadToken, error) {
+	if m.CreateFirmwareDownloadTokenFunc != nil {
+		return m.CreateFirmwareDownloadTokenFunc(token, firmwareImageID, deviceID, expiresAt)
+	}
+	return types.FirmwareDownloadToken{}, nil
+}
+
+func (m *TestMockFirmwareImageStore) GetFirmwareDownloadToken(token string) (types.FirmwareDownloadToken, error) {
+	if m.GetFirmwareDownloadTokenFunc != nil {
+		return m.GetFirmwareDownloadTokenFunc(token)
+	}
+	return types.FirmwareDownloadToken{}, ErrNotFound
+}
+
+func (m *TestMockFirmwareImageStore) DeleteFirmwareDownloadToken(token string) error {
+	if m.DeleteFirmwareDownloadTokenFunc != nil {
+		return m.DeleteFirmwareDownloadTokenFunc(token)
+	}
+	return nil
+}
+
+func (m *TestMockFirmwareImageStore) DeleteExpiredFirmwareDownloadTokens(cutoff time.Time) (int64, error) {
+	if m.DeleteExpiredFirmwareDownloadTokensFunc != nil {
+		return m.DeleteExpiredFirmwareDownloadTokensFunc(cutoff)
 	}
 	return 0, nil
 }

@@ -5,10 +5,12 @@ on:
     branches: [latest]
     paths:
       - 'client/**'
+      - '.github/workflows/test-unit-client-service.yml'
   push:
     branches: [latest]
     paths:
       - 'client/**'
+      - '.github/workflows/test-unit-client-service.yml'
   workflow_dispatch:
 
 permissions:

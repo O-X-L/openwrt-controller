@@ -209,7 +209,7 @@ export function wifiGroupClientsSeries(buckets: WifiSSIDBucket[]): Series[] {
 		const c = b.total?.count;
 		if (c && typeof c.avg === 'number' && Number.isFinite(c.avg)) avg.push({ t, v: c.avg });
 		if (c && typeof c.max === 'number' && Number.isFinite(c.max)) max.push({ t, v: c.max });
-		if (typeof b.total?.sum === 'number' && Number.isFinite(b.total.sum)) sum.push({ t, v: b.total.sum });
+		if (c && typeof c.sum === 'number' && Number.isFinite(c.sum)) sum.push({ t, v: c.sum });
 	}
 	return [
 		{ id: 'avg', label: 'Average', slot: 1, points: avg },

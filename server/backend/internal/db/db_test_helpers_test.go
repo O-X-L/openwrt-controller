@@ -55,6 +55,7 @@ func newTestDB(t *testing.T) *gorm.DB {
 		&types.DeviceWirelessSettings{}, &types.DeviceWirelessWIFISettings{},
 		&types.User{}, &types.APIToken{}, &types.Session{},
 		&types.OnlineTransition{},
+		&types.FirmwareImage{}, &types.FirmwareDownloadToken{},
 	); err != nil {
 		t.Fatalf("failed to migrate test db: %v", err)
 	}

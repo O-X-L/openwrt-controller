@@ -6,11 +6,13 @@ on:
     paths:
       - 'server/frontend/**'
       - 'server/backend/**'
+      - '.github/workflows/test-integration-frontend-e2e.yml'
   push:
     branches: [latest]
     paths:
       - 'server/frontend/**'
       - 'server/backend/**'
+      - '.github/workflows/test-integration-frontend-e2e.yml'
   workflow_dispatch:
 
 permissions:

@@ -8,6 +8,7 @@
 		disabled = false,
 		disabledReason = '',
 		highlight = false,
+		size = 'sm',
 		onApplied
 	}: {
 		deviceId: number;
@@ -16,6 +17,7 @@
 		disabledReason?: string;
 		// The device's config is outdated / never applied: make Apply the primary action.
 		highlight?: boolean;
+		size?: 'xs' | 'sm';
 		onApplied?: (task: Task) => void;
 	} = $props();
 
@@ -47,7 +49,7 @@
 </script>
 
 <div class="inline-flex flex-col items-end gap-1" title={disabled ? disabledReason : undefined}>
-	<Button variant={highlight ? 'default' : 'outline'} size="sm" onclick={apply} disabled={disabled || applying}>
+	<Button variant={highlight ? 'default' : 'outline'} {size} onclick={apply} disabled={disabled || applying}>
 		{applying ? 'Updating Config…' : 'Push Config'}
 	</Button>
 	{#if message}
