@@ -11,7 +11,10 @@ dispatch", "B9: Grouped/aggregate stats endpoint", "B11: Device
 online/offline state tracking + history", "D12: WebUI auth strategy", "A4: Strip test logic from the
 agent", "A6: Migrate the client agent's MQTT+TLS stack to lua-eco/mbedTLS" (which also delivered the core of
 the old "A7: multi-version integration tests"), the v1 scope of "D11: WebUI" items, "B23: Network/VLAN names &
-descriptions", "D13: Onboarding blob field", "B25: Move device between groups" and "B18: SSH (dropbear) settings") has been
+descriptions", "D13: Onboarding blob field", "B25: Move device between groups", "B18: SSH (dropbear) settings",
+"B22: Firmware upgrade" (now reduced to the B22 follow-ups below), the manual half of "E14" (config apply),
+"E17"'s `config_status` (desired-vs-applied signal), the "D11" fleet dashboard, and "A10"'s apk-repository system
+setting) has been
 removed here - see `CHANGELOG.md` for what shipped and when. (B5 in particular
 had gone stale here for a while - it shipped back in `CHANGELOG.md`
 v0.0.19 but its entry and other tasks' "blocked on B5" wording lingered
@@ -37,7 +40,7 @@ flowchart TD
         A7["A7: Release and architecture coverage\n(supported window, mips/arm/riscv64)"]
         A8["A8: Agent follow-ups\n(timing, unconfigured agent, IPv6)"]
         A9["A9: Prometheus exporter\n(backend stats for troubleshooting)"]
-        A10["A10: Agent apk repo as a system setting\n(public or controller-hosted mirror)"]
+        A10["A10: Controller-hosted apk repo\n(bundled agent package)"]
         A11["A11: Status API for monitoring systems\n(brief fleet status as JSON)"]
     end
 
@@ -52,7 +55,7 @@ flowchart TD
         B19["B19: Device log ingestion\n(logread, error filtering)"]
         B20["B20: Device health state\n(healthy/warning/error)"]
         B21["B21: Firmware version + release check\n(per-model, cached)"]
-        B22["B22: Firmware upgrade\n(button + sysupgrade task)"]
+        B22["B22: Firmware follow-ups\n(MQTT transfer, local build)"]
         B24["B24: Advanced wireless options\n(encryption mode, hidden, ...)"]
     end
 
@@ -84,7 +87,6 @@ flowchart TD
     B8 --> B13
     B15 --> B17
     B19 --> B20
-    B21 --> B22
     B14 --> D14
 
     E14 --> E17
@@ -205,14 +207,11 @@ it), fully separate from **C10**, which is device-status-to-browser
   could be exported later). Owner: **Either** - the agent can scaffold the endpoint
   and the first metrics; you decide which questions the metrics have to answer.
 
-* **A10 - Which apk repository devices are onboarded from: a system setting, public or controller-hosted.**
-  Reminder so it does not get lost. Today the repository is fixed per installation: onboarding commands fetch
-  `setup.sh` from `OWC_REPO_URL` (default: the project's hosted one) and `setup.sh` has the repo URL
-  inside it. To do:
-  * *A system setting* (next to the device controller endpoint, port and onboarding passphrase under **Settings → System
-    settings**) for the repository the onboarding command uses: **the public one** (the project's hosted repo), **the
-    controller's own** (see below), or a **custom URL**. Replaces the env var as the primary way (the env var stays as an
-    override, like the other global system settings).
+* **A10 - Controller-hosted apk repository (bundled agent package).** The
+  system-setting half shipped (`CHANGELOG.md` v0.0.75): a Settings -> apk-repository
+  tab picks the public mirror (`github` / `codeberg` / `oxl.app`) or a custom
+  URL (`OWC_REPO_URL`), replacing the env-var-only configuration. What remains
+  is the controller-hosted mirror:
   * *The controller as a local HTTP mirror.* Bundle the built agent package for the controller's own version
     (`build/pkg/`: the `.apk`, `packages.adb`, `setup.sh`) into the server container image and serve it from the
     controller, so a device onboards from the controller alone and the agent version always matches the controller
@@ -225,8 +224,7 @@ it), fully separate from **C10**, which is device-status-to-browser
   the dependency on our own host. (2) Integrity: `setup.sh` runs as root and receives the passphrase, so it must not
   come over plain HTTP unchecked - either HTTPS the device trusts (the controller's certificate is signed by its own
   root CA, which a fresh device does not have yet) or pin its SHA-256 in the onboarding command, which the WebUI shows
-  over HTTPS (the apk packages themselves are signed). (3) Only the **public** and **custom** choices need no image
-  change, so they can ship first. Owner: **Either**.
+  over HTTPS (the apk packages themselves are signed). Owner: **Either**.
 
 * **A11 - Status API for external monitoring systems.** A small read-only JSON
   endpoint that answers "what is the state of the fleet right now" for an external
@@ -295,9 +293,10 @@ it), fully separate from **C10**, which is device-status-to-browser
   the real `uci` binary inside an OpenWrt container - which caught a real
   bug immediately (a non-hex VLAN/WIFI `UID` produced a UCI section name
   `uci` itself rejects; both `UID` fields and the reserved VLAN-ID-1 case
-  are now validated, `v0.0.27`). Still open: nothing calls `Render*` from
-  the actual dispatch path yet (that's this entry's own remaining piece,
-  folded into E14 below); a real plugin-system per config-file *type*
+  are now validated, `v0.0.27`; `Render*` is wired into the manual
+  config-apply path since `v0.0.44` - `internal/apiserver/task.HandleApplyConfig`
+  resolves -> renders -> dispatches, see E14. Still open: a real
+  plugin-system per config-file *type*
   (today it's three fixed Go types, not a pluggable/extensible set);
   OpenWRT-*version*-specific template selection on top of the
   model-specific piece that now exists (only one `default.go.tmpl` per
@@ -307,8 +306,8 @@ it), fully separate from **C10**, which is device-status-to-browser
   set it today - worth adding now that the WebUI's device-detail page
   exists and could host one). Owner: **You** to scope the
   plugin/per-model-template-selection design and which further constraints
-  are in-bounds; **Agent** to wire E14 (resolve settings -> `Render*` ->
-  dispatch) once scoped.
+  are in-bounds; **Agent** to wire E14's auto fan-out (detect save -> resolve
+  -> render -> dispatch) once scoped.
 * **B8 - Device stats history.** ~~Only a single last-heartbeat snapshot per
   device is stored; no time-series/history table.~~ **Mostly done**: a
   `stats` table exists (`internal/db/store_stat.go`, `types.Stat`),
@@ -567,30 +566,11 @@ it), fully separate from **C10**, which is device-status-to-browser
   Owner: **You** to decide the "very old" threshold and per-model data source;
   **Agent** to implement once scoped.
 
-* **B22 - Firmware upgrade.** After B21, a button on the device-detail page to
-  trigger an upgrade, and the process behind it. This is `Design.md`'s
-  `handle_system_upgrade` (explicitly "to be implemented") - today only
-  `handle_config_update`, `handle_generic_task` and `handle_reboot` (a generic
-  task) exist. Things to settle:
-  * *Mechanism.* `sysupgrade` with a URL the device downloads, or the agent
-    fetching a specified image; a firmware image is large, so the URL must be
-    reachable from the device and integrity-checked (signature/checksum). Use the
-    settings-apply shape (pre-checks, a verify step - the device comes back on
-    its next heartbeat with a higher version), but there is no rollback mid-
-    sysupgrade, so the safety net is "don't brick": refuse a down device, an
-    unsupported image, or low flash space.
-  * *One at a time.* Upgrades should be sequential per device and probably
-    rate-limited across the fleet; a failed upgrade is a big deal, so the task
-    must surface rich status (reuse B7's granularity).
-  * *Config persistence.* ~~The agent's identity is lost on `sysupgrade`.~~ The
-    package ships `/lib/upgrade/keep.d/controller-agent` (agent 1.1.1, see
-    `docs_dev/client/setup.md`), so the UCI config, certificates and the apk repo
-    survive - but the package itself does not: still open is getting it back
-    without a manual `apk add` (an image with the agent built in via
-    ImageBuilder, or a first-boot reinstall hook the agent leaves before
-    upgrading).
-  Owner: **You** to pick the mechanism and safety constraints; **Agent** to
-  implement once scoped.
+* **B22 - Firmware follow-ups (after the shipped upgrade).** The `sysupgrade`
+  upgrade itself shipped in `CHANGELOG.md` v0.0.75: an upgrade button,
+  `handle_system_upgrade` dispatch, a sha256-verified single-use download token,
+  and the agent's preflight/verify/apply flow with a first-boot reinstall hook.
+  Two follow-ups remain:
 
   * **TODO - Firmware-image transfer over MQTT (pull).** The image is currently
     fetched over a dedicated device-facing HTTPS listener (`OWC_FIRMWARE_LISTENER`).
@@ -600,6 +580,21 @@ it), fully separate from **C10**, which is device-status-to-browser
     possibly-public-WAN devices that otherwise reach the HTTP listener. Deferred:
     it needs chunked flow-control/backpressure, which conflicts with the
     monitoring stack's fire-and-forget QoS 0 simplicity today.
+
+  * **TODO - Local firmware build from the controller (`scripts/build_firmware_image.sh`).**
+    A third image source for the firmware-management WebUI, next to
+    fetch-from-firmware-selector and upload: build the image on the controller
+    itself by running `scripts/build_firmware_image.sh` (which already resolves a
+    model's target platform and runs Image Builder in a throwaway container), so an
+    operator is not tied to the official firmware-selector web-app - e.g. to bake in
+    extra packages (`--packages`) or overlay files (`--files`). This needs two things:
+    (1) the build runs on the controller host, so the server must have a container
+    engine available there; and (2) the downloaded image-builder archives - which
+    differ per OpenWrt version *and* per target platform - should be cached on the
+    controller's data volume for a bounded time (the script already caches them under
+    `build/imagebuilder-cache` on the host; the controller needs the same, with a
+    retention window) so rebuilding the same version does not re-download them from
+    `downloads.openwrt.org`.
 
 * **B24 - Advanced wireless options.** Go through OpenWrt's common wireless
   options (https://openwrt.org/docs/guide-user/network/wifi/basic#common_options1)
@@ -622,22 +617,27 @@ single-device, one-shot call triggered by one API request. Everything
 below is the orchestration layer that's missing on top of that plumbing:
 deciding *when* and *for whom* to actually call it.
 
-* **E14 - Config-change-detection -> per-device resolve -> dispatch.**
-  Vision's "When a config-change is detected (server-side)..." flow: the
-  server itself must notice an abstracted group-config was saved, then
-  for *each* affected device individually resolve it (through B6's
-  plugin/template + inheritance layer, folding in that device's own
-  specifics) into that device's own concrete file content, and dispatch
-  one config-update task per device. It still needs to enumerate a
-  group's members, but each dispatch is independently resolved and sent -
-  never the same payload fanned out to many devices. The group-membership
-  query this needs (`DeviceStore.ListDevicesByGroups`/
-  `GroupStore.ListDescendantGroupIDs`, `CHANGELOG.md` v0.0.32) already
-  exists now, built for E13's scheduler refactor. Depends on B6
+* **E14 - Config-change-detection -> per-device resolve -> dispatch (auto
+  fan-out).** The manual half shipped in `CHANGELOG.md` v0.0.44:
+  `internal/apiserver/task.HandleApplyConfig` resolves a single device's group
+  settings through B6's inheritance layer, renders its concrete files
+  (`internal/deviceconfig` -> `internal/configtemplate`) and dispatches one
+  config-update task - triggered on demand from the WebUI's Apply button. What
+  is still open is Vision's "When a config-change is detected (server-side)..."
+  flow: the server must *notice* an abstracted group-config was saved, then for
+  *each* affected device individually resolve and dispatch - never the same
+  payload fanned out to many devices. The group-membership query this needs
+  (`DeviceStore.ListDevicesByGroups`/`GroupStore.ListDescendantGroupIDs`,
+  `CHANGELOG.md` v0.0.32) already exists now, built for E13's scheduler
+  refactor. Depends on B6's plugin/per-model-template-selection design
   (abstracted config to resolve). Owner: **Agent**, once B6's design is
   settled.
 * **E17 - Config-update delivery confirmation & drift detection.**
-  Confirmed today: the embedded broker publishes at QoS 0/no-retain
+  (Note: `config_status` - `up_to_date` / `outdated` / `unknown`, computed on
+  every device read since `CHANGELOG.md` v0.0.44 - already flags when the
+  *desired* config has changed since the last apply; what it does not catch is
+  the device's own state drifting, which is angle 2 below.) Confirmed today:
+  the embedded broker publishes at QoS 0/no-retain
   (`EmbeddedBroker.Publish`, `internal/mqttservice/broker.go`) and the
   agent connects with `clean_session=true`
   (`controller-agent-mqtt.lua`), so a task
@@ -719,11 +719,12 @@ deciding *when* and *for whom* to actually call it.
   (`server/frontend/`; login, device list/create/detail with onboarding
   command + task dispatch/history, group tree, per-group General settings,
   global system settings, per-group network/wireless/system forms,
-  per-device and per-group stats charts). Still open: per-device settings
-  overrides (static IPs aside), dispatch-on-save (E14), and a live
-  task-status view, which depends on C10. Owner: **Either** - agent can wire
-  pages to endpoints, but review UX/flow decisions incrementally rather
-  than as one large dump.
+  per-device and per-group stats charts, a fleet dashboard (`/dashboard`,
+  `CHANGELOG.md` v0.0.75) and a Firmware tab with fetch/upload + upgrade).
+  Still open: per-device settings overrides (static IPs aside),
+  dispatch-on-save (E14), and a live task-status view, which depends on C10.
+  Owner: **Either** - agent can wire pages to endpoints, but review UX/flow
+  decisions incrementally rather than as one large dump.
 
 * **D12 - Device-detail page: uptime graph and raw-config viewer.** Two
   troubleshooting features on the device-detail page:
@@ -834,8 +835,10 @@ deciding *when* and *for whom* to actually call it.
     services are protected.
 11. **A9** - Prometheus exporter; independent and small to start (process, database,
     broker, jobs), so it can be picked up whenever troubleshooting hurts.
-12. **A10** - the apk repo as a system setting (public / custom first, then a controller-hosted mirror); small if only the agent package is bundled, much bigger
-    with a dependency mirror - decide first how offline devices have to be.
+12. **A10** - the apk repo as a system setting: the public/custom-mirror half
+    already shipped (`CHANGELOG.md` v0.0.75); what remains is the
+    controller-hosted mirror (bundling the agent package into the image) and a
+    possible dependency mirror - decide first how offline devices have to be.
 13. **A7** / **A8** - release/architecture coverage and the agent follow-ups;
    independent of everything above - pick them up once the supported-release window
    is decided, or when a device in the field needs one of the A8 points.
@@ -852,9 +855,10 @@ deciding *when* and *for whom* to actually call it.
 17. **B24** - advanced wireless options: a small extension of the existing
     wireless settings kind, but needs your product decision on which options to
     surface first (B23's network/VLAN names shipped in `CHANGELOG.md` v0.0.45).
-18. **B21 -> B22** - firmware *availability* check first (version reporting
-    already shipped, `CHANGELOG.md` v0.0.45), then the upgrade flow that builds
-    on it; both need your input on mechanism and policy.
+18. **B21** - the remaining firmware *availability* items (per-model release
+    availability and the "very old" threshold); version reporting and the update
+    check already shipped (`CHANGELOG.md` v0.0.45/v0.0.67), and the upgrade flow
+    itself (the former B22) shipped in `CHANGELOG.md` v0.0.75.
 19. **B14 -> D14** - Wi-Fi client tracking (hashed MACs, connect/disconnect
     events, the track view) feeds the map's coverage view; the maps data model
     (placements, regions) is its own chunk of work. Needs your scoping first.

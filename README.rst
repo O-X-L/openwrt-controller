@@ -110,7 +110,12 @@ The controller manages OpenWRT devices from one server.
 
 .. note::
 
-  Currently this project is focused on controling wireless-accesspoint devices.
+  Currently this project is focused on controling Wireless-AccessPoint OpenWRT-devices.
+
+.. note::
+
+  This is a community project - not associated with `the OpenWrt Project <https://openwrt.org/>`_` itself.
+
 
 * **Controller (server)**:
 
@@ -132,6 +137,64 @@ Documentation
 See: `openwrt-controller.oxl.app <https://openwrt-controller.oxl.app>`_
 
 |docs_uptime_badge|
+
+
+----
+
+Roadmap / Features
+******************
+
+
+**Device Management:**
+
+- [x] Very simple Onboarding of new Devices via single Shell-command
+- [x] Encrypting all Traffic between Devices & Controller
+- [x] Mutual TLS-authentication with per-device client-certificates
+- [x] Ability to idempotently update Config-Files
+- [x] Config-changes are validated & rolled-back if a major issue was detected (controller unreachable, not all configured WIFI-SSID's up)
+- [x] Monitoring: CPU / RAM / disk / network-load / Wi-Fi-client stats and online history
+- [x] Firmware registry, version reporting and update-availability checks
+- [x] Performing firmware upgrades
+- [x] Adding dedicated APK-repository to install/upgrade the :code:`controller-agent` package(s) from
+- [x] Support for OpenWRT network-config formats: default, DSA, swconfig
+  - [x] Support to configure devices as Wirless-AccessPoints
+  - [ ] Support to configure devices as Switches and Routers/Network-Firewalls
+- [ ] Actively detecting config-drift of devices
+- [ ] Ability to configure the device firewall ruleset
+- [ ] Ability to control services running on devices
+- [ ] Ability to install/upgrade/uninstall APK-packages on devices
+- [ ] Extending config-file management (currently: network, wirless + usteer, system, ssh)
+- [ ] Semi-automatic rollout of config-changes
+- [ ] Ability to download Firmware-Images to devices over MQTT instead of HTTPS
+
+**WebUI / Frontend:**
+
+- [x] Local User Managment
+- [x] Simple User Roles (read-only, write, admin)
+- [x] Device groups with inheriting network / wireless / system config
+- [x] Dashboard to view summarized device-group-stats
+- [x] Device-list page that gives quick overview over the status of many devices
+- [x] Device-detail page to view device-specific stats & management-task stati
+- [x] Enabling group-based configuration of device-services (network, wireless + usteer, system, ssh)
+- [x] Ability to push Config-Updates
+- [x] Ability to manage Firmware-Images
+- [x] Ability to push Firmware-Upgrades
+- [ ] Building/floor-plan maps with estimated Wi-Fi coverage
+- [ ] Client-connection troubleshooting page
+  - [ ] Ability to search/find a Mac-Address across all devices
+- [ ] SSO (SAML/OAuth2) and LDAP authentication
+- [ ] User-roles scoped by Device-group
+- [ ] Implement Websockets for realtime info
+
+**Controller / Backend:**
+
+- [x] Single Go binary containing the whole Controller-System
+- [x] Device-communication & -control over MQTT protocol
+- [x] Database: SQLite or Postgres
+- [x] Ability to serve the :code:`controller-agent`" APK-package(s) internally
+- [ ] Ability to build custom OpenWRT firmware-images on the controller-system
+- [ ] Prometheus metrics, external monitoring API
+
 
 ----
 

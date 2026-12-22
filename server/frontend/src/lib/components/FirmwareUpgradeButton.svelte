@@ -52,7 +52,12 @@
 	}
 
 	async function upgrade(img: FirmwareImage) {
-		if (!confirm(`Upgrade ${device.name} to firmware ${img.version}? The device will reboot and reconnect once done.`)) return;
+		if (
+			!confirm(
+				`Upgrade ${device.name} to firmware ${img.version}?\n\nA firmware upgrade can take up to 20min depending on your hardware and connection. DO NOT REBOOT OR POWEROFF the device while the upgrade is active!\n\nWhen performing upgrades to new major versions - make sure to read the official OpenWRT-documentation first (the general one and for this specific hardware-model)!\n\nThe device will reboot and reconnect once done.`
+			)
+		)
+			return;
 		open = false;
 		sending = true;
 		error = '';
