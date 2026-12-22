@@ -190,8 +190,11 @@ fake_pem_field() {
 # onboarding commands look.
 # The repo values setup.sh needs after decrypting: the local feed (Check 2's
 # HTTP server), the real dev repo-signing pubkey, and the compatibility line
-# the built package's version falls under.
+# the built package's version falls under (derived from the built .apk, not
+# hardcoded, so it can't drift from PKG_VERSION like it did).
 REPO_PUBKEY_B64=$(base64 -w0 < "${SIGNING_PUB}")
+AGENT_COMPAT=$(printf '%s' "${APK_NAME}" | sed -n 's/^controller-agent-\([0-9]*\.[0-9]*\)\..*/\1/p')
+[ -n "${AGENT_COMPAT}" ] || { echo "ERROR: could not derive the compat line from ${APK_NAME}"; exit 1; }
 CONFIG_BLOB="server=openwrt.internal
 server_port=8883
 connect_id=test-connect-id
@@ -201,7 +204,7 @@ client_cert=$(fake_pem_field 'FAKE CLIENT CERT ' 450)
 client_key=$(fake_pem_field 'FAKE CLIENT KEY ' 180)
 repo_url=http://127.0.0.1:${HTTP_PORT}
 repo_pubkey_b64=${REPO_PUBKEY_B64}
-agent_compat=1.2
+agent_compat=${AGENT_COMPAT}
 "
 TEST_PASSPHRASE="test-onboarding-passphrase"
 # -A: single line, no 64-column wraps - matches EncryptAES256OpenSSL's own

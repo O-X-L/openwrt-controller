@@ -17,6 +17,7 @@ API_PORT="${API_PORT:-28443}"
 MQTT_PORT="${MQTT_PORT:-28883}"
 PROXY_PORT="${PROXY_PORT:-28884}"
 REPO_PORT="${REPO_PORT:-28444}"
+FIRMWARE_PORT="${FIRMWARE_PORT:-28445}"
 API_URL="https://127.0.0.1:${API_PORT}"
 ADMIN_USERNAME="admin"
 ADMIN_PASSWORD="dev-admin-password"
@@ -105,6 +106,7 @@ net_start_controller() {
   OWC_TLS_CERT="$cert" OWC_TLS_KEY="$key" \
   OWC_MQTT_LISTENER="127.0.0.1:${MQTT_PORT}" OWC_INITIAL_ADMIN_PWD_HASH="$ADMIN_PWD_HASH" \
   OWC_REPO_LISTENER="127.0.0.1:${REPO_PORT}" \
+  OWC_FIRMWARE_LISTENER="127.0.0.1:${FIRMWARE_PORT}" \
   OWC_DB_DRIVER=sqlite OWC_SQLITE_PATH="${WORK}/db/controller_sqlite.db" \
   OWC_ROOT_CA_CERT="${WORK}/pki/ca.crt" OWC_CA_CERT_PATH="${WORK}/pki/subca.crt" OWC_CA_KEY_PATH="${WORK}/pki/subca.key" \
   OWC_DEVICE_CONTROLLER_ENDPOINT=localhost OWC_DEVICE_CONTROLLER_PORT="$MQTT_PORT" \
@@ -303,7 +305,7 @@ net_run_parallel() {
       # the if/else matters: this subshell inherits set -e, so a plain `bash script; echo $? > rc` would
       # abort on a failing release BEFORE writing its status - and the loop below would wait forever
       if NET_CHILD=1 NET_CONTROLLER_BIN="$bin" OPENWRT_RELEASES="$rel" \
-         API_PORT=$((API_PORT + i * 10)) MQTT_PORT=$((MQTT_PORT + i * 10)) PROXY_PORT=$((PROXY_PORT + i * 10)) REPO_PORT=$((REPO_PORT + i * 10)) \
+         API_PORT=$((API_PORT + i * 10)) MQTT_PORT=$((MQTT_PORT + i * 10)) PROXY_PORT=$((PROXY_PORT + i * 10)) REPO_PORT=$((REPO_PORT + i * 10)) FIRMWARE_PORT=$((FIRMWARE_PORT + i * 10)) \
            bash "$script" >"${tmp}/${i}.log" 2>&1; then
         echo 0 >"${tmp}/${i}.rc"
       else

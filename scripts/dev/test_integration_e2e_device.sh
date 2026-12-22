@@ -38,6 +38,13 @@ ADMIN_USERNAME="${ADMIN_USERNAME:-admin}"
 ADMIN_PASSWORD="${ADMIN_PASSWORD:-dev-admin-password}"
 export OWC_TLS_ENABLED="${OWC_TLS_ENABLED:-true}"
 
+# The api container must write to the bind-mounted dev volumes (./sqlite,
+# ./certs/clients), which are owned by the invoking host user - run it as that
+# user (dev/docker-compose.yml's `user:` reads DOCKER_UID/DOCKER_GID, same as
+# run_dev.sh) so SQLite/client-cert writes don't fail on a UID mismatch.
+export DOCKER_UID="$(id -u)"
+export DOCKER_GID="$(id -g)"
+
 # Pulls in `compose` (and $PROJECT's default) - the same helpers every test
 # case uses, so there's exactly one place that knows how to invoke it.
 source "${SCRIPT_DIR}/../../test/e2e/utils.sh"
