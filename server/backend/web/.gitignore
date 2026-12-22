@@ -3,4 +3,3 @@
 # Only the placeholder that lets `go:embed` compile on a fresh checkout is
 # tracked.
 dist/*
-!dist/_keep.txt
