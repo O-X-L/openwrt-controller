@@ -12,7 +12,7 @@
 #      is served locally over HTTP.
 #   3. The full onboarding flow via the built setup.sh (see
 #      internal/onboarding.BuildOnboardingCommand/SetupScriptURL and
-#      client/setup.sh) - trust the repo key, register the feed, install
+#      apk/setup.sh) - trust the repo key, register the feed, install
 #      the package, then parse a synthetic base64 config blob (matching
 #      internal/onboarding.BuildConfigBlob's real format) piped on stdin
 #      into it, same as a real device receives (and that `sysupgrade -l`
@@ -162,7 +162,7 @@ cp "${PKG_DIR}/setup.sh" "${TEST_SETUP_SCRIPT}"
 # AES-256/CBC, PBKDF2, base64 - the OpenSSL-CLI container format
 # internal/util.EncryptAES256OpenSSL produces). The blob is deliberately made
 # here with the host's real `openssl enc`, an implementation independent of
-# both the Go code and the device: client/setup.sh's decrypt_config
+# both the Go code and the device: apk/setup.sh's decrypt_config
 # (base64 -d, PBKDF2 in lua-eco, uencrypt, zcat - no OpenSSL on the device)
 # has to reverse it. See internal/onboarding/onboarding_test.go for the Go-side
 # format guarantee and scripts/dev/test_integration_device_decrypt.sh for the
@@ -185,7 +185,7 @@ fake_pem_field() {
 # what EncryptAES256OpenSSL produces, as the onboarding command must be
 # copy-pastable as one line). That size once exposed a real bug in the old
 # `openssl enc -a -d` based decrypt (it failed on long unwrapped base64 input;
-# see CHANGELOG.md's client/setup.sh fix) which tiny placeholders never reached;
+# see CHANGELOG.md's apk/setup.sh fix) which tiny placeholders never reached;
 # it stays this size so any decrypt keeps being exercised the way real
 # onboarding commands look.
 # The repo values setup.sh needs after decrypting: the local feed (Check 2's

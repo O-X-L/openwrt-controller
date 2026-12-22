@@ -162,7 +162,7 @@ OPENWRT_RELEASES="25.12.6" CASES="san-mismatch expired" bash ./scripts/dev/test_
 
 ### Client-Side: Onboarding Decrypt
 
-`client/setup.sh` decrypts the onboarding config blob **without OpenSSL** (PBKDF2 in lua-eco + `uencrypt`; see `client/setup.md`). This test fetches a real onboarding command from the **real controller**, extracts the exact `decrypt_config` function that ships, installs the same transient packages `setup.sh` does into each release's rootfs, and checks: the blob decrypts and every field matches the API response (ids, key, all three PEMs); a wrong passphrase, an empty one, a non-base64 blob, a blob that is not encrypted, and a truncated blob each fail with a clear message and nothing on stdout; no OpenSSL package is ever installed. It also reports the key-derivation time and the disk cost of the tool chain. Runs releases in parallel; takes about 15 seconds.
+`apk/setup.sh` decrypts the onboarding config blob **without OpenSSL** (PBKDF2 in lua-eco + `uencrypt`; see `client/setup.md`). This test fetches a real onboarding command from the **real controller**, extracts the exact `decrypt_config` function that ships, installs the same transient packages `setup.sh` does into each release's rootfs, and checks: the blob decrypts and every field matches the API response (ids, key, all three PEMs); a wrong passphrase, an empty one, a non-base64 blob, a blob that is not encrypted, and a truncated blob each fail with a clear message and nothing on stdout; no OpenSSL package is ever installed. It also reports the key-derivation time and the disk cost of the tool chain. Runs releases in parallel; takes about 15 seconds.
 
 ```bash
 bash ./scripts/dev/test_integration_device_decrypt.sh

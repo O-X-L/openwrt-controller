@@ -27,7 +27,7 @@ func pkcs7Pad(data []byte, blockSize int) []byte {
 // any OpenSSL can decrypt it:
 //   - echo "<encrypted>" | openssl enc -aes256 -pbkdf2 -a -d -k <pwd>
 //
-// On the device, client/setup.sh deliberately does NOT use the openssl CLI (it
+// On the device, apk/setup.sh deliberately does NOT use the openssl CLI (it
 // would pull libopenssl3 onto the device): its decrypt_config derives the key
 // with PBKDF2 in lua-eco and decrypts with uencrypt (mbedTLS) - see
 // docs_dev/client/setup.md. scripts/dev/test_integration_device_decrypt.sh checks that

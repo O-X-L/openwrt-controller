@@ -64,6 +64,30 @@ func TestClassify(t *testing.T) {
 	}
 }
 
+func TestSupportsApkPin(t *testing.T) {
+	cases := []struct {
+		version string
+		want    bool
+	}{
+		{"1.3.2", true},
+		{"1.3.0", true},
+		{"1.2.0", true},
+		{"1.2.9", true},
+		{"2.0.0", true},
+		{"1.1.1", false},
+		{"1.1.0", false},
+		{"1.0.0", false},
+		{"0.9.0", false},
+		{"", false},
+		{"garbage", false},
+	}
+	for _, c := range cases {
+		if got := SupportsApkPin(c.version); got != c.want {
+			t.Errorf("SupportsApkPin(%q) = %v, want %v", c.version, got, c.want)
+		}
+	}
+}
+
 func TestClassifyAgainstExpected(t *testing.T) {
 	// The real expected version is a fixed constant; sanity-check the tiers
 	// that can actually occur against it.

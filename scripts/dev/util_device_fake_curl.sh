@@ -4,7 +4,7 @@
 # the one fetch the real, copy-pasted onboarding command makes - its own
 # `curl -sSL '<SetupScriptURL>' -o /tmp/setup.sh` step, see
 # internal/onboarding.BuildOnboardingCommand - is transparently served from
-# a freshly-built, local copy of client/setup.sh (also bind-mounted, at
+# a freshly-built, local copy of apk/setup.sh (also bind-mounted, at
 # DEV_SETUP_SCRIPT below) instead of actually reaching out to the real
 # hosted one. Nothing else about the onboarding command changes - `apk add
 # curl` still installs the real binary normally, this is the only call

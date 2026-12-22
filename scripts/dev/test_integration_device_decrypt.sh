@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The onboarding blob decryption on the device (client/setup.sh's decrypt_config; CHANGELOG.md v0.0.43),
+# The onboarding blob decryption on the device (apk/setup.sh's decrypt_config; CHANGELOG.md v0.0.43),
 # on a real OpenWrt userland per release, against a blob produced by the REAL controller.
 #
 # Why this exists: setup.sh used to decrypt with `openssl enc`, which pulls libopenssl3 (~6.3 MiB) onto the
@@ -7,7 +7,7 @@
 # AES step in uencrypt (mbedTLS). That has to reproduce the OpenSSL container format the backend's
 # internal/util.EncryptAES256OpenSSL writes, byte for byte, on every release - and OpenSSL must never reach
 # the device. This test fetches an onboarding command from the real controller (POST /api/devices), extracts
-# the exact decrypt_config function from client/setup.sh (what ships, not a copy), installs the same
+# the exact decrypt_config function from apk/setup.sh (what ships, not a copy), installs the same
 # transient packages setup.sh does into the release's rootfs and checks:
 #   - the real blob decrypts, and every field matches what the API returned (ids, key, all three PEMs)
 #   - a wrong passphrase, an empty one, a non-base64 blob, a base64 blob that is not an encrypted blob, and
@@ -47,7 +47,7 @@ ONBOARDING_JSON="${WORK}/dev/onboarding.json"
 BLOB="$(jq -r .onboarding_blob "$ONBOARDING_JSON")"
 { [ -n "$BLOB" ] && [ "$BLOB" != "null" ]; } || { fail "the API response has no onboarding_blob"; exit 1; }
 
-SETUP_SH="${SETUP_SH:-client/setup.sh}"   # (override: point the test at a modified copy, to check it can fail)
+SETUP_SH="${SETUP_SH:-apk/setup.sh}"   # (override: point the test at a modified copy, to check it can fail)
 awk '/^decrypt_config\(\) \{/,/^\}$/' "$SETUP_SH" > "${WORK}/decrypt_config.sh"
 [ "$(wc -l < "${WORK}/decrypt_config.sh")" -gt 20 ] || { fail "could not extract decrypt_config from ${SETUP_SH}"; exit 1; }
 

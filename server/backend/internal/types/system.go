@@ -26,7 +26,7 @@ type GlobalSystemSettings struct {
 	CreatedAt time.Time `json:"created_at" gorm:"column:created_at"`
 
 	// DeviceOnboardingPassphrase encrypts the onboarding command's config
-	// blob (client/setup.sh prompts the operator for it interactively at
+	// blob (apk/setup.sh prompts the operator for it interactively at
 	// onboarding time - it's never itself embedded in the generated
 	// command). Deliberately excluded from JSON: it's a secret the operator
 	// sets and is expected to already know, not something a GET should ever

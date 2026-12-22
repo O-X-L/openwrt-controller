@@ -59,6 +59,12 @@ func reconcile(store *db.DataStore, publisher mqttservice.Publisher) error {
 		if !publisher.IsDeviceConnected(d.ConnectID) {
 			continue
 		}
+		// Only agents that implement handle_apk_pin can act on the task; an
+		// older one (or one too old to report a version) would silently drop
+		// the `compat` payload and the task would time out.
+		if !agent.SupportsApkPin(d.AgentVersion) {
+			continue
+		}
 
 		taskID := util.GenerateHexID(8)
 		payload := types.AgentApkPinPayload{ID: taskID, Compat: agent.ExpectedVersion}

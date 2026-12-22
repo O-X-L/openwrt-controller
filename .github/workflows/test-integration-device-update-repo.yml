@@ -1,0 +1,37 @@
+name: Device integration tests - APK-Repo Update-Script
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'apk/update_repo.sh'
+      - '.github/workflows/test-integration-device-update-repo.yml'
+  push:
+    branches: [latest]
+    paths:
+      - 'apk/update_repo.sh'
+      - '.github/workflows/test-integration-device-update-repo.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  device-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # The ~500MB OpenWrt SDK tarball that build_device_package.sh downloads
+      # into build/sdk-cache (and only re-downloads when its URL changes).
+      - name: Cache OpenWrt SDK tarball
+        uses: actions/cache@v4
+        with:
+          path: build/sdk-cache
+          key: openwrt-sdk-${{ hashFiles('scripts/build_device_package.sh') }}
+          restore-keys: |
+            openwrt-sdk-
+
+      - name: Run device update_repo.sh Tests
+        run: bash scripts/dev/test_integration_device_update_repo.sh

@@ -184,7 +184,7 @@ Minimal Go backend for the OpenWRT Controller described in the root
   (`DeviceControllerEndpoint`/`Port`), and the passphrase that encrypts
   that command's config blob (`DeviceOnboardingPassphrase` - AES-256/
   OpenSSL-CLI-compatible, `internal/util.EncryptAES256OpenSSL`;
-  `client/setup.sh` prompts the operator for the same passphrase
+  `apk/setup.sh` prompts the operator for the same passphrase
   interactively rather than it ever being embedded in the generated
   command). No row need exist at all: every field resolves **env-var-first,
   DB-override-second** (`internal/db.

@@ -1,7 +1,7 @@
-# Onboarding script: `client/setup.sh`
+# Onboarding script: `apk/setup.sh`
 
 The script that turns a fresh OpenWrt device into a managed one. This document holds what used to be inline comments in
-`client/setup.sh` - moved here because the script is downloaded by every device during onboarding. See also
+`apk/setup.sh` - moved here because the script is downloaded by every device during onboarding. See also
 [`agent.md`](agent.md) (what runs afterwards) and [`../../Design.md`](../../Design.md) ("Client-Side").
 
 ## How it gets to the device

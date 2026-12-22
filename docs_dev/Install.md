@@ -188,20 +188,38 @@ so onboarding commands point at it.
 
 #### How-to change the Repository
 
-If the server-side repository was moved to a new domain or has a new
-(*internal / self-signed*) server-certificate, update the repository
-server-side (re-run `scripts/build_local_apk_repo.sh` and set `OWC_REPO_URL`
-accordingly), then re-point the already-onboarded devices with `update_repo.sh`:
+`update_repo.sh` (served from the repo, next to `setup.sh`) re-points an
+already-onboarded device to a new repository without touching its identity or
+config. Its usage is `sh update_repo.sh <public|internal> <github|codeberg|oxl.app|<url>`.
+
+Switch between the public mirrors (the project's signing key is baked in):
+
+```sh
+curl -sSL 'https://openwrt-controller.oxl.app/apk/update_repo.sh' -o /tmp/update_repo.sh
+sh /tmp/update_repo.sh public codeberg
+```
+
+Move devices to a private/local repository (own signing key and/or a
+self-signed server certificate): update the repository server-side (re-run
+`scripts/build_local_apk_repo.sh` and set `OWC_REPO_URL` accordingly), then on
+each device:
 
 ```sh
 apk update
 apk add curl
 curl -sSL --insecure 'https://<YOUR-DOMAIN>:8444/update_repo.sh' -o /tmp/update_repo.sh
-REPO_APK='https://<YOUR-DOMAIN>:8444' REPO_PUBKEY_B64='<pubkey>' sh /tmp/update_repo.sh
-apk add controller-agent
+# a synced mirror (project-signed packages): no pubkey needed
+sh /tmp/update_repo.sh internal 'https://<YOUR-DOMAIN>:8444'
+# ... or with your own signing key (and a self-signed CA):
+REPO_CERT_B64='<ca-cert>' sh /tmp/update_repo.sh internal 'https://<YOUR-DOMAIN>:8444' '<repo-pubkey-b64>'
 apk upgrade controller-agent
 /etc/init.d/controller-agent restart
 ```
+
+The optional third argument is the base64 repo-signing public key; without it the
+script keeps the project's key (correct for a synced mirror, and it prints a
+notice when it falls back). `REPO_CERT_B64` is only needed when the repository
+is served with a self-signed/internal CA.
 
 ----
 

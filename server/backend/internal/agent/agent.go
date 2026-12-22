@@ -26,6 +26,53 @@ import (
 // this controller release expects devices to be on.
 const ExpectedVersion = "1.3"
 
+// ApkPinMinVersion is the oldest controller-agent release that understands the
+// apk-pin task (client's handle_apk_pin). The apkpin reconcile job only sends
+// that task to devices on this version or newer: an older agent - or one too
+// old to report a version at all - would silently drop the `compat` payload
+// (it routes on the presence of a `task` command) and never respond, leaving
+// the task to time out.
+const ApkPinMinVersion = "1.2.0"
+
+// SupportsApkPin reports whether version is new enough to understand the
+// apk-pin task. An empty version (agents predating the heartbeat `v` field)
+// reports false.
+func SupportsApkPin(version string) bool {
+	v, ok := parseVersion(version)
+	if !ok {
+		return false
+	}
+	min, ok := parseVersion(ApkPinMinVersion)
+	if !ok {
+		return false
+	}
+	return compare(v, min) >= 0
+}
+
+// compare orders two semver values: -1 (a < b), 0 (a == b) or 1 (a > b),
+// comparing major, then minor, then patch.
+func compare(a, b semver) int {
+	if a.major != b.major {
+		if a.major < b.major {
+			return -1
+		}
+		return 1
+	}
+	if a.minor != b.minor {
+		if a.minor < b.minor {
+			return -1
+		}
+		return 1
+	}
+	if a.patch != b.patch {
+		if a.patch < b.patch {
+			return -1
+		}
+		return 1
+	}
+	return 0
+}
+
 // Status classifies a device's controller-agent version against
 // ExpectedVersion. StatusUnknown (the zero value) means "not classifiable":
 // the device hasn't reported a version (older agents don't send the field)

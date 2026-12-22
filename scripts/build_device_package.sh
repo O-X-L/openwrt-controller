@@ -25,9 +25,10 @@
 # scripts/dev/generate_apk_signing_key.sh), not the SDK's own ephemeral
 # build-time key (confirmed: the SDK auto-signs with a throwaway key that
 # `apk` reports as an untrusted signature). The public half is copied out as
-# signing.crt. setup.sh / update_repo.sh are generic (no baked
-# values) and published verbatim; setup.sh also handles offline onboarding
-# itself (`sh setup.sh local`) - see docs/source/usage/local_apk_repo.rst.
+# signing.crt. setup.sh is generic (values ride in the onboarding blob, not
+# baked in) and published verbatim; update_repo.sh has the public mirrors baked
+# in. setup.sh also handles offline onboarding itself (`sh setup.sh local`) -
+# see docs/source/usage/local_apk_repo.rst.
 #
 # Usage: scripts/build_device_package.sh [sdk-tarball-url]
 
@@ -52,8 +53,8 @@ SDK_TARBALL="${SDK_CACHE_DIR}/sdk.tar.zst"
 SDK_URL_FILE="${SDK_CACHE_DIR}/sdk.url"
 
 PKG_SRC_DIR="${REPO_ROOT}/client/package/controller-agent"
-SETUP_SCRIPT="${REPO_ROOT}/client/setup.sh"
-UPDATE_REPO_SCRIPT="${REPO_ROOT}/client/update_repo.sh"
+SETUP_SCRIPT="${REPO_ROOT}/apk/setup.sh"
+UPDATE_REPO_SCRIPT="${REPO_ROOT}/apk/update_repo.sh"
 OUT_DIR="${REPO_ROOT}/build/pkg"
 # Overridable so scripts/build_local_apk_repo.sh can point these at a persistent
 # keypair outside the source checkout (/etc/openwrt-controller/repo.{key,pub}).
@@ -132,9 +133,9 @@ echo "### Building controller-agent (arch: noarch) ###"
   '
 
 echo "### Publishing setup.sh + update_repo.sh + signing.crt ###"
-# setup.sh / update_repo.sh are generic (values ride in the onboarding blob,
-# not baked in) - publish verbatim. setup.sh also handles offline onboarding
-# itself (`sh setup.sh local`).
+# Publish verbatim: setup.sh is generic (values ride in the onboarding blob);
+# update_repo.sh has the public mirrors baked in. setup.sh also handles
+# offline onboarding itself (`sh setup.sh local`).
 cp "${SETUP_SCRIPT}" "${OUT_DIR}/setup.sh"
 chmod 755 "${OUT_DIR}/setup.sh"
 cp "${UPDATE_REPO_SCRIPT}" "${OUT_DIR}/update_repo.sh"

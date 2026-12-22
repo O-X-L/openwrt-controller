@@ -37,8 +37,8 @@ func TestReconcileDispatchesToStaleConnectedDevices(t *testing.T) {
 					t.Errorf("expected the query for %q, got %q", agent.ExpectedVersion, expected)
 				}
 				return []types.Device{
-					{ID: 1, ConnectID: "stale-online"},
-					{ID: 2, ConnectID: "stale-offline"},
+					{ID: 1, ConnectID: "stale-online", AgentVersion: "1.3.0"},
+					{ID: 2, ConnectID: "stale-offline", AgentVersion: "1.3.0"},
 				}, nil
 			},
 		},
@@ -80,5 +80,31 @@ func TestReconcileNoopWhenNoStaleDevices(t *testing.T) {
 	}
 	if len(p.published) != 0 {
 		t.Errorf("expected no dispatch when no device is stale, got %d", len(p.published))
+	}
+}
+
+func TestReconcileSkipsDevicesWithOutdatedAgent(t *testing.T) {
+	store := &db.DataStore{
+		Device: &db.TestMockDeviceStore{
+			ListDevicesWithStaleApkPinFunc: func(string) ([]types.Device, error) {
+				return []types.Device{
+					{ID: 1, ConnectID: "modern", AgentVersion: "1.3.2"},
+					{ID: 2, ConnectID: "legacy", AgentVersion: "1.1.1"},
+					{ID: 3, ConnectID: "unknown", AgentVersion: ""},
+				}, nil
+			},
+		},
+		Task: &db.TestMockTaskStore{},
+	}
+	p := &fakePublisher{connected: map[string]bool{"modern": true, "legacy": true, "unknown": true}}
+
+	if err := reconcile(store, p); err != nil {
+		t.Fatal(err)
+	}
+	if len(p.published) != 1 {
+		t.Fatalf("expected one dispatch (only the agent that supports apk-pin), got %d", len(p.published))
+	}
+	if p.published[0].connectID != "modern" {
+		t.Errorf("expected dispatch to modern, got %q", p.published[0].connectID)
 	}
 }

@@ -19,7 +19,7 @@ import (
 	"controller/internal/util"
 )
 
-// Setup script: the URL (config.GetSetupScriptURL) is the hosted onboarding script (client/setup.sh, served
+// Setup script: the URL (config.GetSetupScriptURL) is the hosted onboarding script (apk/setup.sh, served
 // from the apk repo - the public mirror or a custom/local one) that does the
 // actual work: trust the repo key, install the package, and lay out
 // /etc/config/controller-agent + /etc/controller-agent/certs/* from the piped

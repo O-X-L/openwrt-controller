@@ -19,7 +19,7 @@
 # The one substitution made: the onboarding command's own
 # `curl -sSL '<SetupScriptURL>' -o /tmp/setup.sh` step is transparently
 # redirected (see util_device_fake_curl.sh) to a freshly-built, local
-# copy of client/setup.sh - itself pointed at a local HTTP server serving
+# copy of apk/setup.sh - itself pointed at a local HTTP server serving
 # build/pkg/ (mirrors scripts/dev/test_integration_device_setup.sh's own Check 3). Both that setup.sh
 # copy and the curl wrapper are bind-mounted into the container, never baked
 # into an image, so a re-run always reflects your current working tree with
@@ -196,7 +196,7 @@ if [ -n "${ONBOARD_CMD}" ]; then
   echo
   echo "=== Running it ==="
   # -it here (unlike the plain `docker exec` this would otherwise be) is
-  # about client/setup.sh's own passphrase prompt, not the onboarding
+  # about apk/setup.sh's own passphrase prompt, not the onboarding
   # command itself: setup.sh reads it from /dev/tty directly (not stdin),
   # which needs a real controlling terminal to exist at all - without one,
   # `read ... < /dev/tty` fails outright ("No such device or address").

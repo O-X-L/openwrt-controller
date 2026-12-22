@@ -6,7 +6,7 @@ For more infos see: [Documentation - Onboarding Devices](https://openwrt-control
 
 ## Scripts
 
-The scripts contained in this directory are built from "[client/setup.sh](https://github.com/O-X-L/openwrt-controller/blob/latest/client/setup.sh)".
+The scripts contained in this directory are built from "[apk/setup.sh](https://github.com/O-X-L/openwrt-controller/blob/latest/apk/setup.sh)".
 
 * Use "`setup.sh`" to install the "`controller-agent`" from a APK repository
 * Use "`setup.sh local`" (or pass the path to a ".apk" file) to install the "`controller-agent`" from a local ".apk" you already downloaded and placed under `/tmp/controller-agent*.apk`
