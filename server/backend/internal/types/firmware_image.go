@@ -4,8 +4,8 @@ import "time"
 
 // Firmware image sources (types.FirmwareImage.Source).
 const (
-	FirmwareSourceFirmwareSelector = "firmware-selector"
-	FirmwareSourceUploaded          = "uploaded"
+	FirmwareSourceFirmwareSelector = "download.openwrt.org"
+	FirmwareSourceUploaded         = "uploaded"
 )
 
 // FirmwareImage is one cached OpenWrt firmware image registered on the
@@ -14,11 +14,11 @@ const (
 // Keyed per model; duplicates across models that share one platform/board image
 // are deliberately kept for now.
 type FirmwareImage struct {
-	ID        int       `json:"id" gorm:"column:id;primaryKey"`
-	Model     string    `json:"model" gorm:"column:model;not null;index"`
-	Version   string    `json:"version" gorm:"column:version;not null"`
-	Source    string    `json:"source" gorm:"column:source;not null"` // FirmwareSource*
-	SourceURL string    `json:"source_url,omitempty" gorm:"column:source_url;not null;default:''"`
+	ID        int    `json:"id" gorm:"column:id;primaryKey"`
+	Model     string `json:"model" gorm:"column:model;not null;index"`
+	Version   string `json:"version" gorm:"column:version;not null"`
+	Source    string `json:"source" gorm:"column:source;not null"` // FirmwareSource*
+	SourceURL string `json:"source_url,omitempty" gorm:"column:source_url;not null;default:''"`
 	// Comment is a free-text note the operator attaches to an image (e.g. to
 	// tell two custom uploads for the same model apart) - empty for none.
 	Comment   string    `json:"comment,omitempty" gorm:"column:comment;not null;default:''"`

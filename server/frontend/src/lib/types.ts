@@ -25,7 +25,7 @@ export interface FirmwareImage {
 	id: number;
 	model: string;
 	version: string;
-	source: 'firmware-selector' | 'uploaded';
+	source: 'download.openwrt.org' | 'uploaded';
 	source_url?: string;
 	comment?: string;
 	sha256: string;

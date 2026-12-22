@@ -496,7 +496,7 @@ agent.release_config_lock()
 mock_mqtt.published = {}
 agent.handle_system_upgrade(json.encode({
     id = "up-no-repo",
-    url = "https://controller.invalid/fwdl
+    url = "https://controller.invalid/fwdl",
     sha256 = "abc123",
     size_bytes = 1024,
     target_version = "25.12.6",
@@ -551,7 +551,7 @@ agent._set_run_command_for_testing(fake_run_command)
 mock_mqtt.published = {}
 agent.handle_system_upgrade(json.encode({
     id = "up-incompatible",
-    url = "https://controller.invalid/fwdl
+    url = "https://controller.invalid/fwdl",
     sha256 = FAKE_SHA256,
     size_bytes = 1024,
     target_version = "25.12.6",

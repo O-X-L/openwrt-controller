@@ -158,7 +158,7 @@ test('a failed system_upgrade names the refusal reason and shows the compat outp
 	assert.match(info.headline, /config cannot be preserved/);
 	const byTitle = Object.fromEntries(info.sections.map((s) => [s.title, s.lines]));
 	assert.ok(byTitle['Error']);
-	assert.ok(byTitle['Compatibility check']);
+	assert.ok(byTitle['Compatibility check (sysupgrade -T)']);
 });
 
 test('a system_upgrade without an explicit error gets a generic failure headline', () => {
@@ -177,7 +177,7 @@ test('a system_upgrade surfaces its pre-flight/verify/compat progress whatever t
 	);
 	assert.deepEqual(
 		sections.map((s) => s.title),
-		['Pre-flight', 'Verify', 'Compatibility check']
+		['Pre-flight', 'Verify', 'Compatibility check (sysupgrade -T)']
 	);
 	assert.deepEqual(describeUpgradeDetails(cfg('finished', { id: 'a', event: 'end' })), []);
 });

@@ -185,16 +185,34 @@ func (s *DefaultTaskStore) DeleteTasksOlderThan(category string, cutoff time.Tim
 	return res.RowsAffected, nil
 }
 
-// MarkStuckTasksTimedOut bulk-updates every task currently in one of
-// statuses (expected: config.TASK_STATUSES_IN_PROGRESS) that hasn't been
+// MarkStuckTasksTimedOut bulk-updates every non-upgrade task currently in one
+// of statuses (expected: config.TASK_STATUSES_IN_PROGRESS) that hasn't been
 // updated since before cutoff to config.TASK_STATUS_TIMED_OUT. Filtered on
 // updated_at, not created_at - a task still genuinely making progress
 // (fresh events keep bumping updated_at) shouldn't be killed just because
 // its total age crosses the cutoff; only one that hasn't budged in that
-// long is actually stuck.
+// long is actually stuck. system_upgrade tasks are excluded: they have their
+// own, longer timeout (see MarkStuckUpgradeTasksTimedOut), since a firmware
+// flash + reboot + firstboot reinstall legitimately takes far longer than a
+// config update.
 func (s *DefaultTaskStore) MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error) {
 	res := s.DB.Model(&types.Task{}).
-		Where("status IN ? AND updated_at < ?", statuses, cutoff).
+		Where("status IN ? AND updated_at < ? AND kind <> ?", statuses, cutoff, config.TASK_KIND_SYSTEM_UPGRADE).
+		Update("status", config.TASK_STATUS_TIMED_OUT)
+	if res.Error != nil {
+		return 0, res.Error
+	}
+	return res.RowsAffected, nil
+}
+
+// MarkStuckUpgradeTasksTimedOut is the system_upgrade-only counterpart of
+// MarkStuckTasksTimedOut: it marks a firmware-upgrade task still sitting in
+// an in-progress status with no new event for at least cutoff as timed_out.
+// The device reconnects on its own after the flash, so only an upgrade that
+// has gone silent for the full (longer) upgrade timeout is considered stuck.
+func (s *DefaultTaskStore) MarkStuckUpgradeTasksTimedOut(statuses []string, cutoff time.Time) (int64, error) {
+	res := s.DB.Model(&types.Task{}).
+		Where("status IN ? AND updated_at < ? AND kind = ?", statuses, cutoff, config.TASK_KIND_SYSTEM_UPGRADE).
 		Update("status", config.TASK_STATUS_TIMED_OUT)
 	if res.Error != nil {
 		return 0, res.Error

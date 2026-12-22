@@ -965,7 +965,7 @@ func TestEndToEndTaskTimeoutSweepJobMarksStuckTasksTimedOut(t *testing.T) {
 				t.Fatalf("setup: failed to backdate task: %v", err)
 			}
 
-			job := cleanup.NewTaskTimeoutSweepJob(store, 10*time.Minute)
+			job := cleanup.NewTaskTimeoutSweepJob(store, 10*time.Minute, 20*time.Minute)
 			if err := job.Run(); err != nil {
 				t.Fatalf("unexpected error running the timeout sweep job: %v", err)
 			}
@@ -1335,7 +1335,7 @@ func TestEndToEndOnlineHeartbeatFallbackJobMarksStaleDeviceOffline(t *testing.T)
 			}
 
 			// Backdate the heartbeat straight through the DB - no way to
-			// actually wait out OWC_ONLINE_HEARTBEAT_TIMEOUT_SECONDS'
+			// actually wait out OWC_ONLINE_HEARTBEAT_TIMEOUT_SEC'
 			// default (120s) for real, same reasoning as the task-timeout
 			// test's own backdating comment. .UTC() matters here, not just
 			// cosmetic - see internal/db's DefaultStatStore.AddStat doc

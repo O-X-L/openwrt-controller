@@ -143,7 +143,7 @@ function upgradeSections(events: AgentEvent[]): FailureSection[] {
 	}
 	const compat = find('compat');
 	if (compat && typeof compat.result === 'string' && compat.result !== '') {
-		out.push(...section('Compatibility check', [compat.result]));
+		out.push(...section('Compatibility check (sysupgrade -T)', [compat.result]));
 	}
 	const last = [...events].reverse().find((e) => e.event === 'apply' || e.event === 'end');
 	if (last && typeof last.error === 'string' && last.error !== '') {

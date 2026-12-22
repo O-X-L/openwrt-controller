@@ -170,7 +170,7 @@ get_last_stats() {
 # (internal/monitor.Tasks) are dispatched on internal/scheduler's own
 # ticker, not on-demand like create_generic_task - callers should size
 # timeout off whatever interval the stack is actually running
-# (OWC_MONITOR_INTERVAL_SECONDS - see monitoring_stats.sh), not assume any
+# (OWC_MONITOR_INTERVAL_SEC - see monitoring_stats.sh), not assume any
 # particular value here.
 wait_for_stat() {
   local device_id="$1" monitor_type="$2" timeout="$3"

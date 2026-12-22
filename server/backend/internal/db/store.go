@@ -111,7 +111,15 @@ type TaskStore interface {
 	SetTaskStatus(taskID, status string) error
 	AppendTaskEvent(taskID string, eventJSON string, status string) error
 	DeleteTasksOlderThan(category string, cutoff time.Time) (int64, error)
+	// MarkStuckTasksTimedOut marks non-upgrade tasks stuck in an in-progress
+	// status (see internal/cleanup.NewTaskTimeoutSweepJob). system_upgrade
+	// tasks are excluded - they have their own, longer timeout via
+	// MarkStuckUpgradeTasksTimedOut.
 	MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error)
+	// MarkStuckUpgradeTasksTimedOut is the system_upgrade-only counterpart of
+	// MarkStuckTasksTimedOut - a firmware flash + reboot + firstboot reinstall
+	// needs a longer window than a config update.
+	MarkStuckUpgradeTasksTimedOut(statuses []string, cutoff time.Time) (int64, error)
 	// ListActiveTasks returns every task for the given devices still in an
 	// in-progress status - a small set (a device runs at most a few tasks at
 	// once). Used to lock a device's action buttons while a reboot/upgrade is

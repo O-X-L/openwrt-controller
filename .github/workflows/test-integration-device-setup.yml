@@ -35,5 +35,10 @@ jobs:
           restore-keys: |
             openwrt-sdk-
 
+      # dev/certs is gitignored - generate the apk repo-signing keypair the
+      # package build and the onboarding checks expect.
+      - name: Generate apk repo-signing keypair
+        run: bash scripts/dev/generate_apk_signing_key.sh
+
       - name: Run device Setup Tests
         run: bash scripts/dev/test_integration_device_setup.sh

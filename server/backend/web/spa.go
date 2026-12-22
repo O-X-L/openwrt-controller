@@ -56,7 +56,15 @@ const contentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inl
 // own client-side redirect (apiserver.IsAuthenticatedRequest is the
 // production caller - same two credentials AuthMiddleware accepts).
 func NewHandler(isAuthenticated func(*http.Request) bool) http.Handler {
-	dist, err := fs.Sub(FS, "dist")
+	return newHandler(FS, isAuthenticated)
+}
+
+// newHandler is NewHandler against an explicit fs.FS: the production embed
+// (web.FS, via NewHandler) or an in-memory fixture (spa_test.go), so the
+// SPA-serving logic is testable on a fresh checkout without a real frontend
+// build in web/dist/.
+func newHandler(embedded fs.FS, isAuthenticated func(*http.Request) bool) http.Handler {
+	dist, err := fs.Sub(embedded, "dist")
 	if err != nil {
 		panic("web: dist subdirectory missing from embed - " + err.Error())
 	}

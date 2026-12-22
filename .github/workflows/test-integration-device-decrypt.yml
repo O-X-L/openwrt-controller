@@ -25,5 +25,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/backend/go.mod
+          cache-dependency-path: server/backend/go.sum
+
+      # dev/certs is gitignored - generate the dev PKI the controller and tests expect.
+      - name: Generate dev PKI
+        working-directory: server/backend
+        run: go run ./cmd/devcerts -dir ../../dev/certs
+
       - name: Run device Decrypt Tests
         run: bash scripts/dev/test_integration_device_decrypt.sh

@@ -260,16 +260,17 @@ func (m *TestMockSawtoothStore) Update(id int, value float64, at time.Time) erro
 
 // TestMockTaskStore implements db.TaskStore for testing.
 type TestMockTaskStore struct {
-	AddTaskFunc                func(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error)
-	GetTaskByTaskIDFunc        func(taskID string) (types.Task, error)
-	ListTasksByDevicePageFunc  func(deviceID int, f types.TaskListFilter) (types.TaskPage, error)
-	SetTaskStatusFunc          func(taskID, status string) error
-	AppendTaskEventFunc        func(taskID string, eventJSON string, status string) error
-	DeleteTasksOlderThanFunc   func(category string, cutoff time.Time) (int64, error)
-	MarkStuckTasksTimedOutFunc func(statuses []string, cutoff time.Time) (int64, error)
-	ListActiveTasksFunc        func(deviceIDs []int) ([]types.Task, error)
-	GetOpenUpgradeTaskFunc     func(deviceID int) (types.Task, error)
-	HasActiveTaskOfKindFunc    func(deviceID int, kind string) (bool, error)
+	AddTaskFunc                       func(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error)
+	GetTaskByTaskIDFunc               func(taskID string) (types.Task, error)
+	ListTasksByDevicePageFunc         func(deviceID int, f types.TaskListFilter) (types.TaskPage, error)
+	SetTaskStatusFunc                 func(taskID, status string) error
+	AppendTaskEventFunc               func(taskID string, eventJSON string, status string) error
+	DeleteTasksOlderThanFunc          func(category string, cutoff time.Time) (int64, error)
+	MarkStuckTasksTimedOutFunc        func(statuses []string, cutoff time.Time) (int64, error)
+	MarkStuckUpgradeTasksTimedOutFunc func(statuses []string, cutoff time.Time) (int64, error)
+	ListActiveTasksFunc               func(deviceIDs []int) ([]types.Task, error)
+	GetOpenUpgradeTaskFunc            func(deviceID int) (types.Task, error)
+	HasActiveTaskOfKindFunc           func(deviceID int, kind string) (bool, error)
 }
 
 func (m *TestMockTaskStore) AddTask(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error) {
@@ -317,6 +318,13 @@ func (m *TestMockTaskStore) DeleteTasksOlderThan(category string, cutoff time.Ti
 func (m *TestMockTaskStore) MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error) {
 	if m.MarkStuckTasksTimedOutFunc != nil {
 		return m.MarkStuckTasksTimedOutFunc(statuses, cutoff)
+	}
+	return 0, nil
+}
+
+func (m *TestMockTaskStore) MarkStuckUpgradeTasksTimedOut(statuses []string, cutoff time.Time) (int64, error) {
+	if m.MarkStuckUpgradeTasksTimedOutFunc != nil {
+		return m.MarkStuckUpgradeTasksTimedOutFunc(statuses, cutoff)
 	}
 	return 0, nil
 }
@@ -1064,15 +1072,15 @@ func (m *TestMockWifiSSIDStatStore) DeleteWifiSSIDStatsOlderThan(cutoff time.Tim
 
 // TestMockFirmwareImageStore implements db.FirmwareImageStore for testing.
 type TestMockFirmwareImageStore struct {
-	CreateFirmwareImageFunc          func(img types.FirmwareImage) (types.FirmwareImage, error)
-	GetFirmwareImageByIDFunc         func(id int) (types.FirmwareImage, error)
-	GetFirmwareImageByModelVersionFunc func(model, version string) (types.FirmwareImage, error)
-	ListFirmwareImagesFunc           func() ([]types.FirmwareImage, error)
-	ListFirmwareImagesByModelFunc    func(model string) ([]types.FirmwareImage, error)
-	DeleteFirmwareImageFunc          func(id int) error
-	CreateFirmwareDownloadTokenFunc  func(token string, firmwareImageID, deviceID int, expiresAt time.Time) (types.FirmwareDownloadToken, error)
-	GetFirmwareDownloadTokenFunc     func(token string) (types.FirmwareDownloadToken, error)
-	DeleteFirmwareDownloadTokenFunc  func(token string) error
+	CreateFirmwareImageFunc                 func(img types.FirmwareImage) (types.FirmwareImage, error)
+	GetFirmwareImageByIDFunc                func(id int) (types.FirmwareImage, error)
+	GetFirmwareImageByModelVersionFunc      func(model, version string) (types.FirmwareImage, error)
+	ListFirmwareImagesFunc                  func() ([]types.FirmwareImage, error)
+	ListFirmwareImagesByModelFunc           func(model string) ([]types.FirmwareImage, error)
+	DeleteFirmwareImageFunc                 func(id int) error
+	CreateFirmwareDownloadTokenFunc         func(token string, firmwareImageID, deviceID int, expiresAt time.Time) (types.FirmwareDownloadToken, error)
+	GetFirmwareDownloadTokenFunc            func(token string) (types.FirmwareDownloadToken, error)
+	DeleteFirmwareDownloadTokenFunc         func(token string) error
 	DeleteExpiredFirmwareDownloadTokensFunc func(cutoff time.Time) (int64, error)
 }
 

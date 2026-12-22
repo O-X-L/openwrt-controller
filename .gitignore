@@ -19,3 +19,4 @@ oom
 /server/backend/controller
 /update-plan.md
 /docs/build/
+/tmp/*.log

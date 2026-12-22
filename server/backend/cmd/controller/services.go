@@ -53,6 +53,7 @@ func startBackgroundJobs(store *db.DataStore, publisher mqttservice.Publisher) (
 	taskRetention := time.Duration(config.GetTaskRetentionHours()) * time.Hour
 	monitorTaskRetention := time.Duration(config.GetMonitorTaskRetentionHours()) * time.Hour
 	taskTimeout := time.Duration(config.GetTaskTimeoutSeconds()) * time.Second
+	upgradeTaskTimeout := time.Duration(config.GetUpgradeTaskTimeoutSeconds()) * time.Second
 	onlineHeartbeatTimeout := time.Duration(config.GetOnlineHeartbeatTimeoutSeconds()) * time.Second
 	onlineHistoryRetention := time.Duration(config.GetOnlineHistoryRetentionHours()) * time.Hour
 	wifiClientsRetention := time.Duration(config.GetWifiClientsRetentionHours()) * time.Hour
@@ -60,7 +61,7 @@ func startBackgroundJobs(store *db.DataStore, publisher mqttservice.Publisher) (
 	cleanupRunner := cleanup.New(
 		cleanup.NewStatsRetentionJob(store),
 		cleanup.NewTaskRetentionJob(store, taskRetention, monitorTaskRetention),
-		cleanup.NewTaskTimeoutSweepJob(store, taskTimeout),
+		cleanup.NewTaskTimeoutSweepJob(store, taskTimeout, upgradeTaskTimeout),
 		cleanup.NewOnlineHeartbeatFallbackJob(store, onlineHeartbeatTimeout),
 		cleanup.NewOnlineTransitionRetentionJob(store, onlineHistoryRetention),
 		statrollup.NewRollupJob(store),

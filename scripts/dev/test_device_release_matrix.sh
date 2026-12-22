@@ -5,13 +5,13 @@
 # summary table.
 #
 # Suites that exercise one rootfs run once per release via OPENWRT_RELEASE (the same variable
-# client/test/build_openwrt_rootfs_image.sh reads): setup, cleanup, update_repo, config_templates, e2e_device.
+# client/test/build_openwrt_rootfs_image.sh reads): setup, cleanup, update_repo, upgrade, config_templates, e2e_device.
 # The unit_client, network, tls and decrypt suites loop over releases themselves (OPENWRT_RELEASES), so they run once.
 #
 # Usage: scripts/dev/test_device_release_matrix.sh
 # Env:   OPENWRT_RELEASES  releases to test (default "25.12.6 snapshot")
-#        SUITES            subset/order of: unit_client config_templates network tls decrypt e2e_device setup cleanup update_repo
-#                          (default: all - setup, cleanup and update_repo build the apk package first and
+#        SUITES            subset/order of: unit_client config_templates network tls decrypt e2e_device setup cleanup update_repo upgrade
+#                          (default: all - setup, cleanup, update_repo and upgrade build the apk package first and
 #                          take several minutes each)
 #        -v                show each suite's full output instead of just the verdict
 
@@ -20,7 +20,7 @@ set -uo pipefail
 cd "$(dirname "$0")"
 
 RELEASES="${OPENWRT_RELEASES:-25.12.6 snapshot}"
-SUITES="${SUITES:-unit_client config_templates network tls decrypt e2e_device setup cleanup update_repo}"
+SUITES="${SUITES:-unit_client config_templates network tls decrypt e2e_device setup cleanup update_repo upgrade}"
 VERBOSE=0; [ "${1:-}" = "-v" ] && VERBOSE=1
 
 declare -A RESULT
@@ -114,6 +114,13 @@ for suite in $SUITES; do
       for rel in $RELEASES;
       do
         run_matrix_test "${title} @ OpenWRT ${rel}" "test_integration_device_${suite}.sh" "OPENWRT_RELEASE=${rel}";
+      done ;;
+
+    upgrade)
+      title="Integration-Tests: Client Firmware Upgrade"
+      for rel in $RELEASES;
+      do
+        run_matrix_test "${title} @ OpenWRT ${rel}" "test_integration_device_upgrade.sh" "OPENWRT_RELEASE=${rel}";
       done ;;
 
     config_templates)

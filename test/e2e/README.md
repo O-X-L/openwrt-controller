@@ -44,7 +44,7 @@ code; this one is for "does the whole thing actually work, wiring included."
   `GET /api/stats_device/{id}/last/{task}` eventually returns a parsed value for
   all five. Unlike every other test case here,
   it waits on the backend's own schedule rather than dispatching on demand -
-  `scripts/dev/test_integration_e2e_device.sh` sets `OWC_MONITOR_INTERVAL_SECONDS=5`
+  `scripts/dev/test_integration_e2e_device.sh` sets `OWC_MONITOR_INTERVAL_SEC=5`
   for the whole suite specifically so this doesn't mean waiting on the real
   60s production interval; the test itself sizes its timeout off whatever
   interval is actually configured (see its `STAT_TIMEOUT`), so it stays
@@ -75,7 +75,7 @@ Env vars:
   password (`dev/docker-compose.yml` seeds its hash via
   `OWC_INITIAL_ADMIN_PWD_HASH`); the script logs in with it and creates an
   API token for its `Authorization: Bearer` calls.
-* `OWC_MONITOR_INTERVAL_SECONDS` (default `5`, set by
+* `OWC_MONITOR_INTERVAL_SEC` (default `5`, set by
   `scripts/dev/test_integration_e2e_device.sh` itself) - how often
   `internal/scheduler` dispatches `internal/monitor.Tasks` in the stack
   this suite brings up; `monitoring_stats.sh` waits on it. Override it

@@ -1,19 +1,40 @@
 package web
 
 import (
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 )
 
 func alwaysAuthenticated(*http.Request) bool { return true }
 func neverAuthenticated(*http.Request) bool  { return false }
 
+// fixtureFS is the embedded dist content the SPA tests need (a real
+// index.html and a real static asset) without depending on a full frontend
+// build having been run into web/dist/ - which is a gitignored artifact,
+// so a fresh checkout (CI) has only the _keep.txt placeholder.
+func fixtureFS() fs.FS {
+	return fstest.MapFS{
+		"dist/index.html": &fstest.MapFile{
+			Data: []byte("<!DOCTYPE html><html><head><title>test</title></head><body>app shell</body></html>"),
+		},
+		"dist/_app/version.json": &fstest.MapFile{
+			Data: []byte(`{"version":"test"}`),
+		},
+	}
+}
+
+func newTestHandler(auth func(*http.Request) bool) http.Handler {
+	return newHandler(fixtureFS(), auth)
+}
+
 func TestNewHandlerServesRealStaticAssetsRegardlessOfAuth(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/_app/version.json", nil)
 	rec := httptest.NewRecorder()
-	NewHandler(neverAuthenticated).ServeHTTP(rec, req)
+	newTestHandler(neverAuthenticated).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for a real static asset even when unauthenticated, got %d", rec.Code)
@@ -23,7 +44,7 @@ func TestNewHandlerServesRealStaticAssetsRegardlessOfAuth(t *testing.T) {
 func TestNewHandlerUnknownAssetPath404s(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/_app/does-not-exist.js", nil)
 	rec := httptest.NewRecorder()
-	NewHandler(alwaysAuthenticated).ServeHTTP(rec, req)
+	newTestHandler(alwaysAuthenticated).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusNotFound {
 		t.Errorf("expected 404 for an unknown asset path, got %d", rec.Code)
@@ -33,7 +54,7 @@ func TestNewHandlerUnknownAssetPath404s(t *testing.T) {
 func TestNewHandlerServesLoginPageWhenUnauthenticated(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/login", nil)
 	rec := httptest.NewRecorder()
-	NewHandler(neverAuthenticated).ServeHTTP(rec, req)
+	newTestHandler(neverAuthenticated).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200 for /login even when unauthenticated, got %d", rec.Code)
@@ -52,7 +73,7 @@ func TestNewHandlerRedirectsUnauthenticatedNonLoginRoutes(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rec := httptest.NewRecorder()
-			NewHandler(neverAuthenticated).ServeHTTP(rec, req)
+			newTestHandler(neverAuthenticated).ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusFound {
 				t.Fatalf("expected 302, got %d", rec.Code)
@@ -71,7 +92,7 @@ func TestNewHandlerRedirectsUnauthenticatedNonLoginRoutes(t *testing.T) {
 func TestNewHandlerServesIndexHTMLBypassAttemptGated(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/index.html", nil)
 	rec := httptest.NewRecorder()
-	NewHandler(neverAuthenticated).ServeHTTP(rec, req)
+	newTestHandler(neverAuthenticated).ServeHTTP(rec, req)
 
 	if rec.Code != http.StatusFound {
 		t.Fatalf("expected a direct /index.html request to be gated (302), got %d", rec.Code)
@@ -83,7 +104,7 @@ func TestNewHandlerServesAppWhenAuthenticated(t *testing.T) {
 		t.Run(path, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodGet, path, nil)
 			rec := httptest.NewRecorder()
-			NewHandler(alwaysAuthenticated).ServeHTTP(rec, req)
+			newTestHandler(alwaysAuthenticated).ServeHTTP(rec, req)
 
 			if rec.Code != http.StatusOK {
 				t.Fatalf("expected 200, got %d", rec.Code)
@@ -104,7 +125,7 @@ func TestNewHandlerUnknownAPIPathsAre404NotTheAppShell(t *testing.T) {
 		for name, auth := range map[string]func(*http.Request) bool{"authenticated": alwaysAuthenticated, "anonymous": neverAuthenticated} {
 			t.Run(name+" "+path, func(t *testing.T) {
 				rec := httptest.NewRecorder()
-				NewHandler(auth).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+				newTestHandler(auth).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 
 				if rec.Code != http.StatusNotFound {
 					t.Fatalf("expected 404, got %d", rec.Code)
@@ -127,7 +148,7 @@ func TestNewHandlerAppRoutesThatMerelyStartWithAnAPILookingWordStillWork(t *test
 	// "/apis" and "/about" are client routes, not under "/api/" or "/a/"
 	for _, path := range []string{"/apis", "/about", "/api", "/devices"} {
 		rec := httptest.NewRecorder()
-		NewHandler(alwaysAuthenticated).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		newTestHandler(alwaysAuthenticated).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {
 			t.Errorf("%s: expected the app shell (200), got %d", path, rec.Code)
 		}
@@ -136,7 +157,7 @@ func TestNewHandlerAppRoutesThatMerelyStartWithAnAPILookingWordStillWork(t *test
 
 func TestNewHandlerSetsContentSecurityPolicy(t *testing.T) {
 	rec := httptest.NewRecorder()
-	NewHandler(alwaysAuthenticated).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	newTestHandler(alwaysAuthenticated).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
 
 	if got := rec.Header().Get("Content-Security-Policy"); got != contentSecurityPolicy {
 		t.Errorf("expected the CSP header, got %q", got)

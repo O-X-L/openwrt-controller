@@ -27,7 +27,7 @@ if ! which docker >/dev/null || ! which curl >/dev/null || ! which jq >/dev/null
   exit 1
 fi
 
-export OWC_MONITOR_INTERVAL_SECONDS="${OWC_MONITOR_INTERVAL_SECONDS:-5}"
+export OWC_MONITOR_INTERVAL_SEC="${OWC_MONITOR_INTERVAL_SEC:-5}"
 
 # The dev-stack's own default admin login (dev/docker-compose.yml seeds the
 # "admin" user's password from OWC_INITIAL_ADMIN_PWD_HASH, whose fixed default

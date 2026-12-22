@@ -64,14 +64,19 @@ func purgeTasks(store *db.DataStore, category string, retention time.Duration) e
 const taskTimeoutSweepCheckInterval = time.Minute
 
 // NewTaskTimeoutSweepJob marks any task still sitting in one of
-// config.TASK_STATUSES_IN_PROGRESS with no new event for at least timeout
-// as config.TASK_STATUS_TIMED_OUT - covers a device that crashed, lost
-// connection, or whose own rollback got stuck, none of which would
+// config.TASK_STATUSES_IN_PROGRESS with no new event for at least its
+// timeout as config.TASK_STATUS_TIMED_OUT - covers a device that crashed,
+// lost connection, or whose own rollback got stuck, none of which would
 // otherwise ever produce another event to correct the status. If the
 // device's real outcome does eventually arrive, it still overwrites this
 // status normally (see mqttservice.HandleTaskResponse/HandleConfigResponse) -
 // the device's own report always wins over this absence-based guess.
-func NewTaskTimeoutSweepJob(store *db.DataStore, timeout time.Duration) Job {
+//
+// system_upgrade tasks get their own, longer timeout (upgradeTimeout): a
+// firmware flash + reboot + firstboot reinstall legitimately takes ~10-20
+// minutes on slow devices, so the shorter generic timeout would mark them
+// timed_out while they are still legitimately coming back.
+func NewTaskTimeoutSweepJob(store *db.DataStore, timeout, upgradeTimeout time.Duration) Job {
 	return Job{
 		Name:     "task-timeout-sweep",
 		Interval: taskTimeoutSweepCheckInterval,
@@ -81,8 +86,15 @@ func NewTaskTimeoutSweepJob(store *db.DataStore, timeout time.Duration) Job {
 			if err != nil {
 				return err
 			}
-			if n > 0 {
-				slog.Info("cleanup: marked stuck tasks as timed out", "count", n, "cutoff", cutoff)
+			upgradeCutoff := time.Now().Add(-upgradeTimeout)
+			upN, err := store.Task.MarkStuckUpgradeTasksTimedOut(config.TASK_STATUSES_IN_PROGRESS, upgradeCutoff)
+			if err != nil {
+				return err
+			}
+			if n > 0 || upN > 0 {
+				slog.Info("cleanup: marked stuck tasks as timed out",
+					"count", n, "upgrade_count", upN,
+					"cutoff", cutoff, "upgrade_cutoff", upgradeCutoff)
 			}
 			return nil
 		},

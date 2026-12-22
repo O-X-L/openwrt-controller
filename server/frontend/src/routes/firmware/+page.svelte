@@ -155,8 +155,8 @@
 							<Table.Head>Source</Table.Head>
 							<Table.Head>Size</Table.Head>
 							<Table.Head>SHA-256</Table.Head>
+							<Table.Head>Timestamp</Table.Head>
 							<Table.Head>Comment</Table.Head>
-							<Table.Head>Download Time</Table.Head>
 							<Table.Head></Table.Head>
 						</Table.Row>
 					</Table.Header>
@@ -166,14 +166,19 @@
 								<Table.Cell>{img.model}</Table.Cell>
 								<Table.Cell class="font-mono text-xs">{img.version}</Table.Cell>
 								<Table.Cell>
-									<Badge variant={img.source === 'uploaded' ? 'secondary' : 'outline'}>{img.source}</Badge>
+									<Badge variant="outline">{img.source}</Badge>
+									{#if img.source === 'download.openwrt.org' && img.source_url}
+										<a class="underline" target="_blank" rel="noreferrer" href={img.source_url}> (URL)</a>
+									{/if}
 								</Table.Cell>
 								<Table.Cell class="font-mono text-xs">{formatSize(img.size_bytes)}</Table.Cell>
 								<Table.Cell class="font-mono text-xs">
 									<CopyText value={img.sha256}>{img.sha256.slice(0, 12)}…</CopyText>
 								</Table.Cell>
+								<Table.Cell class="text-muted-foreground">
+									<Timestamp value={img.cached_at} />
+								</Table.Cell>
 								<Table.Cell class="text-xs text-muted-foreground">{img.comment || '-'}</Table.Cell>
-								<Table.Cell class="text-muted-foreground"><Timestamp value={img.cached_at} /></Table.Cell>
 								<Table.Cell class="text-right">
 									{#if authState.canWrite}
 										<Button variant="ghost" size="sm" class="cursor-pointer" onclick={() => removeImage(img)}>

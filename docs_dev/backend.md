@@ -90,7 +90,8 @@ Minimal Go backend for the OpenWRT Controller described in the root
   is *finished* by `mqttservice` only once the device reconnects and its
   heartbeat reports a *changed* `fw` (the agent reads `fw` once at startup, so a
   change proves the reboot happened): `finished` on the target version, `failed`
-  on any other, or `timed_out` after the 10-minute sweep. A heartbeat still
+  on any other, or `timed_out` after the upgrade-specific timeout sweep
+  (`OWC_UPGRADE_TASK_TIMEOUT_SEC`, default 20 minutes). A heartbeat still
   carrying the pre-upgrade version while the device is flashing does not resolve
   the task. The download is served on a dedicated,
   device-facing HTTPS listener (`OWC_FIRMWARE_LISTENER`, default `0.0.0.0:8445`)
@@ -112,7 +113,7 @@ Minimal Go backend for the OpenWRT Controller described in the root
   currently connected (`mqttservice.Publisher.IsDeviceConnected`, checked
   against the embedded broker's own client registry) as an ordinary
   `handle_generic_task`, on one shared interval for
-  all five (default 60s, overridable via `OWC_MONITOR_INTERVAL_SECONDS` - a
+  all five (default 60s, overridable via `OWC_MONITOR_INTERVAL_SEC` - a
   single global knob for tooling like the e2e suite to run against a much
   shorter interval, not yet a real per-task/per-deployment setting - see
   Roadmap.md's E15). The dispatched task row is

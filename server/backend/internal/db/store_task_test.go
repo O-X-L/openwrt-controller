@@ -601,6 +601,64 @@ func TestMarkStuckTasksTimedOutNoMatches(t *testing.T) {
 	}
 }
 
+func TestMarkStuckUpgradeTasksTimedOutMarksOnlyUpgrades(t *testing.T) {
+	taskStore, deviceStore := newTestTaskStore(t)
+	e, err := deviceStore.AddDevice("router-1", "abc123", "hash", newTestDefaultGroupID(t, deviceStore.DB))
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+
+	stuckGeneric, err := taskStore.AddTask("stuck-generic", e.ID, "generic", "{}", "")
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	if err := taskStore.SetTaskStatus(stuckGeneric.TaskID, config.TASK_STATUS_STARTED); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	backdateTaskUpdatedAt(t, taskStore, stuckGeneric.TaskID, time.Now().Add(-2*time.Hour))
+
+	stuckUpgrade, err := taskStore.AddTask("stuck-upgrade", e.ID, config.TASK_KIND_SYSTEM_UPGRADE, `{"id":"stuck-upgrade"}`, "")
+	if err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	if err := taskStore.SetTaskStatus(stuckUpgrade.TaskID, config.TASK_STATUS_UPGRADING); err != nil {
+		t.Fatalf("setup: %v", err)
+	}
+	backdateTaskUpdatedAt(t, taskStore, stuckUpgrade.TaskID, time.Now().Add(-2*time.Hour))
+
+	// The generic sweep must not touch the stuck upgrade task.
+	n, err := taskStore.MarkStuckTasksTimedOut(config.TASK_STATUSES_IN_PROGRESS, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if n != 1 {
+		t.Fatalf("expected exactly 1 generic task marked timed out, got %d", n)
+	}
+	gotUpgrade, err := taskStore.GetTaskByTaskID(stuckUpgrade.TaskID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotUpgrade.Status != config.TASK_STATUS_UPGRADING {
+		t.Errorf("expected the upgrade task to be left alone by the generic sweep, got %q", gotUpgrade.Status)
+	}
+
+	// The upgrade sweep marks only the upgrade task.
+	un, err := taskStore.MarkStuckUpgradeTasksTimedOut(config.TASK_STATUSES_IN_PROGRESS, time.Now().Add(-time.Hour))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if un != 1 {
+		t.Fatalf("expected exactly 1 upgrade task marked timed out, got %d", un)
+	}
+	gotUpgrade, err = taskStore.GetTaskByTaskID(stuckUpgrade.TaskID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotUpgrade.Status != config.TASK_STATUS_TIMED_OUT {
+		t.Errorf("expected the stuck upgrade task to be marked %q, got %q", config.TASK_STATUS_TIMED_OUT, gotUpgrade.Status)
+	}
+}
+
 func TestGetOpenUpgradeTask(t *testing.T) {
 	taskStore, deviceStore := newTestTaskStore(t)
 	e, err := deviceStore.AddDevice("router-1", "abc123", "hash", newTestDefaultGroupID(t, deviceStore.DB))

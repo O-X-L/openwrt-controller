@@ -59,13 +59,14 @@ The package therefore ships `/lib/upgrade/keep.d/controller-agent`, so the devic
 * `/etc/controller-agent/certs/` (the device's certificates)
 * `/etc/apk/keys/controller-agent.pem` and `/etc/apk/repositories.d/controller-agent.list` (the repo `setup.sh` set up)
 * `/etc/ssl/certs/ca-certificates.crt` (the CA bundle with the repo's cert appended by the onboarding command)
-* `/etc/uci-defaults/zz-controller-agent-reinstall` (the first-boot reinstall hook below)
-* `/usr/lib/controller-agent/version` (the agent version the hook re-pins to)
+* `/etc/init.d/controller-agent-reinstall` (the reinstall init script below)
+* `/etc/uci-defaults/zz-controller-agent-reinstall` (re-enables that init script on first boot)
+* `/usr/lib/controller-agent/version` (the agent version the reinstall re-pins to)
 
 `/etc/apk/world` is deliberately **not** kept: it holds the *old* firmware's `base-files=` and `kernel=` version pins,
 and keeping it across a `sysupgrade` makes those stale pins conflict with the new image's packages, breaking any later
 `apk add` (`world[base-files=...]` / `world[kernel=...]` "breaks" errors). The new image's own world file is used
-instead, and the reinstall hook re-establishes the agent pin via `apk add controller-agent~<compat>` (which records the
+instead, and the reinstall re-establishes the agent pin via `apk add controller-agent~<compat>` (which records the
 constraint in the fresh world file).
 
 The rest of `/etc/controller-agent/` is deliberately not kept: task files, config backups and staged files belong to
@@ -73,14 +74,19 @@ the old firmware - a leftover config task file would make the reinstalled agent 
 back to the old firmware's backups). End-events not yet acknowledged at upgrade time are lost; the server marks those
 tasks `timed_out`.
 
-The package also ships a first-boot hook, `/etc/uci-defaults/zz-controller-agent-reinstall` (listed above so it
-survives the flash): on the first boot after a `sysupgrade`, OpenWrt runs it once and deletes it. It waits for the
-network (`ip route show` for a default route, bounded), then retries `apk update && apk add controller-agent~<compat>`
-(backoff, bounded attempts) - the compat line is read from the kept `/usr/lib/controller-agent/version` so the
-reinstall lands on the same compatibility line as before. On success `default_postinst` enables + starts the agent and
-it reconnects as the **same** device (no new onboarding - the repo cert is still in the kept `ca-certificates.crt`, so
-the self-signed repo still verifies). On repeated failure it logs a marker via `logger` (see `logread`) and exits
-non-zero so it is *not* deleted and retries on the next boot.
+The reinstall itself runs as an **init script**, `/etc/init.d/controller-agent-reinstall` (kept across the flash),
+rather than a `uci-defaults` hook: `uci-defaults` runs in `preinit`, *before* the network is up, so a network reinstall
+there only times out and stalls the boot. The companion `uci-defaults` script
+(`/etc/uci-defaults/zz-controller-agent-reinstall`) does nothing but re-enable the init script (its `/etc/rc.d/` symlink
+is not kept across the flash). On the first boot after a `sysupgrade` the init script runs with `START=98` - after the
+network (`S20network`), before the agent (`S99`) - waits for a default route, then retries
+`apk update && apk add controller-agent~<compat>` (backoff, bounded attempts) - the compat line is read from the kept
+`/usr/lib/controller-agent/version` so the reinstall lands on the same compatibility line as before. If the pinned line
+ever does not resolve, it falls back to the unpinned `apk add controller-agent` so the device is never stranded without
+an agent. On success `default_postinst` enables + starts the agent and it reconnects as the **same** device (no new
+onboarding - the repo cert is still in the kept `ca-certificates.crt`, so the self-signed repo still verifies). On
+repeated failure it logs a marker via `logger` (see `logread`); the init script stays enabled and simply retries on the
+next boot.
 
 `sysupgrade -l` on a device lists what would be kept. Devices onboarded with an agent older than 1.1.1 need the
 package upgraded first (`apk update && apk upgrade controller-agent`) for the list to exist.

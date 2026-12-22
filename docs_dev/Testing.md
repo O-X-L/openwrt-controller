@@ -71,6 +71,14 @@ OPENWRT_RELEASES="25.12.6" bash ./scripts/dev/test_unit_client_service.sh
 bash ./scripts/dev/test_unit_client_cleanup.sh
 ```
 
+### Client-Side: Agent Reinstall Script
+
+The first-boot reinstall script (`controller-agent-reinstall.sh`) runs on a host shell, with `apk`/`ip`/`logger` stubbed by fake executables on `$PATH` (so the OpenWrt-specific tooling isn't required). It covers the no-op-when-installed path, the pinned compat line (`controller-agent~<compat>`), the unpinned fallback, the missing-version-file case, retry-then-fail and the bounded network wait.
+
+```bash
+bash ./scripts/dev/test_unit_client_reinstall.sh
+```
+
 ### Client-Side: MQTT Module (`controller-agent-mqtt.lua`)
 
 The module that hides lua-eco's version differences from the agent (CHANGELOG.md v0.0.43). Runs under **Lua 5.4** (the interpreter lua-eco uses - the same one the agent's own unit tests above run under). lua-eco is replaced by a fake with virtual time, so reconnect backoff, the offline queue and its limits, ack tracking, the ack-timeout and stuck-connect watchdogs, the heartbeat, DNS-vs-IP handling and both eco API shapes are tested deterministically in milliseconds. The real lua-eco 3.x/4.x behavior is covered by the network and TLS integration tests below.
@@ -182,4 +190,12 @@ Installs the real apk package into a throwaway, real OpenWrt userland container 
 
 ```bash
 bash ./scripts/dev/test_integration_device_cleanup.sh
+```
+
+### Client-Side: Firmware Upgrade
+
+Builds the real apk package and runs the *container-faithful* parts of a firmware upgrade against a throwaway OpenWrt userland (a real flash/reboot can't be represented in a container): the agent's pre-flight (apk repo reachable + `controller-agent` available), `curl` download + `sha256sum` verify, `sysupgrade -T` refusing a deliberately invalid image, and the firstboot reinstall script bringing the agent back from a local feed. The full upgrade orchestration is covered by the agent's Lua unit tests (`test-controller-agent.lua`).
+
+```bash
+bash ./scripts/dev/test_integration_device_upgrade.sh
 ```

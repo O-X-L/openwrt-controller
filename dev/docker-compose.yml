@@ -8,7 +8,9 @@ services:
       # host networking so `go mod download` gets the host's own DNS - the
       # default build bridge's resolver is flaky/broken on some setups
       # (EAI_AGAIN), same reason the device-test containers use --network=host.
-      network: host
+      # Environments that forbid host-network builds (e.g. GitHub Actions)
+      # set DEV_BUILD_NETWORK=default to build on the default bridge instead.
+      network: ${DEV_BUILD_NETWORK:-host}
     container_name: owrt_controller_api
     restart: unless-stopped
     # The image runs as uid 10001 (server/backend/Dockerfile), but the dev
@@ -27,7 +29,7 @@ services:
       OWC_DEVICE_CONTROLLER_ENDPOINT: ${OWC_DEVICE_CONTROLLER_ENDPOINT:-openwrt.internal}
       OWC_DEVICE_CONTROLLER_PORT: "8883"
       OWC_DEVICE_ONBOARDING_PASSPHRASE: ${OWC_DEVICE_ONBOARDING_PASSPHRASE:-dev-onboarding-passphrase}
-      OWC_MONITOR_INTERVAL_SECONDS: ${OWC_MONITOR_INTERVAL_SECONDS:-60}
+      OWC_MONITOR_INTERVAL_SEC: ${OWC_MONITOR_INTERVAL_SEC:-60}
       OWC_DEV_FRONTEND_ORIGIN: http://localhost:5173  # allow requests from vite listener
     volumes:
       - ./certs/clients/:/data/pki/clients/:rw
@@ -65,7 +67,7 @@ services:
       dockerfile: "${REPO_ROOT}/test/e2e/device/Dockerfile"
       # its Dockerfile runs `apk update && apk add ...` - needs the host's DNS
       # too (same EAI_AGAIN reason as the api build).
-      network: host
+      network: ${DEV_BUILD_NETWORK:-host}
       args:
         # the OpenWrt release's rootfs image (scripts/dev/test_integration_e2e_device.sh builds + exports it)
         ROOTFS_IMAGE: "${ROOTFS_IMAGE:-localhost/owrt-controller-test-rootfs:local}"

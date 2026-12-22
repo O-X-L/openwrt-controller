@@ -19,7 +19,7 @@ permissions:
 jobs:
   device-integration:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -32,6 +32,11 @@ jobs:
           key: openwrt-sdk-${{ hashFiles('scripts/build_device_package.sh') }}
           restore-keys: |
             openwrt-sdk-
+
+      # dev/certs is gitignored - generate the apk repo-signing keypair the
+      # package build and the onboarding checks expect.
+      - name: Generate apk repo-signing keypair
+        run: bash scripts/dev/generate_apk_signing_key.sh
 
       - name: Run device update_repo.sh Tests
         run: bash scripts/dev/test_integration_device_update_repo.sh

@@ -31,7 +31,13 @@ const (
 
 	// ENV_TASK_TIMEOUT_SECONDS is how long a task may sit in an in-progress status with
 	// no new event before the timeout-sweep job marks it timed out.
-	ENV_TASK_TIMEOUT_SECONDS = "OWC_TASK_TIMEOUT_SECONDS"
+	ENV_TASK_TIMEOUT_SECONDS = "OWC_TASK_TIMEOUT_SEC"
+
+	// ENV_UPGRADE_TASK_TIMEOUT_SECONDS is the same, but specifically for
+	// system_upgrade tasks - a firmware flash + reboot + firstboot reinstall
+	// takes far longer than a config update, so it gets its own (longer)
+	// timeout.
+	ENV_UPGRADE_TASK_TIMEOUT_SECONDS = "OWC_UPGRADE_TASK_TIMEOUT_SEC"
 
 	// ENV_STATS_ROLLUP_{5M,1H,1D}_RETENTION_HOURS: how long each rollup tier is kept -
 	// progressively longer, since a coarser tier is far more compact than raw stats.
@@ -41,7 +47,7 @@ const (
 
 	// ENV_ONLINE_HEARTBEAT_TIMEOUT_SECONDS is how long an online device may go without a
 	// heartbeat before being marked offline (a safety net for never-observed disconnects).
-	ENV_ONLINE_HEARTBEAT_TIMEOUT_SECONDS = "OWC_ONLINE_HEARTBEAT_TIMEOUT_SECONDS"
+	ENV_ONLINE_HEARTBEAT_TIMEOUT_SECONDS = "OWC_ONLINE_HEARTBEAT_TIMEOUT_SEC"
 
 	// ENV_ONLINE_HISTORY_RETENTION_HOURS is how long a closed OnlineTransition row is kept;
 	// an open (ongoing) transition is never purged.
@@ -49,11 +55,11 @@ const (
 
 	// ENV_MONITOR_INTERVAL_SECONDS is how often each monitoring task is dispatched - a
 	// single global knob (not per-task/per-group), mostly so the e2e suite can run short.
-	ENV_MONITOR_INTERVAL_SECONDS = "OWC_MONITOR_INTERVAL_SECONDS"
+	ENV_MONITOR_INTERVAL_SECONDS = "OWC_MONITOR_INTERVAL_SEC"
 
 	// ENV_MONITOR_WIRELESS_INTERVAL_SECONDS is the faster interval for the wifi-clients
 	// task (clients roam). Defaults to 30s.
-	ENV_MONITOR_WIRELESS_INTERVAL_SECONDS = "OWC_MONITOR_WIRELESS_INTERVAL_SECONDS"
+	ENV_MONITOR_WIRELESS_INTERVAL_SECONDS = "OWC_MONITOR_WIRELESS_INTERVAL_SEC"
 
 	// ENV_WIFI_CLIENT_MAC_HASHING stores Wi-Fi client MACs hashed (default) vs raw. Raw
 	// MACs are personal data; toggling it makes rows written before/after not correlate.
@@ -205,6 +211,19 @@ func GetMonitorTaskRetentionHours() int {
 func GetTaskTimeoutSeconds() int {
 	const defaultSeconds = 600
 	seconds, err := strconv.Atoi(getEnvOrDefault(ENV_TASK_TIMEOUT_SECONDS, strconv.Itoa(defaultSeconds)))
+	if err != nil || seconds <= 0 {
+		return defaultSeconds
+	}
+	return seconds
+}
+
+// GetUpgradeTaskTimeoutSeconds defaults to 20min - a firmware upgrade's
+// flash + reboot + firstboot reinstall legitimately takes that long on
+// slow devices, where a 10-minute window would mark the task timed_out
+// before the device has finished reinstalling the agent.
+func GetUpgradeTaskTimeoutSeconds() int {
+	const defaultSeconds = 1200
+	seconds, err := strconv.Atoi(getEnvOrDefault(ENV_UPGRADE_TASK_TIMEOUT_SECONDS, strconv.Itoa(defaultSeconds)))
 	if err != nil || seconds <= 0 {
 		return defaultSeconds
 	}

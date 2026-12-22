@@ -73,18 +73,26 @@ func TestTaskRetentionJobPropagatesStoreError(t *testing.T) {
 func TestTaskTimeoutSweepJobMarksStuckTasks(t *testing.T) {
 	var gotStatuses []string
 	var gotCutoff time.Time
+	var gotUpgradeStatuses []string
+	var gotUpgradeCutoff time.Time
 	store := &db.DataStore{
 		Task: &db.TestMockTaskStore{
 			MarkStuckTasksTimedOutFunc: func(statuses []string, cutoff time.Time) (int64, error) {
 				gotStatuses, gotCutoff = statuses, cutoff
 				return 3, nil
 			},
+			MarkStuckUpgradeTasksTimedOutFunc: func(statuses []string, cutoff time.Time) (int64, error) {
+				gotUpgradeStatuses, gotUpgradeCutoff = statuses, cutoff
+				return 1, nil
+			},
 		},
 	}
 
 	timeout := 10 * time.Minute
+	upgradeTimeout := 20 * time.Minute
 	before := time.Now().Add(-timeout)
-	job := NewTaskTimeoutSweepJob(store, timeout)
+	upgradeBefore := time.Now().Add(-upgradeTimeout)
+	job := NewTaskTimeoutSweepJob(store, timeout, upgradeTimeout)
 
 	if job.Name != "task-timeout-sweep" {
 		t.Errorf("expected job name 'task-timeout-sweep', got %q", job.Name)
@@ -100,6 +108,14 @@ func TestTaskTimeoutSweepJobMarksStuckTasks(t *testing.T) {
 	if len(gotStatuses) != len(config.TASK_STATUSES_IN_PROGRESS) {
 		t.Errorf("expected statuses %v, got %v", config.TASK_STATUSES_IN_PROGRESS, gotStatuses)
 	}
+
+	upgradeAfter := time.Now().Add(-upgradeTimeout)
+	if gotUpgradeCutoff.Before(upgradeBefore) || gotUpgradeCutoff.After(upgradeAfter) {
+		t.Errorf("expected upgrade cutoff ~%v, got %v", upgradeBefore, gotUpgradeCutoff)
+	}
+	if len(gotUpgradeStatuses) != len(config.TASK_STATUSES_IN_PROGRESS) {
+		t.Errorf("expected upgrade statuses %v, got %v", config.TASK_STATUSES_IN_PROGRESS, gotUpgradeStatuses)
+	}
 }
 
 func TestTaskTimeoutSweepJobPropagatesStoreError(t *testing.T) {
@@ -111,7 +127,7 @@ func TestTaskTimeoutSweepJobPropagatesStoreError(t *testing.T) {
 		},
 	}
 
-	job := NewTaskTimeoutSweepJob(store, time.Minute)
+	job := NewTaskTimeoutSweepJob(store, time.Minute, 2*time.Minute)
 	if err := job.Run(); err == nil {
 		t.Fatalf("expected the store error to propagate")
 	}

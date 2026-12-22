@@ -44,13 +44,13 @@
 
   Via the [Firmware Selector](https://firmware-selector.openwrt.org/) you can create a custom firmware-build by modifying the pre-installed packages. For a simple wireless-access-point device you could remove these packages:
 
-  * `dnsmasq` (*DHCP- & DNS-server*)
-  * `odhcp6c` (*IPv6 DHCP-client*)
-  * `ppp` & `ppp-mod-pppoe`
-  * `luci` & `luci-app-attendedsysupgrade` (*per-Device WebUI*)
+  * ``dnsmasq`` (*DHCP- & DNS-server*)
+  * ``odhcp6c`` & ``odhcpd-ipv6only`` (*IPv6 DHCP-client & -server*)
+  * ``ppp`` & ``ppp-mod-pppoe``
+  * ``luci`` & ``luci-app-attendedsysupgrade`` (*per-Device WebUI*)
   * IF you will not manage the firewall anyway:
-    * `firewall4`
-    * `kmod-nft-offload`
-    * `nftables`
+    * ``firewall4``
+    * ``kmod-nft-offload``
+    * ``nftables``
 
 * If you see that the device has to handle lots of wireless-clients and it shows RAM/CPU spikes => add more wireless-access-points in that area as it might get unstable

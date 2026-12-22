@@ -10,7 +10,7 @@ import (
 // buildTasks (not the package-level Tasks var, which is fixed at package
 // init time from whatever the env held then) is what actually reads
 // config.GetMonitorIntervalSeconds - this is what confirms
-// OWC_MONITOR_INTERVAL_SECONDS really does drive every task's interval.
+// OWC_MONITOR_INTERVAL_SEC really does drive every task's interval.
 func TestBuildTasksUsesConfiguredInterval(t *testing.T) {
 	t.Setenv(config.ENV_MONITOR_INTERVAL_SECONDS, "5")
 
@@ -48,7 +48,7 @@ func TestBuildTasksDefaultsTo60Seconds(t *testing.T) {
 	}
 }
 
-// OWC_MONITOR_WIRELESS_INTERVAL_SECONDS drives only the wifi-clients task,
+// OWC_MONITOR_WIRELESS_INTERVAL_SEC drives only the wifi-clients task,
 // leaving the shared interval (and every other task) on its own setting.
 func TestBuildTasksUsesConfiguredWirelessInterval(t *testing.T) {
 	t.Setenv(config.ENV_MONITOR_INTERVAL_SECONDS, "60")

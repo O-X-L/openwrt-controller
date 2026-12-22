@@ -26,4 +26,6 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Run WebUI E2E tests
+        env:
+          DEV_BUILD_NETWORK: default
         run: bash scripts/dev/test_integration_e2e_webui.sh

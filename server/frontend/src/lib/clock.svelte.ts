@@ -4,16 +4,16 @@
 export const clock = $state({ now: Date.now() });
 
 if (typeof window !== 'undefined') {
+	// `now` is deliberately frozen while the tab is hidden: the device data is
+	// paused too (startPolling skips while document.hidden), so letting `now`
+	// keep counting would let it run ahead of the stale data and a device
+	// would briefly read as offline / "contact lost" the moment the tab is
+	// shown again, until the first refresh lands. Freezing both keeps them in
+	// lockstep; on return the data is refreshed first and `now` only catches
+	// up on the next tick, so the shown state never regresses.
 	const tick = () => {
+		if (document.hidden) return;
 		clock.now = Date.now();
 	};
 	setInterval(tick, 1000);
-	// When the tab is restored from the back-forward cache, its timers were
-	// paused while hidden, so `now` is stale - a device would briefly read as
-	// offline until the next interval tick. Reset it the moment the page is
-	// shown again.
-	window.addEventListener('pageshow', tick);
-	document.addEventListener('visibilitychange', () => {
-		if (!document.hidden) tick();
-	});
 }

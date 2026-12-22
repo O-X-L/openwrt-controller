@@ -5,7 +5,7 @@
 # (TestEndToEndMonitoringScheduleAndStatsAPI), which drives a simulated MQTT
 # agent and its own short synthetic scheduler interval instead. Here,
 # internal/scheduler dispatches each internal/monitor.Tasks entry on its own
-# real ticker (OWC_MONITOR_INTERVAL_SECONDS - scripts/dev/test_integration_e2e.sh
+# real ticker (OWC_MONITOR_INTERVAL_SEC - scripts/dev/test_integration_e2e.sh
 # overrides the real 60s default down to 5s for the whole suite, so this
 # doesn't actually wait a full minute), the real agent runs the actual shell
 # command (cat /proc/loadavg / cat /proc/meminfo | head -n 5 / df -P /
@@ -21,11 +21,11 @@ cd "$(dirname "$0")/../../dev"
 source "$(dirname "$0")/utils.sh"
 
 # Sized off whatever interval the stack is actually running (the e2e
-# suite's own 5s default, or a caller-set OWC_MONITOR_INTERVAL_SECONDS) -
+# suite's own 5s default, or a caller-set OWC_MONITOR_INTERVAL_SEC) -
 # generous enough (3 ticks + margin) to tolerate a slow first dispatch
 # without hardcoding a number that'd either be needlessly slow at the fast
 # default or too short against a longer, manually-chosen interval.
-MONITOR_INTERVAL="${OWC_MONITOR_INTERVAL_SECONDS:-60}"
+MONITOR_INTERVAL="${OWC_MONITOR_INTERVAL_SEC:-60}"
 STAT_TIMEOUT=$((MONITOR_INTERVAL * 3 + 15))
 
 RUN_DIR="$(mktemp -d)"

@@ -44,8 +44,9 @@ server.
 | `/etc/controller-agent/tasks/` | task files and persisted end-events (survive a reboot) |
 | `/etc/controller-agent/config_backup/` | backups of files a config update replaces |
 | `/etc/controller-agent/staging/` | new config files between write and atomic rename |
-| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/ssl/certs/ca-certificates.crt` and the first-boot reinstall hook (the package itself is not kept; `/etc/apk/world` is deliberately *not* kept - its stale kernel/base-files pins would break `apk add`) |
-| `/etc/uci-defaults/zz-controller-agent-reinstall` | first-boot hook (kept across `sysupgrade`) that waits for the network, then `apk add controller-agent~<compat>` to bring the agent back |
+| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/ssl/certs/ca-certificates.crt`, the reinstall init script and its first-boot enabler (the package itself is not kept; `/etc/apk/world` is deliberately *not* kept - its stale kernel/base-files pins would break `apk add`) |
+| `/etc/init.d/controller-agent-reinstall` | init script (kept across `sysupgrade`, `START=98`) that - once the network is up - runs `apk add controller-agent~<compat>` (unpinned fallback) to bring the agent back |
+| `/etc/uci-defaults/zz-controller-agent-reinstall` | first-boot hook (kept across `sysupgrade`) that only re-enables the reinstall init script - `uci-defaults` runs before the network, so the actual reinstall must not happen here |
 
 ## Lifecycle
 
@@ -140,12 +141,16 @@ Payload `{id, url, sha256, size_bytes, target_version, keep_config}`. Steps, eac
 
 The agent does **not** finish the task itself - `sysupgrade` kills it. The server flips the task to `finished` once
 the device reconnects and reports the target version in its heartbeat (`fw`), to `failed` if it comes back on a
-different version, or to `timed_out` after 10 minutes. The `apply` end-event file is not kept across the flash (the
+different version, or to `timed_out` after the upgrade timeout (20 minutes by default, `OWC_UPGRADE_TASK_TIMEOUT_SEC`).
+The `apply` end-event file is not kept across the flash (the
 `keep.d` list excludes `/etc/controller-agent/tasks/`), so delivery of "going down" relies on its QoS1 publish before
 the reboot.
 
-After the flash, `/etc/uci-defaults/zz-controller-agent-reinstall` (kept via `keep.d`) waits for the network and runs
-`apk update && apk add controller-agent~<compat>` - the kept UCI config + certs make it reconnect as the same device.
+After the flash, the reinstall init script `/etc/init.d/controller-agent-reinstall` (kept via `keep.d`, `START=98`,
+after the network) runs `apk update && apk add controller-agent~<compat>` (falling back to the unpinned
+`apk add controller-agent` if the pin does not resolve) - the kept UCI config + certs make it reconnect as the same
+device. The `/etc/uci-defaults/zz-controller-agent-reinstall` hook only re-enables that init script (its `/etc/rc.d/`
+symlink is not kept), because `uci-defaults` runs in `preinit`, before the network is up.
 
 </details>
 
@@ -274,6 +279,8 @@ Runs after the first connect and after every reconnect. "Just rebooted" means `u
 | agent + JSON under real lua-eco 3.x and 4.x, startup smoke test | `scripts/dev/test_unit_client_service.sh` |
 | MQTT module (fake eco, virtual time) | `scripts/dev/test_unit_client_mqtt.sh` |
 | cleanup script | `scripts/dev/test_unit_client_cleanup.sh` |
+| reinstall script | `scripts/dev/test_unit_client_reinstall.sh` |
+| firmware upgrade (device) | `scripts/dev/test_integration_device_upgrade.sh` |
 | network failures, TLS | `scripts/dev/test_integration_device_network.sh`, `scripts/dev/test_integration_device_tls.sh` |
 | onboarding | `scripts/dev/test_integration_device_decrypt.sh`, `scripts/dev/test_integration_device_setup.sh` |
 | end to end | `scripts/dev/test_integration_e2e_device.sh` |

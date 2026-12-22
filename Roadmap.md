@@ -369,7 +369,7 @@ it), fully separate from **C10**, which is device-status-to-browser
 * **B14 - Wi-Fi client tracking (connected client devices, their MAC addresses
   and signal strength).** **Partially done** (`CHANGELOG.md` v0.0.45): the
   aggregate half - a `wifi-clients` monitoring task (AP models only, sampled
-  faster than the other tasks via `OWC_MONITOR_WIRELESS_INTERVAL_SECONDS`,
+  faster than the other tasks via `OWC_MONITOR_WIRELESS_INTERVAL_SEC`,
   default 30s) storing per-sample client **count**, **average** and **worst**
   signal, charted on the device and group statistics pages - is shipped, so the
   first bullet below is done. The rest (per-client tracking) is open.

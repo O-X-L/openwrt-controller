@@ -1,0 +1,29 @@
+# Build image for scripts/build_firmware_image.sh: a minimal host with the
+# build tools the OpenWrt Image Builder's prerequisite check expects, plus the
+# download/extract tools the script needs (curl, tar, xz/zstd). The Image
+# Builder tarball itself is NOT baked in here - it is downloaded at run time
+# into a bind-mounted cache (build/imagebuilder-cache/), keyed by target +
+# version, so the image stays target/version-independent.
+#
+# OpenWrt's build system refuses to run as root, so the image runs as
+# `builduser` (uid 1000) - the same pattern as client/Dockerfile.openwrt-sdk.
+
+FROM docker.io/library/debian:13
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# APT::Sandbox::User=root is required for apt-get to work inside a rootless
+# build (buildah/podman): apt's default sandbox drops to the `_apt` user,
+# whose uid is not mapped in the build's user namespace.
+RUN apt-get -o APT::Sandbox::User=root update -qq \
+ && apt-get -o APT::Sandbox::User=root install -y -qq \
+      curl ca-certificates zstd xz-utils \
+      build-essential libncurses-dev zlib1g-dev gawk \
+      git gettext libssl-dev xsltproc rsync wget unzip python3 file fakeroot \
+      bzip2 perl util-linux patch diffutils \
+ && rm -rf /var/lib/apt/lists/*
+
+RUN useradd -m -u 1000 builduser
+
+USER builduser
+WORKDIR /home/builduser

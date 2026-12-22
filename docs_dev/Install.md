@@ -277,12 +277,13 @@ is served with a self-signed/internal CA.
 ### After a firmware upgrade
 
 `sysupgrade` keeps the agent's configuration and certificates (agent 1.1.1 and later), but not the package itself.
-The package also ships a first-boot hook (`/etc/uci-defaults/zz-controller-agent-reinstall`, kept across `sysupgrade`
-via `/lib/upgrade/keep.d/controller-agent`) that waits for the network and reinstalls the agent automatically -
+The package also ships a reinstall init script (`/etc/init.d/controller-agent-reinstall`, kept across `sysupgrade`
+via `/lib/upgrade/keep.d/controller-agent`) that runs after the network is up (a `uci-defaults` hook
+`/etc/uci-defaults/zz-controller-agent-reinstall` only re-enables it) and reinstalls the agent automatically -
 `apk update && apk add controller-agent~<compat>` - so it reconnects as the same device with no new onboarding. (The
 repo's CA cert survives in `/etc/ssl/certs/ca-certificates.crt`, which the agent package keeps across `sysupgrade`.)
 
-If that hook can't reach the repository (e.g. no internet), reinstall manually:
+If that reinstall can't reach the repository (e.g. no internet), reinstall manually:
 
 ```sh
 apk update && apk add controller-agent
