@@ -251,10 +251,15 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     rm -f /etc/controller-agent/tasks/config_keeptest
     for f in /etc/config/controller-agent /etc/controller-agent/certs/ca.crt /etc/controller-agent/certs/client.crt \
              /etc/controller-agent/certs/client.key /etc/apk/keys/controller-agent.pem \
-             /etc/apk/repositories.d/controller-agent.list /etc/apk/world \
+             /etc/apk/repositories.d/controller-agent.list \
              /etc/uci-defaults/zz-controller-agent-reinstall; do
       grep -qx "$f" /tmp/keep || { echo "FAIL: sysupgrade would not keep $f:"; cat /tmp/keep; exit 1; }
     done
+    # /etc/apk/world must NOT be kept: its stale base-files/kernel pins from the
+    # old firmware conflict with the new image and break apk add.
+    if grep -qx "/etc/apk/world" /tmp/keep; then
+      echo "FAIL: sysupgrade would keep the stale /etc/apk/world:"; cat /tmp/keep; exit 1
+    fi
     echo "onboarding flow checks: OK"
   '
 

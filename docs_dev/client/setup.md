@@ -58,10 +58,15 @@ The package therefore ships `/lib/upgrade/keep.d/controller-agent`, so the devic
 * `/etc/config/controller-agent` (server, `connect_id`, `connect_key`)
 * `/etc/controller-agent/certs/` (the device's certificates)
 * `/etc/apk/keys/controller-agent.pem` and `/etc/apk/repositories.d/controller-agent.list` (the repo `setup.sh` set up)
-* `/etc/apk/world` (the apk version constraint `controller-agent~<compat>` - otherwise the reinstall would drop the pin)
 * `/etc/ssl/certs/ca-certificates.crt` (the CA bundle with the repo's cert appended by the onboarding command)
 * `/etc/uci-defaults/zz-controller-agent-reinstall` (the first-boot reinstall hook below)
 * `/usr/lib/controller-agent/version` (the agent version the hook re-pins to)
+
+`/etc/apk/world` is deliberately **not** kept: it holds the *old* firmware's `base-files=` and `kernel=` version pins,
+and keeping it across a `sysupgrade` makes those stale pins conflict with the new image's packages, breaking any later
+`apk add` (`world[base-files=...]` / `world[kernel=...]` "breaks" errors). The new image's own world file is used
+instead, and the reinstall hook re-establishes the agent pin via `apk add controller-agent~<compat>` (which records the
+constraint in the fresh world file).
 
 The rest of `/etc/controller-agent/` is deliberately not kept: task files, config backups and staged files belong to
 the old firmware - a leftover config task file would make the reinstalled agent run its recovery (verify, maybe roll

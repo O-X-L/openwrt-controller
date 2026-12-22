@@ -392,6 +392,77 @@ func TestHandleCreateRebootDeviceLookupFailureReturns500(t *testing.T) {
 	}
 }
 
+// activeUpgradeStore is storeWithDevice with a task store that reports an
+// in-flight firmware-upgrade for every device - the shared gate
+// rejectIfUpgradeActive should refuse any management dispatch on it.
+func activeUpgradeStore(managed bool) *db.DataStore {
+	s := storeWithDevice(1, "abc123")
+	if managed {
+		model := "OWRT-Controller Test AP (DSA, 1 NIC)"
+		s = storeWithManagedDevice(1, "abc123", model)
+	}
+	s.Task = &db.TestMockTaskStore{
+		HasActiveTaskOfKindFunc: func(deviceID int, kind string) (bool, error) {
+			return kind == config.TASK_KIND_SYSTEM_UPGRADE, nil
+		},
+	}
+	return s
+}
+
+func TestHandleCreateGenericRejectsActiveUpgrade(t *testing.T) {
+	store := activeUpgradeStore(false)
+	pub := &mockPublisher{}
+
+	body, _ := json.Marshal(types.GenericTaskRequest{Task: "uptime"})
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/1/tasks", bytes.NewReader(body))
+	req.SetPathValue("id", "1")
+	rec := httptest.NewRecorder()
+	HandleCreateGeneric(store, validator.New(), pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while an upgrade is active, got %v", pub.calls)
+	}
+}
+
+func TestHandleCreateConfigRejectsActiveUpgrade(t *testing.T) {
+	store := activeUpgradeStore(true)
+	pub := &mockPublisher{}
+
+	body, _ := json.Marshal(types.ConfigUpdateRequest{
+		Files: map[string]string{"/etc/config/system": "config system\n"},
+		Apply: []string{"/etc/init.d/system reload"},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/1/config", bytes.NewReader(body))
+	req.SetPathValue("id", "1")
+	rec := httptest.NewRecorder()
+	HandleCreateConfig(store, validator.New(), pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while an upgrade is active, got %v", pub.calls)
+	}
+}
+
+func TestHandleCreateRebootRejectsActiveUpgrade(t *testing.T) {
+	store := activeUpgradeStore(false)
+	pub := &mockPublisher{}
+
+	rec, req := rebootRequest("1")
+	HandleCreateReboot(store, pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while an upgrade is active, got %v", pub.calls)
+	}
+}
+
 func TestHandleCreateRebootPublishFailureIsReportedNotHidden(t *testing.T) {
 	store := storeWithDevice(1, "abc123")
 	var last string

@@ -127,6 +127,27 @@ func HandleCreateReboot(store *db.DataStore, publisher mqttservice.Publisher) ht
 	}
 }
 
+// rejectIfUpgradeActive refuses the request with 409 Conflict when the device
+// already has a firmware-upgrade in flight (queued through "upgrading"). A
+// flash is disruptive - the device reboots into sysupgrade part-way through -
+// so no other management task may be pushed onto it at the same time: the new
+// task would be lost, or would interrupt the upgrade. It is the shared gate for
+// every management dispatch (reboot, config-update, ad-hoc command, and a
+// second upgrade). Returns true when the request was rejected.
+func rejectIfUpgradeActive(w http.ResponseWriter, store *db.DataStore, deviceID int) bool {
+	active, err := store.Task.HasActiveTaskOfKind(deviceID, config.TASK_KIND_SYSTEM_UPGRADE)
+	if err != nil {
+		slog.Error("failed to check for an active firmware upgrade", "device_id", deviceID, "error", err)
+		http.Error(w, "Failed to dispatch task", http.StatusInternalServerError)
+		return true
+	}
+	if active {
+		http.Error(w, "A firmware upgrade is already in progress for this device", http.StatusConflict)
+		return true
+	}
+	return false
+}
+
 // respondWithDispatch is shared by both handlers above: it stores the task
 // under the pre-generated taskID (so the response body's task_id always
 // matches the ID embedded in the outbound MQTT payload) and reports the
@@ -147,6 +168,9 @@ func respondWithDispatch(w http.ResponseWriter, store *db.DataStore, publisher m
 	}
 	if requireManaged && e.Model == nil {
 		http.Error(w, "Device has no hardware model linked - config updates are unavailable until it reports a supported model", http.StatusBadRequest)
+		return
+	}
+	if rejectIfUpgradeActive(w, store, deviceID) {
 		return
 	}
 

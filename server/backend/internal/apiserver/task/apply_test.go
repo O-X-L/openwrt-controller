@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"controller/internal/config"
 	"controller/internal/config/openwrt_models"
 	"controller/internal/configtemplate"
 	"controller/internal/db"
@@ -230,6 +231,23 @@ func TestHandleApplyConfigRejectsOfflineDevice(t *testing.T) {
 	}
 	if len(pub.calls) != 0 {
 		t.Errorf("nothing should be published")
+	}
+}
+
+func TestHandleApplyConfigRejectsActiveUpgrade(t *testing.T) {
+	m := supportedModel(t)
+	store, _ := applyStore(t, &m)
+	store.Task = &db.TestMockTaskStore{
+		HasActiveTaskOfKindFunc: func(deviceID int, kind string) (bool, error) {
+			return kind == config.TASK_KIND_SYSTEM_UPGRADE, nil
+		},
+	}
+	pub := &mockPublisher{}
+	if rec := doApply(store, pub); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while an upgrade is active, got %v", pub.calls)
 	}
 }
 

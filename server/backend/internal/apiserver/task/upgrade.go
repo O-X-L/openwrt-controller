@@ -60,15 +60,10 @@ func HandleUpgrade(store *db.DataStore, v *validator.Validate, publisher mqttser
 		}
 
 		// Refuse a second upgrade while one is already in flight (queued through
-		// "upgrading") - the agent only accepts one at a time anyway.
-		active, err := store.Task.HasActiveTaskOfKind(deviceID, config.TASK_KIND_SYSTEM_UPGRADE)
-		if err != nil {
-			slog.Error("failed to check for an active upgrade", "device_id", deviceID, "error", err)
-			http.Error(w, "Failed to dispatch upgrade", http.StatusInternalServerError)
-			return
-		}
-		if active {
-			http.Error(w, "A firmware upgrade is already in progress for this device", http.StatusConflict)
+		// "upgrading") - the agent only accepts one at a time anyway. The same
+		// gate respondWithDispatch applies, but checked here first so a refused
+		// second upgrade doesn't re-verify the image or mint a download token.
+		if rejectIfUpgradeActive(w, store, deviceID) {
 			return
 		}
 

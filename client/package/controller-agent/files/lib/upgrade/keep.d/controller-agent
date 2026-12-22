@@ -3,7 +3,6 @@
 /etc/controller-agent/certs
 /etc/apk/keys/controller-agent.pem
 /etc/apk/repositories.d/controller-agent.list
-/etc/apk/world
 /etc/ssl/certs/ca-certificates.crt
 /etc/uci-defaults/zz-controller-agent-reinstall
 /usr/lib/controller-agent/version

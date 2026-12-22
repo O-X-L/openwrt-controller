@@ -44,7 +44,7 @@ server.
 | `/etc/controller-agent/tasks/` | task files and persisted end-events (survive a reboot) |
 | `/etc/controller-agent/config_backup/` | backups of files a config update replaces |
 | `/etc/controller-agent/staging/` | new config files between write and atomic rename |
-| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/apk/world` (the version pin), `/etc/ssl/certs/ca-certificates.crt` and the first-boot reinstall hook (the package itself is not kept) |
+| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/ssl/certs/ca-certificates.crt` and the first-boot reinstall hook (the package itself is not kept; `/etc/apk/world` is deliberately *not* kept - its stale kernel/base-files pins would break `apk add`) |
 | `/etc/uci-defaults/zz-controller-agent-reinstall` | first-boot hook (kept across `sysupgrade`) that waits for the network, then `apk add controller-agent~<compat>` to bring the agent back |
 
 ## Lifecycle
