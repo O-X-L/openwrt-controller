@@ -60,7 +60,7 @@ The package therefore ships `/lib/upgrade/keep.d/controller-agent`, so the devic
 * `/etc/apk/keys/controller-agent.pem` and `/etc/apk/repositories.d/controller-agent.list` (the repo `setup.sh` set up)
 * `/etc/ssl/certs/ca-certificates.crt` (the CA bundle with the repo's cert appended by the onboarding command)
 * `/etc/init.d/controller-agent-reinstall` (the reinstall init script below)
-* `/etc/uci-defaults/zz-controller-agent-reinstall` (re-enables that init script on first boot)
+* `/etc/rc.d/S98controller-agent-reinstall` (its enabled-state symlink, so it still runs on the first boot after the flash)
 * `/usr/lib/controller-agent/version` (the agent version the reinstall re-pins to)
 
 `/etc/apk/world` is deliberately **not** kept: it holds the *old* firmware's `base-files=` and `kernel=` version pins,
@@ -76,9 +76,10 @@ tasks `timed_out`.
 
 The reinstall itself runs as an **init script**, `/etc/init.d/controller-agent-reinstall` (kept across the flash),
 rather than a `uci-defaults` hook: `uci-defaults` runs in `preinit`, *before* the network is up, so a network reinstall
-there only times out and stalls the boot. The companion `uci-defaults` script
-(`/etc/uci-defaults/zz-controller-agent-reinstall`) does nothing but re-enable the init script (its `/etc/rc.d/` symlink
-is not kept across the flash). On the first boot after a `sysupgrade` the init script runs with `START=98` - after the
+there only times out and stalls the boot. Its enabled state is kept too - the `/etc/rc.d/S98...` symlink is listed in
+`keep.d` (a `uci-defaults` hook would not work here: `default_postinst` runs and deletes every `/etc/uci-defaults/`
+script at package-install time, so one could never survive to a later `sysupgrade`). On the first boot after a
+`sysupgrade` the init script runs with `START=98` - after the
 network (`S20network`), before the agent (`S99`) - waits for a default route, then retries
 `apk update && apk add controller-agent~<compat>` (backoff, bounded attempts) - the compat line is read from the kept
 `/usr/lib/controller-agent/version` so the reinstall lands on the same compatibility line as before. If the pinned line

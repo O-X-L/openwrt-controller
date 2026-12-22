@@ -1,4 +1,4 @@
-name: Lint - Backend (go vet)
+name: Lint - Backend
 
 on:
   pull_request:

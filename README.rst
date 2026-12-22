@@ -1,7 +1,6 @@
 .. |tech_stack| image:: https://skillicons.dev/icons?i=go,svelte,tailwind,lua
    :class: wiki-img-xs
 
-
 .. |docs_uptime_badge| image:: https://status.oxl.at/api/v1/endpoints/1--oxl_openwrt-controller-docs/uptimes/30d/badge.svg
    :class: wiki-img-xs
    :target: https://status.oxl.at/endpoints/1--oxl_openwrt-controller-docs
@@ -9,11 +8,11 @@
 
 .. |badge_lint_backend| image:: https://github.com/O-X-L/openwrt-controller/actions/workflows/lint-backend.yml/badge.svg?branch=latest
    :target: https://github.com/O-X-L/openwrt-controller/actions/workflows/lint-backend.yml
-   :alt: Lint - Backend (go vet)
+   :alt: Lint - Backend
 
 .. |badge_lint_frontend| image:: https://github.com/O-X-L/openwrt-controller/actions/workflows/lint-frontend.yml/badge.svg?branch=latest
    :target: https://github.com/O-X-L/openwrt-controller/actions/workflows/lint-frontend.yml
-   :alt: Lint - Frontend (svelte-check)
+   :alt: Lint - Frontend
 
 .. |badge_unit_frontend| image:: https://github.com/O-X-L/openwrt-controller/actions/workflows/test-unit-frontend.yml/badge.svg?branch=latest
    :target: https://github.com/O-X-L/openwrt-controller/actions/workflows/test-unit-frontend.yml

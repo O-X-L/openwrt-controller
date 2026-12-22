@@ -5,6 +5,6 @@
 /etc/apk/repositories.d/controller-agent.list
 /etc/ssl/certs/ca-certificates.crt
 /etc/init.d/controller-agent-reinstall
-/etc/uci-defaults/zz-controller-agent-reinstall
+/etc/rc.d/S98controller-agent-reinstall
 /usr/sbin/controller-agent-reinstall.sh
 /usr/lib/controller-agent/version

@@ -1,9 +1,0 @@
-#!/bin/sh
-# Documentation: docs_dev/client/setup.md ("Firmware upgrades")
-#
-# Runs in preinit on the first boot after a sysupgrade, before the network is
-# up. It only (re)enables the reinstall init script - the enable symlink under
-# /etc/rc.d/ is not kept across the flash. The actual reinstall (which needs
-# connectivity) happens later in /etc/init.d/controller-agent-reinstall
-# (START=98, after the network).
-/etc/init.d/controller-agent-reinstall enable

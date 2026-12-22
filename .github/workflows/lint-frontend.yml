@@ -1,4 +1,4 @@
-name: Lint - Frontend (svelte-check)
+name: Lint - Frontend
 
 on:
   pull_request:

@@ -44,9 +44,9 @@ server.
 | `/etc/controller-agent/tasks/` | task files and persisted end-events (survive a reboot) |
 | `/etc/controller-agent/config_backup/` | backups of files a config update replaces |
 | `/etc/controller-agent/staging/` | new config files between write and atomic rename |
-| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/ssl/certs/ca-certificates.crt`, the reinstall init script and its first-boot enabler (the package itself is not kept; `/etc/apk/world` is deliberately *not* kept - its stale kernel/base-files pins would break `apk add`) |
+| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/ssl/certs/ca-certificates.crt`, the reinstall init script and its `/etc/rc.d/` enabled-state symlink (the package itself is not kept; `/etc/apk/world` is deliberately *not* kept - its stale kernel/base-files pins would break `apk add`) |
 | `/etc/init.d/controller-agent-reinstall` | init script (kept across `sysupgrade`, `START=98`) that - once the network is up - runs `apk add controller-agent~<compat>` (unpinned fallback) to bring the agent back |
-| `/etc/uci-defaults/zz-controller-agent-reinstall` | first-boot hook (kept across `sysupgrade`) that only re-enables the reinstall init script - `uci-defaults` runs before the network, so the actual reinstall must not happen here |
+| `/etc/rc.d/S98controller-agent-reinstall` | the reinstall init script's enabled-state symlink, kept across `sysupgrade` so the script still runs on the first boot after the flash |
 
 ## Lifecycle
 
@@ -149,8 +149,9 @@ the reboot.
 After the flash, the reinstall init script `/etc/init.d/controller-agent-reinstall` (kept via `keep.d`, `START=98`,
 after the network) runs `apk update && apk add controller-agent~<compat>` (falling back to the unpinned
 `apk add controller-agent` if the pin does not resolve) - the kept UCI config + certs make it reconnect as the same
-device. The `/etc/uci-defaults/zz-controller-agent-reinstall` hook only re-enables that init script (its `/etc/rc.d/`
-symlink is not kept), because `uci-defaults` runs in `preinit`, before the network is up.
+device. The reinstall init script is kept **with** its `/etc/rc.d/` enabled-state symlink (so it still runs on the first
+boot after the flash); a `uci-defaults` hook would not work — it runs in `preinit`, before the network is up, and
+`default_postinst` deletes `/etc/uci-defaults/` scripts at package-install time anyway.
 
 </details>
 

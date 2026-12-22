@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=controller-agent
-PKG_VERSION:=1.3.3
+PKG_VERSION:=1.3.4
 PKG_RELEASE:=1
 
 include $(INCLUDE_DIR)/package.mk
@@ -31,7 +31,6 @@ define Package/controller-agent/install
 	$(INSTALL_DIR) $(1)/usr/lib/controller-agent
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_DIR) $(1)/etc/config
-	$(INSTALL_DIR) $(1)/etc/uci-defaults
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 
 	$(INSTALL_BIN) ./files/usr/sbin/controller-agent.lua $(1)/usr/sbin/controller-agent.lua
@@ -42,7 +41,6 @@ define Package/controller-agent/install
 	$(INSTALL_BIN) ./files/etc/init.d/controller-agent $(1)/etc/init.d/controller-agent
 	$(INSTALL_BIN) ./files/etc/init.d/controller-agent-reinstall $(1)/etc/init.d/controller-agent-reinstall
 	$(INSTALL_DATA) ./files/etc/config/controller-agent $(1)/etc/config/controller-agent
-	$(INSTALL_BIN) ./files/etc/uci-defaults/zz-controller-agent-reinstall $(1)/etc/uci-defaults/zz-controller-agent-reinstall
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/controller-agent $(1)/lib/upgrade/keep.d/controller-agent
 
 	echo "$(PKG_VERSION)" > $(1)/usr/lib/controller-agent/version

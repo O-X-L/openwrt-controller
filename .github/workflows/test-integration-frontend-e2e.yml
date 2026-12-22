@@ -25,6 +25,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/backend/go.mod
+          cache-dependency-path: server/backend/go.sum
+
+      # dev/certs is gitignored - generate the dev PKI the api container
+      # bind-mounts (ca/subca/api certs + the clients dir), otherwise Docker
+      # creates directories at those mount targets and the controller can't start.
+      - name: Generate dev PKI
+        working-directory: server/backend
+        run: go run ./cmd/devcerts -dir ../../dev/certs
+
       - name: Run WebUI E2E tests
         env:
           DEV_BUILD_NETWORK: default

@@ -278,8 +278,9 @@ is served with a self-signed/internal CA.
 
 `sysupgrade` keeps the agent's configuration and certificates (agent 1.1.1 and later), but not the package itself.
 The package also ships a reinstall init script (`/etc/init.d/controller-agent-reinstall`, kept across `sysupgrade`
-via `/lib/upgrade/keep.d/controller-agent`) that runs after the network is up (a `uci-defaults` hook
-`/etc/uci-defaults/zz-controller-agent-reinstall` only re-enables it) and reinstalls the agent automatically -
+via `/lib/upgrade/keep.d/controller-agent` together with its `/etc/rc.d/` enabled-state symlink) that runs after the
+network is up (a `uci-defaults` hook would run in `preinit`, before the network, and is deleted at package-install
+time anyway) and reinstalls the agent automatically -
 `apk update && apk add controller-agent~<compat>` - so it reconnects as the same device with no new onboarding. (The
 repo's CA cert survives in `/etc/ssl/certs/ca-certificates.crt`, which the agent package keeps across `sysupgrade`.)
 

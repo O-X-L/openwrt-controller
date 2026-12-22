@@ -256,7 +256,7 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
              /etc/controller-agent/certs/client.key /etc/apk/keys/controller-agent.pem \
              /etc/apk/repositories.d/controller-agent.list \
              /etc/init.d/controller-agent-reinstall \
-             /etc/uci-defaults/zz-controller-agent-reinstall; do
+             /etc/rc.d/S98controller-agent-reinstall; do
       grep -qx "$f" /tmp/keep || { echo "FAIL: sysupgrade would not keep $f:"; cat /tmp/keep; exit 1; }
     done
     # /etc/apk/world must NOT be kept: its stale base-files/kernel pins from the
