@@ -123,8 +123,13 @@ func recordFirmwareVersionFromHeartbeat(store *db.DataStore, connectID, version 
 		if err := store.Device.UpdateDeviceFirmwareVersion(d.ID, version); err != nil {
 			slog.Error("mqttservice: failed to store firmware version", "device_id", d.ID, "version", version, "error", err)
 		}
+		// Only a version *change* proves the device rebooted (the agent reads
+		// `fw` once at startup), so only then resolve the open upgrade task.
+		// Heartbeats that keep reporting the pre-upgrade version while the
+		// device is still flashing must not be read as "came back on the wrong
+		// version" and mark it failed.
+		closeUpgradeTaskIfDone(store, d.ID, version)
 	}
-	closeUpgradeTaskIfDone(store, d.ID, version)
 }
 
 // closeUpgradeTaskIfDone resolves a device's open system_upgrade task once its

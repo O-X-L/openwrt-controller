@@ -79,24 +79,25 @@ func startBackgroundJobs(store *db.DataStore, publisher mqttservice.Publisher) (
 	return sched, cleanupRunner
 }
 
-// startAPIServers starts the API/WebUI HTTPS listener and - only when a
-// custom/local apk repository is configured (OWC_REPO_URL via env, or a
-// repo_url DB override) - the repo-file HTTPS listener (both reuse the same
-// server certificate). It returns them for run's shutdown step; the repo
-// server is nil when no custom repo is configured, since the listener only
-// exists to serve a self-hosted repository's static files (a default setup
-// onboards devices straight from the public mirror and needs no listener).
-// Each Serve* call starts in the background and returns immediately; a
-// bind/TLS error makes the process exit from inside those goroutines (see
-// apiserver.Serve / ServeRepo).
-func startAPIServers(store *db.DataStore, ca *pki.CA, clientCertDir, rootCACertPEM string, publisher mqttservice.Publisher) (*http.Server, *http.Server) {
+// startAPIServers starts the three HTTPS listeners - the admin API/WebUI, the
+// dedicated device-facing firmware-download listener (always on), and - only
+// when a custom/local apk repository is configured (OWC_REPO_URL via env, or a
+// repo_url DB override) - the repo-file listener. All three reuse the same
+// server certificate. It returns them for run's shutdown step; the repo server
+// is nil when no custom repo is configured. Each Serve* call starts in the
+// background and returns immediately; a bind/TLS error makes the process exit
+// from inside those goroutines (see apiserver.Serve / ServeRepo /
+// ServeFirmwareDownload).
+func startAPIServers(store *db.DataStore, ca *pki.CA, clientCertDir, rootCACertPEM string, publisher mqttservice.Publisher) (*http.Server, *http.Server, *http.Server) {
 	apiSrv := apiserver.NewServer(store, ca, clientCertDir, rootCACertPEM, publisher)
 	httpSrv := apiSrv.Serve(config.GetWebListener(), config.GetTLSCert(), config.GetTLSKey())
+
+	firmwareSrv := apiserver.ServeFirmwareDownload(config.GetFirmwareListener(), config.GetTLSCert(), config.GetTLSKey(), store)
 
 	var repoSrv *http.Server
 	if db.IsRepoURLConfigured(store.GlobalSystemSettings) {
 		repoSrv = apiserver.ServeRepo(config.GetRepoListener(), config.GetTLSCert(), config.GetTLSKey(), config.GetRepoDir())
 	}
 
-	return httpSrv, repoSrv
+	return httpSrv, firmwareSrv, repoSrv
 }

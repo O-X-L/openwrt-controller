@@ -96,6 +96,11 @@ const (
 	// FirmwareDownloadTokenTTL is how long an issued single-use firmware
 	// download token stays valid.
 	FirmwareDownloadTokenTTL = 15 * time.Minute
+
+	// FIRMWARE_DOWNLOAD_URL_PATH is the URL path, on the dedicated device-facing
+	// firmware listener, under which devices fetch cached firmware images (the
+	// single-use token is appended after it).
+	FIRMWARE_DOWNLOAD_URL_PATH = "/fwdl/"
 )
 
 // TASK_STATUSES_IN_PROGRESS is every status a task can hold before it

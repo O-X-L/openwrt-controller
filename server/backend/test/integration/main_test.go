@@ -203,6 +203,7 @@ func setupStack(t *testing.T, driver string) (apiURL, mqttAddr string, clientTLS
 		SSHSettings:          &db.DefaultDeviceSSHSettingsStore{DB: gormDB},
 		WirelessSettings:     &db.DefaultDeviceWirelessSettingsStore{DB: gormDB},
 		OnlineTransition:     &db.DefaultOnlineTransitionStore{DB: gormDB},
+		FirmwareImage:        &db.DefaultFirmwareImageStore{DB: gormDB},
 	}
 
 	// Create the admin user's API token this suite's HTTP client uses. The
@@ -397,6 +398,39 @@ func (a *simulatedAgent) respondToMonitoringTasks(connectID string) {
 func (a *simulatedAgent) publishHeartbeat(connectID string, uptime int64) {
 	payload, _ := json.Marshal(types.AgentHeartbeat{Type: "heartbeat", Uptime: uptime, Mem: map[string]any{"total": 65536}})
 	a.client.Publish(config.MQTT_TOPIC_PREFIX+connectID+config.MQTT_TOPIC_TX_HEARTBEAT, 0, false, payload)
+}
+
+// publishFirmwareHeartbeat publishes a heartbeat that also carries the device's
+// firmware version (`fw`) - the signal the server uses to close an in-flight
+// firmware-upgrade task once the device reconnects on the target version.
+func (a *simulatedAgent) publishFirmwareHeartbeat(connectID, firmwareVersion string) {
+	payload, _ := json.Marshal(types.AgentHeartbeat{
+		Type: "heartbeat", Uptime: 1, Mem: map[string]any{"total": 65536}, FirmwareVersion: firmwareVersion,
+	})
+	a.client.Publish(config.MQTT_TOPIC_PREFIX+connectID+config.MQTT_TOPIC_TX_HEARTBEAT, 0, false, payload)
+}
+
+// respondToUpgradeTasks reacts to rx/upgrade messages the way the real agent's
+// handle_system_upgrade does: it walks the event sequence (rcv -> start ->
+// preflight -> apply) over tx/upgrade_response, so the server's
+// HandleUpgradeResponse advances the task to "upgrading" - the status it holds
+// until the device reconnects on the target firmware version.
+func (a *simulatedAgent) respondToUpgradeTasks(connectID string) {
+	topic := config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_UPGRADE
+	a.client.Subscribe(topic, 1, func(_ mqtt_client.Client, msg mqtt_client.Message) {
+		var payload types.AgentSystemUpgradePayload
+		if err := json.Unmarshal(msg.Payload(), &payload); err != nil {
+			return
+		}
+		for _, event := range []string{"rcv", "start", "preflight", "apply"} {
+			resp := map[string]any{"id": payload.ID, "event": event}
+			if event == "preflight" {
+				resp["result"] = "ok"
+			}
+			b, _ := json.Marshal(resp)
+			a.client.Publish(config.MQTT_TOPIC_PREFIX+connectID+config.MQTT_TOPIC_TX_UPGRADE_RESPONSE, 1, false, b)
+		}
+	})
 }
 
 func (a *simulatedAgent) disconnect() {

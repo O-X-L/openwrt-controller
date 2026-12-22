@@ -23,6 +23,13 @@ type OpenWRTModel struct {
 	// firmware-details for the model - can be found in the model-specific direct-link at https://firmware-selector.openwrt.org/
 	FirmwarePlatform string
 	FirmwareID       string
+	// CompatVersion is OpenWrt's compat_version: an image declares one, and
+	// `sysupgrade` refuses to flash it when it differs from the device's
+	// current /etc/config/system value (unless forced), guarding a "major
+	// image change" where keeping the config would break the device. Set only
+	// on models whose images need it, and rendered into the system config
+	// template so a firmware upgrade to a matching image is accepted.
+	CompatVersion string
 }
 
 // Manufacturers indexes every supported model by manufacturer - each

@@ -78,6 +78,24 @@ Minimal Go backend for the OpenWRT Controller described in the root
   `queued` (not lost) and the response says so (`202` instead of `201`).
   Every `tx/task_response` / `tx/config_response` message updates the
   task's status and appends to its event log (`GET /api/tasks/{task_id}`).
+* **Firmware upgrades** (`POST /api/devices/{id}/upgrade`, kind
+  `system_upgrade`, topic `rx/upgrade`): the operator picks a cached firmware
+  image (the WebUI's Firmware tab, or the `internal/firmwareimage` registry
+  fed by `POST /api/firmware-images/fetch` / `/upload`). The handler re-verifies
+  the cached file's sha256, issues a single-use download token, and publishes
+  `{url, sha256, size_bytes, target_version, keep_config}` to the device. The
+  device downloads the image from the controller, verifies it, runs
+  `sysupgrade -T` and flashes it; the task transitions `queued → dispatched →
+  received → started → upgrading`, and - because `sysupgrade` kills the agent -
+  is *finished* by `mqttservice` only once the device reconnects and its
+  heartbeat reports a *changed* `fw` (the agent reads `fw` once at startup, so a
+  change proves the reboot happened): `finished` on the target version, `failed`
+  on any other, or `timed_out` after the 10-minute sweep. A heartbeat still
+  carrying the pre-upgrade version while the device is flashing does not resolve
+  the task. The download is served on a dedicated,
+  device-facing HTTPS listener (`OWC_FIRMWARE_LISTENER`, default `0.0.0.0:8445`)
+  that serves nothing but the tokenized `GET /fwdl/{token}`, so
+  devices never touch the admin API/WebUI.
 * **Device monitoring** (Vision.md's "Gathering device-stats"):
   `internal/scheduler.Scheduler` dispatches every `internal/monitor.Tasks`
   entry (`cpu-load` -> `cat /proc/loadavg`, `ram-usage` -> `cat /proc/meminfo

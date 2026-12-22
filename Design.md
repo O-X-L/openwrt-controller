@@ -51,7 +51,16 @@ There are different categories of messages that are handled differently by the c
 
 * handle_config_update
 * handle_generic_task
-* handle_system_upgrade (to be implemented)
+* handle_system_upgrade: downloads a firmware image from the controller (a
+  dedicated device-facing HTTPS listener), verifies its sha256, runs
+  `sysupgrade -T` to check compatibility/config-keepability, then flashes it
+  (logging one line to the device system log first). Because `sysupgrade` kills
+  the agent, the task is *not* finished by the agent but by the controller
+  observing the device reconnect with a *changed* `fw` version (the agent reads
+  `fw` once at startup, so a change proves the reboot happened): `finished` on
+  the target version, `failed` otherwise. The image is cached on the controller
+  (firmware-selector fetch or operator upload) and pushed to the device via a
+  single-use download token.
 * handle_reboot: implemented as a generic task running `reboot` (`POST /api/devices/{id}/reboot`); whether it worked is judged from the heartbeat uptime
 
 The client also sends a heartbeat-status to the server every few seconds. See: mqtt_heartbeat_loop

@@ -41,13 +41,14 @@ ENV OWC_WEB_LISTENER=0.0.0.0:8443 \
     OWC_TLS_ENABLED=true \
     OWC_MQTT_LISTENER=0.0.0.0:8883 \
     OWC_REPO_LISTENER=0.0.0.0:8444 \
+    OWC_FIRMWARE_LISTENER=0.0.0.0:8445 \
     OWC_DEVICE_CONTROLLER_PORT=8883 \
     OWC_DB_DRIVER=sqlite \
     OWC_PATH_DATA=/data \
     OWC_PATH_APKREPO=/var/www/openwrt_controller_repo/ \
     OWC_CONTAINERIZED=1
-VOLUME /data /var/www/openwrt_controller_repo
-EXPOSE 8443 8444 8883
+
+EXPOSE 8443 8444 8445 8883
 USER controllersvc
 HEALTHCHECK --interval=30s --timeout=3s --start-period=20s CMD nc -z 127.0.0.1 8443 || exit 1
 ENTRYPOINT ["/usr/local/bin/controller"]

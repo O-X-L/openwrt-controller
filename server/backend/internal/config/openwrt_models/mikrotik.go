@@ -20,6 +20,7 @@ var (
 			Wifi5GDevicePath: "platform/soc/a800000.wifi",
 			FirmwarePlatform: "ipq40xx/mikrotik",
 			FirmwareID:       "mikrotik_wap-ac",
+			CompatVersion:    "1.1",
 		},
 	}
 )

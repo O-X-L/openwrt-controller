@@ -120,3 +120,24 @@ function test_case_6_orphaned_staged_files_purged() {
 	[ ! -f "$OLD_FILE" ] && [ -f "$FRESH_FILE" ]
 	print_result $? "6 | Orphaned staged file is removed, a fresh one is kept"
 }
+
+function test_case_7_orphaned_firmware_image_purged() {
+	# -------------------------------------------------------------
+	# Test 7: A firmware image older than 60 min is removed, a fresh one kept
+	# -------------------------------------------------------------
+        echo "=> [TEST] 7"
+	TASK_DIR="${TEST_DIR}/test_7_tasks"
+	BACKUP_DIR="${TEST_DIR}/test_7_backups"
+	mkdir -p "$TASK_DIR" "$BACKUP_DIR"
+
+	OLD_IMG="${TEST_DIR}/test_7_firmware_old.bin"
+	FRESH_IMG="${TEST_DIR}/test_7_firmware_fresh.bin"
+	touch -d "@$(( $(date +%s) - 2 * 3600 ))" "$OLD_IMG"
+	touch "$FRESH_IMG"
+
+	TASK_DIR="$TASK_DIR" BACKUP_DIR="$BACKUP_DIR" UPGRADE_IMAGE_PATH="$OLD_IMG" "$CLEANUP"
+	TASK_DIR="$TASK_DIR" BACKUP_DIR="$BACKUP_DIR" UPGRADE_IMAGE_PATH="$FRESH_IMG" "$CLEANUP"
+
+	[ ! -f "$OLD_IMG" ] && [ -f "$FRESH_IMG" ]
+	print_result $? "7 | Orphaned firmware image is removed, a fresh one is kept"
+}

@@ -1,6 +1,7 @@
 // Package firmwareimage resolves the official OpenWrt sysupgrade image for a
 // model (from the release's profiles.json) and stores images on the
-// controller's data volume (content-addressed by sha256).
+// controller's data volume (content-addressed by sha256) - the server half of
+// the firmware-image cache.
 package firmwareimage
 
 import (

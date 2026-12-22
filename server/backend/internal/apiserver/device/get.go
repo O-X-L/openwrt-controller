@@ -37,6 +37,7 @@ func HandleGet(store *db.DataStore) http.HandlerFunc {
 		withIPs := []types.Device{e}
 		attachStaticIPs(store, withIPs)
 		attachWifiClientCounts(store, withIPs)
+		attachActiveTasks(store, withIPs)
 		e = withIPs[0]
 		renderer := deviceconfig.NewRenderer(store)
 		e.ConfigStatus = renderer.Status(e)

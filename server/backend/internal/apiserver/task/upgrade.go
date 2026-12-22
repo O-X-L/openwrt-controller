@@ -18,10 +18,10 @@ import (
 	"controller/internal/util"
 )
 
-// HandleUpgrade dispatches a handle_system_upgrade message: flashes
-// a cached firmware image onto a device. The image is re-verified
-// against its stored sha256 before dispatch, and the device is handed a single-use
-// download token to fetch it from the controller.
+// HandleUpgrade dispatches a handle_system_upgrade message: flashes a cached
+// firmware image onto a device. The image is re-verified against its stored
+// sha256 before dispatch, and the device is handed a single-use download token
+// to fetch it from the controller.
 func HandleUpgrade(store *db.DataStore, v *validator.Validate, publisher mqttservice.Publisher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		deviceID, err := httputil.IntPathValue(r, "id")
@@ -59,6 +59,19 @@ func HandleUpgrade(store *db.DataStore, v *validator.Validate, publisher mqttser
 			return
 		}
 
+		// Refuse a second upgrade while one is already in flight (queued through
+		// "upgrading") - the agent only accepts one at a time anyway.
+		active, err := store.Task.HasActiveTaskOfKind(deviceID, config.TASK_KIND_SYSTEM_UPGRADE)
+		if err != nil {
+			slog.Error("failed to check for an active upgrade", "device_id", deviceID, "error", err)
+			http.Error(w, "Failed to dispatch upgrade", http.StatusInternalServerError)
+			return
+		}
+		if active {
+			http.Error(w, "A firmware upgrade is already in progress for this device", http.StatusConflict)
+			return
+		}
+
 		img, err := store.FirmwareImage.GetFirmwareImageByID(req.ImageID)
 		if errors.Is(err, db.ErrNotFound) {
 			http.Error(w, "Firmware image not found", http.StatusNotFound)
@@ -93,7 +106,7 @@ func HandleUpgrade(store *db.DataStore, v *validator.Validate, publisher mqttser
 		taskID := util.GenerateHexID(8)
 		payload := types.AgentSystemUpgradePayload{
 			ID:            taskID,
-			URL:           config.GetDeviceFirmwareDownloadBaseURL() + "/a/firmware/download/" + token,
+			URL:           config.GetDeviceFirmwareDownloadBaseURL() + config.FIRMWARE_DOWNLOAD_URL_PATH + token,
 			SHA256:        img.SHA256,
 			SizeBytes:     img.SizeBytes,
 			TargetVersion: img.Version,

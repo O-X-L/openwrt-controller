@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	actionLockReason,
 	applyBlockedReason,
 	connectionBlockedReason,
 	connectionState,
@@ -68,6 +69,20 @@ test('upgrade is blocked for unmanaged and offline devices, with a reason', () =
 	assert.match(upgradeBlockedReason({ online: false }, NOW), /hardware model/);
 	assert.equal(upgradeBlockedReason({ model: 'm', online: false }, NOW), 'Device is offline');
 	assert.equal(upgradeBlockedReason({ model: 'm', online: true }, NOW), '');
+});
+
+test('an active reboot/upgrade task locks every action, whatever the connection state', () => {
+	assert.equal(actionLockReason({}), '');
+	assert.match(actionLockReason({ active_task: 'reboot' }), /Reboot in progress/);
+	assert.match(actionLockReason({ active_task: 'upgrade' }), /upgrade in progress/);
+
+	const managed = { model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff' };
+	for (const active of [{ active_task: 'reboot' }, { active_task: 'upgrade' }] as const) {
+		// even an online device is locked, and the lock reason wins over "offline"
+		assert.equal(rebootBlockedReason({ ...active, online: true }, NOW), actionLockReason(active), 'reboot');
+		assert.equal(applyBlockedReason({ ...managed, ...active, online: true }, NOW), actionLockReason(active), 'apply');
+		assert.equal(upgradeBlockedReason({ ...managed, ...active, online: true }, NOW), actionLockReason(active), 'upgrade');
+	}
 });
 
 // The badge (connectionState), the uptime display (isOnline) and the action

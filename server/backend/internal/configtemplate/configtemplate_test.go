@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"controller/internal/config/openwrt_models"
 	"controller/internal/types"
 )
 
@@ -23,7 +24,7 @@ func TestRenderAllCasesSucceeds(t *testing.T) {
 			if _, err := RenderNetwork(c.Model, c.NetworkSettings, testMAC); err != nil {
 				t.Errorf("network: %v", err)
 			}
-			if _, err := RenderSystem(7, c.Name, "ap", c.SystemSettings); err != nil {
+			if _, err := RenderSystem(7, c.Name, c.Model, c.SystemSettings); err != nil {
 				t.Errorf("system: %v", err)
 			}
 			if _, err := RenderWireless(c.Model, c.WirelessSettings); err != nil {
@@ -126,7 +127,7 @@ func TestRenderWirelessRespectsExplicitFalseOverPointerDefault(t *testing.T) {
 }
 
 func TestRenderSystemIncludesDeviceIdentity(t *testing.T) {
-	out, err := RenderSystem(42, "router-1", "ap", sharedSystemSettings)
+	out, err := RenderSystem(42, "router-1", mustLookupModel("OWRT-Controller Test AP (DSA, 1 NIC)"), sharedSystemSettings)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -135,6 +136,29 @@ func TestRenderSystemIncludesDeviceIdentity(t *testing.T) {
 	}
 	if !strings.Contains(out, "option description 'Agent #42: router-1'") {
 		t.Errorf("expected the device ID and name in the description, got:\n%s", out)
+	}
+}
+
+// A model's CompatVersion (set only on the few models whose images declare a
+// compat_version) must land in /etc/config/system as `option compat_version`,
+// otherwise `sysupgrade` refuses to flash those devices. Models without one
+// must not emit the option at all (OpenWrt treats a missing option as its
+// default, so an empty line would be noise).
+func TestRenderSystemCompatVersion(t *testing.T) {
+	withCompat, err := RenderSystem(1, "wap-ac", openwrt_models.OpenWRTModel{AP: true, CompatVersion: "1.1"}, sharedSystemSettings)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !strings.Contains(withCompat, "option compat_version '1.1'") {
+		t.Errorf("expected the model's compat_version, got:\n%s", withCompat)
+	}
+
+	withoutCompat, err := RenderSystem(2, "ap", openwrt_models.OpenWRTModel{AP: true}, sharedSystemSettings)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if strings.Contains(withoutCompat, "compat_version") {
+		t.Errorf("expected no compat_version for a model without one, got:\n%s", withoutCompat)
 	}
 }
 
@@ -384,7 +408,7 @@ func TestRenderWirelessReferencesVLANByUID(t *testing.T) {
 func TestRenderEscapesUserTextInUCIValues(t *testing.T) {
 	evil := "x'\n\toption ttylogin '0"
 	sys := types.EffectiveDeviceSystemSettings{Timezone: "UTC", TimezoneName: "UTC", Timeservers: []string{"a.example"}}
-	out, err := RenderSystem(1, evil, "ap", sys)
+	out, err := RenderSystem(1, evil, mustLookupModel("OWRT-Controller Test AP (DSA, 1 NIC)"), sys)
 	if err != nil {
 		t.Fatal(err)
 	}

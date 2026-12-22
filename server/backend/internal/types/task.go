@@ -77,8 +77,8 @@ type AgentApkPinPayload struct {
 }
 
 // AgentSystemUpgradePayload is published to <connect_id>/rx/upgrade - the
-// handle_system_upgrade message. The agent
-// downloads URL (from the controller), verifies SHA256 and runs sysupgrade.
+// handle_system_upgrade message. The agent downloads URL (from the controller),
+// verifies SHA256 and runs sysupgrade.
 type AgentSystemUpgradePayload struct {
 	ID            string `json:"id"`
 	URL           string `json:"url"`

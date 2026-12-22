@@ -10,6 +10,10 @@
 TASK_DIR="${TASK_DIR:-/etc/controller-agent/tasks}"
 BACKUP_DIR="${BACKUP_DIR:-/etc/controller-agent/config_backup}"
 STAGING_DIR="${STAGING_DIR:-/etc/controller-agent/staging}"
+# The firmware image the upgrade handler downloads to (controller-agent.lua's
+# UPGRADE_IMAGE_PATH). On abort the agent removes it itself; this only catches
+# a download interrupted by a crash/kill -9, when that path was never reached.
+UPGRADE_IMAGE_PATH="${UPGRADE_IMAGE_PATH:-/tmp/firmware-upgrade.bin}"
 
 # A real task never takes anywhere near this long (COMMAND_TIMEOUT_SEC=1800s/
 # 30min max, CONFIG_LOCK_TIMEOUT_MIN=60min for a stuck config lock) - a
@@ -28,6 +32,11 @@ TASK_MAX_AGE_MIN="${TASK_MAX_AGE_MIN:-1440}" # 1 day
 # A staged file only exists between its write and its rename (moments) - one
 # older than this was left by an interrupted config-update.
 STAGING_MAX_AGE_MIN="${STAGING_MAX_AGE_MIN:-60}"
+
+# A firmware download is bounded by the server's 10-minute upgrade timeout, so
+# an image file older than this can only be a partial download left by an
+# interrupted run (the agent removes it on any normal abort).
+FIRMWARE_IMAGE_MAX_AGE_MIN="${FIRMWARE_IMAGE_MAX_AGE_MIN:-60}"
 
 BACKUP_COUNT_THRESHOLD="${BACKUP_COUNT_THRESHOLD:-30}"
 BACKUP_MAX_AGE_FROM_NEWEST_MIN="${BACKUP_MAX_AGE_FROM_NEWEST_MIN:-30}"
@@ -93,6 +102,18 @@ cleanup_staged_files() {
     done
 }
 
+cleanup_firmware_image() {
+    local dir
+    dir="$(dirname "$UPGRADE_IMAGE_PATH")"
+    [ -d "$dir" ] || return 0
+
+    find "$dir" -maxdepth 1 -type f -name "$(basename "$UPGRADE_IMAGE_PATH")" -mmin "+${FIRMWARE_IMAGE_MAX_AGE_MIN}" 2>/dev/null | while IFS= read -r f; do
+        echo "controller-agent-cleanup: removing orphaned firmware image: $f"
+        rm -f "$f"
+    done
+}
+
 cleanup_task_files
 cleanup_config_backups
 cleanup_staged_files
+cleanup_firmware_image

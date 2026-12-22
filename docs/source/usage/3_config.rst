@@ -117,6 +117,19 @@ API, TLS & PKI
     server certificate. Default: ``0.0.0.0:8444``. Only relevant when running
     a :ref:`local apk-repository <usage_local_apk_repo>`.
 
+**OWC_FIRMWARE_LISTENER**
+    Address of the dedicated, device-facing HTTPS listener that serves cached
+    firmware images (only the tokenized ``GET /fwdl/{token}``).
+    Devices never reach the admin API/WebUI - this minimal listener is the only
+    HTTP surface a device touches. Default: ``0.0.0.0:8445``.
+
+**OWC_DEVICE_CONTROLLER_FIRMWARE_PORT**
+    The port devices use to reach the controller's firmware-download endpoint
+    (i.e. the port the ``OWC_FIRMWARE_LISTENER`` listener is exposed on from the
+    device's point of view). Defaults to ``OWC_FIRMWARE_LISTENER``'s port; set it
+    when a reverse-proxy fronts the controller on a different port (the listen
+    port and the endpoint port can then differ).
+
 **OWC_TLS_ENABLED**
     ``1``/``true`` serves the API over HTTPS; anything else serves plain HTTP.
     Default: enabled. MQTT is always encrypted even if this is set to false!

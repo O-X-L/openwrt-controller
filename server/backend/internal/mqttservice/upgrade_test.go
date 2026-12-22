@@ -124,3 +124,29 @@ func TestCloseUpgradeTaskNoOpWithoutOpenTask(t *testing.T) {
 		t.Error("expected no status update without an open upgrade task")
 	}
 }
+
+// A heartbeat that keeps reporting the pre-upgrade version while the device is
+// still flashing (the agent reads `fw` once at startup, so it only changes
+// after the reboot) must not resolve the open upgrade task - otherwise the
+// still-flashing device is wrongly marked "failed".
+func TestRecordFirmwareVersionIgnoresUnchangedVersionWhileFlashing(t *testing.T) {
+	task, _ := json.Marshal(types.AgentSystemUpgradePayload{ID: "t1", TargetVersion: "25.12.6"})
+	statusSet := false
+	store := &db.DataStore{
+		Device: &db.TestMockDeviceStore{
+			GetDeviceByConnectIDFunc: func(string) (types.Device, error) {
+				return types.Device{ID: 42, FirmwareVersion: "25.12.5"}, nil
+			},
+		},
+		Task: &db.TestMockTaskStore{
+			GetOpenUpgradeTaskFunc: func(int) (types.Task, error) {
+				return types.Task{TaskID: "t1", Kind: config.TASK_KIND_SYSTEM_UPGRADE, PayloadJSON: string(task)}, nil
+			},
+			SetTaskStatusFunc: func(taskID string, status string) error { statusSet = true; return nil },
+		},
+	}
+	recordFirmwareVersionFromHeartbeat(store, "abc", "25.12.5")
+	if statusSet {
+		t.Error("a heartbeat reporting the unchanged (pre-upgrade) version must not close the task")
+	}
+}

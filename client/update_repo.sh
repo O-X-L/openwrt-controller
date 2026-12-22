@@ -22,7 +22,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-apk update >/dev/null
+apk update >/dev/null 2>&1 || true
 apk add $TRANSIENT_PKGS >/dev/null
 
 if [ -n "${REPO_CERT_B64:-}" ]; then

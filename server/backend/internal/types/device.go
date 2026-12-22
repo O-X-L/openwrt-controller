@@ -130,6 +130,11 @@ type Device struct {
 	// expects (internal/agent.Classify) - computed on read. Empty = unknown.
 	AgentStatus string `json:"agent_status,omitempty" gorm:"-"`
 
+	// ActiveTask is the kind of an in-flight reboot/upgrade task ("upgrade" /
+	// "reboot") - computed on read, never stored. The WebUI greys out a device's
+	// action buttons while it is set. Empty = none.
+	ActiveTask string `json:"active_task,omitempty" gorm:"-"`
+
 	// WifiClientCount is the number of clients in the most recent wifi-clients sample -
 	// computed on read, never stored. nil until the task has run; "0" via a presence row.
 	WifiClientCount *int `json:"wifi_client_count,omitempty" gorm:"-"`

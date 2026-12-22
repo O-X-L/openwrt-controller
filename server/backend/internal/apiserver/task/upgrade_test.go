@@ -91,7 +91,7 @@ func TestHandleUpgradeDispatchesWithDownloadToken(t *testing.T) {
 	if p.SHA256 != sum || p.TargetVersion != "25.12.6" || p.SizeBytes != 13 || !p.KeepConfig {
 		t.Errorf("unexpected payload: %+v", p)
 	}
-	if createdToken == "" || !strings.Contains(p.URL, "/a/firmware/download/"+createdToken) {
+	if createdToken == "" || !strings.Contains(p.URL, config.FIRMWARE_DOWNLOAD_URL_PATH+createdToken) {
 		t.Errorf("expected the payload URL to embed the issued token, got %q (token %q)", p.URL, createdToken)
 	}
 	if len(pub.calls) != 1 || pub.calls[0] != "abc123|"+config.TASK_KIND_SYSTEM_UPGRADE {
@@ -128,6 +128,20 @@ func TestHandleUpgradeRejectsModelMismatch(t *testing.T) {
 	store, _ := upgradeStore(t, &m, types.FirmwareImage{ID: 7, Model: "some other model", SHA256: sum, FilePath: path})
 	if rec := doUpgrade(store, &mockPublisher{}, `{"image_id":7}`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("expected 400, got %d", rec.Code)
+	}
+}
+
+func TestHandleUpgradeRejectsActiveUpgrade(t *testing.T) {
+	m := upgradeModel
+	path, sum := writeImage(t, "x")
+	store, _ := upgradeStore(t, &m, types.FirmwareImage{ID: 7, Model: m, SHA256: sum, FilePath: path})
+	store.Task = &db.TestMockTaskStore{
+		HasActiveTaskOfKindFunc: func(deviceID int, kind string) (bool, error) {
+			return kind == config.TASK_KIND_SYSTEM_UPGRADE, nil
+		},
+	}
+	if rec := doUpgrade(store, &mockPublisher{}, `{"image_id":7}`); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight upgrade, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

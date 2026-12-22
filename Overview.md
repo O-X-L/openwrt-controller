@@ -211,11 +211,14 @@ Run everything: `dev/docker-compose.yml` (see "Run (dev)" in
 ## State of things (see CHANGELOG.md for detail)
 
 **Done:** client agent (LUA, fully implemented + unit-tested); Go backend
-(devices/onboarding/PKI, generic-task + config-update dispatch, heartbeat
-ingestion, task status tracking, unit + integration tests, full stack
-containerized); DB-backed API-token + session auth; a
-first WebUI (see `server/frontend/` above) covering
-devices, groups, General settings, and global system settings.
+(devices/onboarding/PKI, generic-task + config-update + firmware-upgrade
+dispatch, heartbeat ingestion, task status tracking, unit + integration tests,
+full stack containerized); a controller-side firmware-image registry
+(fetch-from-firmware-selector / upload, cached + sha256-verified, served to
+devices over a dedicated device-facing HTTPS listener); the firstboot reinstall
+hook that brings the agent back after `sysupgrade`; DB-backed API-token +
+session auth; a first WebUI (see `server/frontend/` above) covering devices,
+groups, General settings, global system settings, and the Firmware tab.
 
 **Not done / known gaps:**
 * The WebUI has the group-level network, wireless, system and SSH forms and the

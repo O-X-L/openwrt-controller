@@ -259,13 +259,16 @@ apk upgrade controller-agent
 ### After a firmware upgrade
 
 `sysupgrade` keeps the agent's configuration and certificates (agent 1.1.1 and later), but not the package itself.
-Reinstall it on the device and it reconnects as the same device - no new onboarding:
+The package also ships a first-boot hook (`/etc/uci-defaults/zz-controller-agent-reinstall`, kept across `sysupgrade`
+via `/lib/upgrade/keep.d/controller-agent`) that waits for the network and reinstalls the agent automatically -
+`apk update && apk add controller-agent~<compat>` - so it reconnects as the same device with no new onboarding. (The
+repo's CA cert survives in `/etc/ssl/certs/ca-certificates.crt`, which the agent package keeps across `sysupgrade`.)
+
+If that hook can't reach the repository (e.g. no internet), reinstall manually:
 
 ```sh
 apk update && apk add controller-agent
 ```
-
-(The repo's CA cert survives in `/etc/ssl/certs/ca-certificates.crt`, which the agent package keeps across `sysupgrade`.)
 
 Without the internet (manual onboarding above), copy the `.apk` over again and `apk add /tmp/controller-agent-<VERSION>.apk`.
 

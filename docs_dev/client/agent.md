@@ -15,7 +15,7 @@ matching section first.
 | `controller-agent.lua` | `/usr/sbin/` | the agent's logic (this document) |
 | `controller-agent-mqtt.lua` | `/usr/lib/lua/5.4/` | the only file that talks to lua-eco: MQTT/TLS, reconnect, offline queue, watchdogs |
 | `controller-agent-json.lua` | `/usr/lib/lua/5.4/` | lua-cjson adapter (see [JSON](#json)) |
-| `controller-agent-cleanup.sh` | `/usr/sbin/` | hourly cron safety net purging orphaned task files / config backups / staged files |
+| `controller-agent-cleanup.sh` | `/usr/sbin/` | hourly cron safety net purging orphaned task files / config backups / staged files / a partial firmware image |
 
 The agent runs as `eco /usr/sbin/controller-agent.lua` (the init script's procd command): lua-eco's own Lua 5.4
 interpreter, **not** the system's Lua 5.1. The modules live where that interpreter looks for them by default, so no
@@ -255,11 +255,11 @@ Backup names flatten the target path with `%`: `/etc/config/network` -> `%etc%co
 ## System upgrade (`/rx/upgrade`)
 
 Payload `{id, url, sha256, size_bytes, target_version, keep_config}`. This is
-`handle_system_upgrade` - the firmware-upgrade task.
-The agent downloads the image from the controller,
-verifies it, and runs `sysupgrade`; because `sysupgrade` kills the agent, the
-task is not *finished* by the agent but by the controller observing the device
-come back on the target firmware version (via the heartbeat's `fw`, see
+`handle_system_upgrade` - the firmware-upgrade task. The agent downloads the
+image from the controller, verifies it, and runs `sysupgrade`; because
+`sysupgrade` kills the agent, the task is not *finished* by the agent but by the
+controller observing the device come back on the target firmware version (via
+the heartbeat's `fw`, see
 [MQTT callbacks and heartbeat](#mqtt-callbacks-and-heartbeat)).
 
 The steps, each reported over `tx/upgrade_response` with an `event` so the
@@ -295,10 +295,15 @@ controller can track progress in near-realtime:
 9. **Going down** - the `apply` event is persisted (`publish_end_event`) and a
    2 s sleep lets its QoS1 PUBACK out, then `sysupgrade <image>` runs (with `-n`
    only if the payload says `keep_config == false`; the happy path keeps config).
+   Immediately before the flash the agent writes one line to the device system
+   log (`logger -t controller-agent "firmware upgrade: flashing target version
+   <version> (device will reboot)"`), so an imminent flash/reboot is visible in
+   `logread -f` instead of looking like a spontaneous reboot.
 
-Every abort (steps 3-9) restores the stopped services (`wifi up; /etc/init.d/
-uhttpd start`), releases the lock, and reports an `apply` event with the reason,
-so a refused/failed upgrade never leaves the AP degraded. The persisted
+Every abort (steps 3-9) removes the downloaded image, restores the stopped
+services (`wifi up; /etc/init.d/uhttpd start`), releases the lock, and reports
+an `apply` event with the reason, so a refused/failed upgrade never leaves the
+AP degraded or a large image in `/tmp`. The persisted
 `apply` end-event file lives under `TASK_DIR` and is deliberately *not* kept by
 `keep.d` - the flash wipes it; delivery relies on the QoS1 publish landing
 before the reboot.

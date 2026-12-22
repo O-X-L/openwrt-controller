@@ -56,10 +56,6 @@ func (s *Server) setupRoutes() {
 	s.Mux.HandleFunc("POST /api/firmware-images/upload", authMW(firmware_image.HandleUpload(s.DataStore)))
 	s.Mux.HandleFunc("DELETE /api/firmware-images/{id}", authMW(firmware_image.HandleDelete(s.DataStore)))
 
-	// Device-facing firmware download - deliberately outside authMW (the token
-	// is the credential; see firmware_image.HandleDownload).
-	s.Mux.HandleFunc("GET /a/firmware/download/{token}", firmware_image.HandleDownload(s.DataStore))
-
 	s.Mux.HandleFunc("POST /api/devices/{id}/tasks", authMW(task.HandleCreateGeneric(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("GET /api/devices/{id}/tasks", authMW(task.HandleListByDevice(s.DataStore)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/config", authMW(task.HandleCreateConfig(s.DataStore, s.Validator, s.Publisher)))

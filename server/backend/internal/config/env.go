@@ -99,10 +99,20 @@ const (
 	// over the DB override (see ResolveEffectiveGlobalSystemSettings).
 	ENV_DEVICE_CONTROLLER_ENDPOINT = "OWC_DEVICE_CONTROLLER_ENDPOINT"
 	ENV_DEVICE_CONTROLLER_PORT     = "OWC_DEVICE_CONTROLLER_PORT"
-
 	// ENV_DEVICE_ONBOARDING_PASSPHRASE encrypts every onboarding command's config blob
 	// (same env-wins-over-DB resolution as above); setup.sh prompts for it on the device.
 	ENV_DEVICE_ONBOARDING_PASSPHRASE = "OWC_DEVICE_ONBOARDING_PASSPHRASE"
+
+	// ENV_DEVICE_CONTROLLER_FIRMWARE_PORT is the port devices reach the
+	// controller's firmware-download endpoint on (see
+	// GetDeviceControllerFirmwarePort). Defaults to the dedicated firmware
+	// listener's own port (OWC_FIRMWARE_LISTENER).
+	ENV_DEVICE_CONTROLLER_FIRMWARE_PORT = "OWC_DEVICE_CONTROLLER_FIRMWARE_PORT"
+
+	// ENV_FIRMWARE_LISTENER is the address of the dedicated, device-facing HTTPS
+	// listener that serves cached firmware images (the tokenized download). It is
+	// minimal on purpose: devices never touch the admin API/WebUI.
+	ENV_FIRMWARE_LISTENER = "OWC_FIRMWARE_LISTENER"
 
 	// ENV_REPO_URL is the base URL of the agent apk repo devices fetch from (setup.sh, ...).
 	// When set it overrides the public mirror (ENV_REPO_MIRROR) entirely - this is the
@@ -340,8 +350,8 @@ func GetSQLitePath() string {
 }
 
 // GetFirmwareDir is where cached firmware images are stored (a subdirectory of
-// the data root. Each image's file lives
-// under this directory; the DB row holds the path + trusted sha256.
+// the data root). Each image's file lives under this directory; the DB row
+// holds the path + trusted sha256.
 func GetFirmwareDir() string {
 	return GetDataRoot() + "/firmware"
 }
@@ -408,12 +418,18 @@ func GetDeviceOnboardingPassphrase() string {
 	return os.Getenv(ENV_DEVICE_ONBOARDING_PASSPHRASE)
 }
 
-// GetWebPort returns the API/WebUI listener's port, parsed from OWC_WEB_LISTENER
-// (default 8443). Devices fetch firmware images from this port (the same host as
-// their MQTT connection), so it must be device-reachable in production.
-func GetWebPort() int {
-	const defaultPort = 8443
-	_, p, err := net.SplitHostPort(GetWebListener())
+// GetFirmwareListener returns the address of the dedicated, device-facing HTTPS
+// listener that serves cached firmware images. Distinct from the admin API/WebUI
+// listener on purpose - devices never reach the web app. Defaults to 0.0.0.0:8445.
+func GetFirmwareListener() string {
+	return getEnvOrDefault(ENV_FIRMWARE_LISTENER, "0.0.0.0:8445")
+}
+
+// GetFirmwarePort returns the dedicated device-facing firmware-download
+// listener's port, parsed from OWC_FIRMWARE_LISTENER (default 8445).
+func GetFirmwarePort() int {
+	const defaultPort = 8445
+	_, p, err := net.SplitHostPort(GetFirmwareListener())
 	if err != nil {
 		return defaultPort
 	}
@@ -424,16 +440,30 @@ func GetWebPort() int {
 	return n
 }
 
+// GetDeviceControllerFirmwarePort returns the port devices reach the
+// controller's firmware-download endpoint on: OWC_DEVICE_CONTROLLER_FIRMWARE_PORT
+// when set (e.g. a reverse-proxy port), else the dedicated listener's own port.
+// Devices already reach the same host for MQTT (OWC_DEVICE_CONTROLLER_ENDPOINT),
+// so only the port needs overriding.
+func GetDeviceControllerFirmwarePort() int {
+	if v := os.Getenv(ENV_DEVICE_CONTROLLER_FIRMWARE_PORT); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 {
+			return n
+		}
+	}
+	return GetFirmwarePort()
+}
+
 // GetDeviceFirmwareDownloadBaseURL is the controller URL devices fetch firmware
-// images from: https://<device-controller-endpoint>:<web-port> (http when TLS is
-// disabled). The device already trusts the controller's cert via the root CA it
-// was onboarded with.
+// images from: https://<device-controller-endpoint>:<device-controller-firmware-port>
+// (http only when TLS is disabled, i.e. the local dev workflow). The device
+// already trusts the controller's cert via the root CA it was onboarded with.
 func GetDeviceFirmwareDownloadBaseURL() string {
 	scheme := "https"
 	if !GetTLSEnabled() {
 		scheme = "http"
 	}
-	return scheme + "://" + GetDeviceControllerEndpoint() + ":" + strconv.Itoa(GetWebPort())
+	return scheme + "://" + GetDeviceControllerEndpoint() + ":" + strconv.Itoa(GetDeviceControllerFirmwarePort())
 }
 
 // IsDeviceControllerEndpointSetViaEnv/PortSetViaEnv/PassphraseSetViaEnv

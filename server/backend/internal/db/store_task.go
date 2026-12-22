@@ -215,3 +215,32 @@ func (s *DefaultTaskStore) GetOpenUpgradeTask(deviceID int) (types.Task, error) 
 	}
 	return t, nil
 }
+
+// ListActiveTasks returns every task for the given devices still in an
+// in-progress status (config.TASK_STATUSES_IN_PROGRESS) - a small set, since a
+// device runs at most a few tasks at once. Backs apiserver/device's
+// attachActiveTasks, which locks a device's action buttons while a
+// reboot/upgrade is running.
+func (s *DefaultTaskStore) ListActiveTasks(deviceIDs []int) ([]types.Task, error) {
+	if len(deviceIDs) == 0 {
+		return []types.Task{}, nil
+	}
+	tasks := []types.Task{}
+	if err := s.DB.Where("device_id IN ? AND status IN ?", deviceIDs, config.TASK_STATUSES_IN_PROGRESS).
+		Find(&tasks).Error; err != nil {
+		return nil, err
+	}
+	return tasks, nil
+}
+
+// HasActiveTaskOfKind reports whether the device has a task of the given kind
+// still in an in-progress status.
+func (s *DefaultTaskStore) HasActiveTaskOfKind(deviceID int, kind string) (bool, error) {
+	var count int64
+	if err := s.DB.Model(&types.Task{}).
+		Where("device_id = ? AND kind = ? AND status IN ?", deviceID, kind, config.TASK_STATUSES_IN_PROGRESS).
+		Count(&count).Error; err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}

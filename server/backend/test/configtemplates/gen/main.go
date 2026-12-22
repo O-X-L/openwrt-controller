@@ -32,11 +32,7 @@ func main() {
 			return configtemplate.RenderNetwork(c.Model, c.NetworkSettings, "")
 		})
 		writeRendered(caseDir, "system", func() (string, error) {
-			kind := "router"
-			if c.Model.AP {
-				kind = "ap"
-			}
-			return configtemplate.RenderSystem(7, c.Name, kind, c.SystemSettings)
+			return configtemplate.RenderSystem(7, c.Name, c.Model, c.SystemSettings)
 		})
 		writeRendered(caseDir, "wireless", func() (string, error) {
 			return configtemplate.RenderWireless(c.Model, c.WirelessSettings)

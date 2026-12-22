@@ -1,6 +1,6 @@
-// Package firmware_image serves the controller-side firmware-image cache
-// list/available/fetch/upload/delete of cached images,
-// plus the tokenized device-facing download endpoint.
+// Package firmware_image serves the controller-side firmware-image cache:
+// list/available/fetch/upload/delete of cached images, plus the tokenized
+// device-facing download endpoint.
 package firmware_image
 
 import (
@@ -231,9 +231,10 @@ func HandleDelete(store *db.DataStore) http.HandlerFunc {
 	}
 }
 
-// HandleDownload serves GET /a/firmware/download/{token}: the device-facing
+// HandleDownload serves GET /fwdl/{token}: the device-facing
 // download, authenticated only by the single-use token issued at dispatch time.
-// Registered outside AuthMiddleware (like POST /a/session).
+// Served exclusively on the dedicated firmware listener (apiserver.ServeFirmwareDownload),
+// never on the admin API/WebUI.
 func HandleDownload(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token := r.PathValue("token")

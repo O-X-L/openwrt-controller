@@ -23,6 +23,7 @@ func HandleList(store *db.DataStore) http.HandlerFunc {
 
 		attachStaticIPs(store, devices)
 		attachWifiClientCounts(store, devices)
+		attachActiveTasks(store, devices)
 
 		renderer := deviceconfig.NewRenderer(store)
 		for i := range devices {

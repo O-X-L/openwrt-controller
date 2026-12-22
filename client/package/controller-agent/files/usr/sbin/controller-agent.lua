@@ -725,6 +725,7 @@ local function handle_system_upgrade(payload_str)
     local services_stopped = false
     local function abort_upgrade(err)
         if services_stopped then restore_ram_heavy_services() end
+        os.remove(UPGRADE_IMAGE_PATH)
         release_config_lock()
         publish_upgrade_event(task_id, "apply", nil, err)
     end
@@ -768,6 +769,8 @@ local function handle_system_upgrade(payload_str)
 
     publish_end_event(TOPIC_TX_UPGRADE_RESPONSE, "upgrade", task_id, json.encode({ id = task_id, event = "apply" }), true)
     eco.sleep(2)
+
+    shell("logger -t controller-agent " .. shq("firmware upgrade: flashing target version " .. (data.target_version or "unknown") .. " (device will reboot)"))
 
     local flag = (data.keep_config == false) and "-n " or ""
     run_command("sysupgrade " .. flag .. shq(UPGRADE_IMAGE_PATH))
@@ -1102,6 +1105,8 @@ if select("#", ...) ~= 0 then
         _set_max_output_for_testing = function(n) configured_max_output = n end,
         _set_command_timeout_for_testing = function(sec) command_timeout_sec = sec end,
         _set_firmware_version_for_testing = function(v) firmware_version = v end,
+        _set_shell_for_testing = function(fn) shell = fn end,
+        _set_run_command_for_testing = function(fn) run_command = fn end,
     }
 end
 -- END TEST-ONLY

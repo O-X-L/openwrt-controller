@@ -63,5 +63,6 @@ test_case_3_backups_below_threshold_kept
 test_case_4_stale_backups_purged_relative_to_newest
 test_case_5_missing_dirs_do_not_error
 test_case_6_orphaned_staged_files_purged
+test_case_7_orphaned_firmware_image_purged
 
 printf '%s=== All Cleanup Tests Passed Successfully! ===%s\n' "$C_GREEN" "$C_RESET"

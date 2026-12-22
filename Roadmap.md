@@ -592,6 +592,15 @@ it), fully separate from **C10**, which is device-status-to-browser
   Owner: **You** to pick the mechanism and safety constraints; **Agent** to
   implement once scoped.
 
+  * **TODO - Firmware-image transfer over MQTT (pull).** The image is currently
+    fetched over a dedicated device-facing HTTPS listener (`OWC_FIRMWARE_LISTENER`).
+    Moving the transfer onto MQTT (chunk the image, publish over the existing
+    mTLS topic, device reassembles to `/tmp`) would keep *every* device
+    interaction inside mTLS MQTT - a smaller attack surface for multi-site /
+    possibly-public-WAN devices that otherwise reach the HTTP listener. Deferred:
+    it needs chunked flow-control/backpressure, which conflicts with the
+    monitoring stack's fire-and-forget QoS 0 simplicity today.
+
 * **B24 - Advanced wireless options.** Go through OpenWrt's common wireless
   options (https://openwrt.org/docs/guide-user/network/wifi/basic#common_options1)
   and decide which to surface: the exact encryption mode (only a constrained set

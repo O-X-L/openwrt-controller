@@ -227,11 +227,7 @@ func (r *Renderer) Files(d types.Device, model openwrt_models.OpenWRTModel) (map
 	if err != nil {
 		return nil, err
 	}
-	kind := "router"
-	if model.AP {
-		kind = "ap"
-	}
-	sysF, err := configtemplate.RenderSystem(d.ID, d.Name, kind, sysS)
+	sysF, err := configtemplate.RenderSystem(d.ID, d.Name, model, sysS)
 	if err != nil {
 		return nil, err
 	}

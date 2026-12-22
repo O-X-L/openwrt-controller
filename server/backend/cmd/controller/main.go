@@ -99,7 +99,7 @@ func run(ctx context.Context) error {
 
 	sched, cleanupRunner := startBackgroundJobs(store, publisher)
 
-	apiSrv, repoSrv := startAPIServers(store, ca, clientCertDir, rootCACertPEM, publisher)
+	apiSrv, firmwareSrv, repoSrv := startAPIServers(store, ca, clientCertDir, rootCACertPEM, publisher)
 
 	<-ctx.Done()
 	slog.Info("shutting down")
@@ -108,6 +108,9 @@ func run(ctx context.Context) error {
 	defer cancel()
 	if err := apiSrv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("API server forced to shutdown", "error", err)
+	}
+	if err := firmwareSrv.Shutdown(shutdownCtx); err != nil {
+		slog.Error("firmware download server forced to shutdown", "error", err)
 	}
 	if repoSrv != nil {
 		if err := repoSrv.Shutdown(shutdownCtx); err != nil {

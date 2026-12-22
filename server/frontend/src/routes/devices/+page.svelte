@@ -18,7 +18,7 @@
 	import { downloadText } from '$lib/csv';
 	import { deviceCsv } from '$lib/deviceCsv';
 	import type { GroupDeviceRow } from '$lib/groupDevices';
-	import { applyBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp, upgradeBlockedReason } from '$lib/device';
+	import { actionLockReason, applyBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp, upgradeBlockedReason } from '$lib/device';
 	import ConfigStatusBadge from '$lib/components/ConfigStatusBadge.svelte';
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
@@ -368,7 +368,15 @@
 												disabledReason={upgradeBlockedReason(d, clock.now)}
 												size="xs"
 											/>
-											<Button variant="destructive" size="xs" onclick={() => deleteDevice(d.id)}>Delete</Button>
+											<Button
+												variant="destructive"
+												size="xs"
+												onclick={() => deleteDevice(d.id)}
+												disabled={!!actionLockReason(d)}
+												title={actionLockReason(d) || undefined}
+											>
+												Delete
+											</Button>
 										</div>
 									{/if}
 								</Table.Cell>

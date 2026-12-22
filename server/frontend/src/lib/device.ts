@@ -57,15 +57,29 @@ export function connectionBlockedReason(d: Pick<Device, 'online' | 'last_heartbe
 }
 
 /**
+ * Why every action on this device is currently locked, or '' if it isn't: an
+ * in-flight reboot/upgrade task greys out all action buttons until it settles.
+ * Checked first by every *BlockedReason below, since it takes precedence over
+ * the connection state (a device is also offline mid-reboot/upgrade).
+ */
+export function actionLockReason(d: Pick<Device, 'active_task'>): string {
+	if (d.active_task === 'upgrade') return 'Firmware upgrade in progress - wait for it to finish';
+	if (d.active_task === 'reboot') return 'Reboot in progress - wait for the device to come back';
+	return '';
+}
+
+/**
  * Why a config update can't be applied to this device right now, or '' if it
  * can. The server enforces the same rules (apply_config answers 400 for an
  * unmanaged or MAC-less device and 409 for an offline one) - this just keeps
  * the button from offering something that can't work.
  */
 export function applyBlockedReason(
-	d: Pick<Device, 'model' | 'mac_address' | 'online' | 'last_heartbeat_at'>,
+	d: Pick<Device, 'active_task' | 'model' | 'mac_address' | 'online' | 'last_heartbeat_at'>,
 	now: number
 ): string {
+	const lock = actionLockReason(d);
+	if (lock) return lock;
 	if (!d.model) return 'No supported hardware model linked - config updates are unavailable';
 	if (!d.mac_address) return 'No MAC address reported yet - config updates are unavailable';
 	return connectionBlockedReason(d, now);
@@ -76,8 +90,8 @@ export function applyBlockedReason(
  * server answers 409 for a device that is not connected; unlike a config
  * update it works for an unmanaged device too.
  */
-export function rebootBlockedReason(d: Pick<Device, 'online' | 'last_heartbeat_at'>, now: number): string {
-	return connectionBlockedReason(d, now);
+export function rebootBlockedReason(d: Pick<Device, 'active_task' | 'online' | 'last_heartbeat_at'>, now: number): string {
+	return actionLockReason(d) || connectionBlockedReason(d, now);
 }
 
 /**
@@ -86,9 +100,11 @@ export function rebootBlockedReason(d: Pick<Device, 'online' | 'last_heartbeat_a
  * this just keeps the button from offering something that can't work.
  */
 export function upgradeBlockedReason(
-	d: Pick<Device, 'model' | 'online' | 'last_heartbeat_at'>,
+	d: Pick<Device, 'active_task' | 'model' | 'online' | 'last_heartbeat_at'>,
 	now: number
 ): string {
+	const lock = actionLockReason(d);
+	if (lock) return lock;
 	if (!d.model) return 'No supported hardware model linked - firmware upgrades are unavailable';
 	return connectionBlockedReason(d, now);
 }

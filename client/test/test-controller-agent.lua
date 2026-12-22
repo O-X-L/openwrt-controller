@@ -496,7 +496,7 @@ agent.release_config_lock()
 mock_mqtt.published = {}
 agent.handle_system_upgrade(json.encode({
     id = "up-no-repo",
-    url = "https://controller.invalid/a/firmware/download/tok",
+    url = "https://controller.invalid/fwdl
     sha256 = "abc123",
     size_bytes = 1024,
     target_version = "25.12.6",
@@ -518,6 +518,104 @@ assert_eq("aborted upgrade releases the config lock", false, agent.config_lock_e
 mock_mqtt.published = {}
 agent.handle_system_upgrade(json.encode({ id = "up-bad" }))
 assert_eq("invalid upgrade payload publishes nothing", 0, #mock_mqtt.published)
+
+-- An incompatible image (sysupgrade -T fails) aborts after the download and
+-- must remove the downloaded image from /tmp instead of leaving it behind.
+-- shell/run_command are swapped out so the preflight/RAM/verify steps pass and
+-- only the compatibility check fails, exercising the real abort path.
+local orig_shell = agent.shell
+local orig_run_command = agent.run_command
+local FAKE_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+local function fake_shell(cmd, timeout)
+    if cmd:find("df -Pk /tmp", 1, true) then
+        return 0, "Filesystem 1024-blocks Used Available Capacity Mounted on\ntmpfs 1000000 1000 999000 1% /tmp"
+    end
+    if cmd:find("sha256sum", 1, true) then
+        return 0, FAKE_SHA256 .. "  /tmp/firmware-upgrade.bin"
+    end
+    return 0, "ok"
+end
+local function fake_run_command(cmd_str)
+    if cmd_str:find("curl", 1, true) then
+        write_file("/tmp/firmware-upgrade.bin", "fake firmware image")
+        return "downloaded", 0
+    end
+    if cmd_str:find("sysupgrade -T", 1, true) then
+        return "Device not supported by this image", 1
+    end
+    return "", 0
+end
+agent._set_shell_for_testing(fake_shell)
+agent._set_run_command_for_testing(fake_run_command)
+
+mock_mqtt.published = {}
+agent.handle_system_upgrade(json.encode({
+    id = "up-incompatible",
+    url = "https://controller.invalid/fwdl
+    sha256 = FAKE_SHA256,
+    size_bytes = 1024,
+    target_version = "25.12.6",
+}))
+
+local up_compat = find_upgrade_response(mock_mqtt, "compat")
+assert_true("incompatible image publishes a compat event", up_compat ~= nil)
+local up_compat_apply = find_upgrade_response(mock_mqtt, "apply")
+assert_true("incompatible image aborts with an apply event", up_compat_apply ~= nil and up_compat_apply.error and up_compat_apply.error:match("incompatible") ~= nil)
+assert_eq("incompatible image aborts release the config lock", false, agent.config_lock_exists())
+assert_eq("incompatible image is removed from /tmp", false, file_exists("/tmp/firmware-upgrade.bin"))
+
+agent._set_shell_for_testing(orig_shell)
+agent._set_run_command_for_testing(orig_run_command)
+
+-- Before flashing, the agent logs to the device system log (via `logger`, so
+-- it shows up in `logread -f`). This exercises the full path past the
+-- compatibility check (sysupgrade -T succeeds), where the final sysupgrade is
+-- mocked to return (a real one reboots instead).
+local syslog_calls = {}
+local function flash_shell(cmd, timeout)
+    table.insert(syslog_calls, cmd)
+    if cmd:find("df -Pk /tmp", 1, true) then
+        return 0, "Filesystem 1024-blocks Used Available Capacity Mounted on\ntmpfs 1000000 1000 999000 1% /tmp"
+    end
+    if cmd:find("sha256sum", 1, true) then
+        return 0, FAKE_SHA256 .. "  /tmp/firmware-upgrade.bin"
+    end
+    return 0, "ok"
+end
+local function flash_run_command(cmd_str)
+    if cmd_str:find("curl", 1, true) then
+        write_file("/tmp/firmware-upgrade.bin", "fake firmware image")
+        return "downloaded", 0
+    end
+    if cmd_str:find("sysupgrade -T", 1, true) then
+        return "", 0
+    end
+    return "", 0
+end
+agent._set_shell_for_testing(flash_shell)
+agent._set_run_command_for_testing(flash_run_command)
+
+mock_mqtt.published = {}
+agent.handle_system_upgrade(json.encode({
+    id = "up-flash",
+    url = "https://controller.invalid/fwdl/tok",
+    sha256 = FAKE_SHA256,
+    size_bytes = 1024,
+    target_version = "25.12.6",
+}))
+
+local logger_call
+for _, cmd in ipairs(syslog_calls) do
+    if cmd:find("logger", 1, true) then
+        logger_call = cmd
+    end
+end
+assert_true("the agent logs to syslog before flashing", logger_call ~= nil)
+assert_true("the syslog message names the target version", logger_call and logger_call:find("25.12.6", 1, true) ~= nil)
+assert_true("the syslog message says a reboot is coming", logger_call and logger_call:find("device will reboot", 1, true) ~= nil)
+
+agent._set_shell_for_testing(orig_shell)
+agent._set_run_command_for_testing(orig_run_command)
 
 -- preflight_repo_script is self-contained and checks reachability + availability.
 local pfs = agent.preflight_repo_script()

@@ -112,11 +112,20 @@ type TaskStore interface {
 	AppendTaskEvent(taskID string, eventJSON string, status string) error
 	DeleteTasksOlderThan(category string, cutoff time.Time) (int64, error)
 	MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error)
+	// ListActiveTasks returns every task for the given devices still in an
+	// in-progress status - a small set (a device runs at most a few tasks at
+	// once). Used to lock a device's action buttons while a reboot/upgrade is
+	// running.
+	ListActiveTasks(deviceIDs []int) ([]types.Task, error)
 	// GetOpenUpgradeTask returns the device's most recent system_upgrade task
 	// still in flight (status "upgrading"), or ErrNotFound - used by
 	// mqttservice to close an upgrade once the device reconnects with the
 	// target firmware version.
 	GetOpenUpgradeTask(deviceID int) (types.Task, error)
+	// HasActiveTaskOfKind reports whether the device has a task of the given
+	// kind still in an in-progress status - used to refuse dispatching a second
+	// one (e.g. two firmware upgrades) while the first is running.
+	HasActiveTaskOfKind(deviceID int, kind string) (bool, error)
 }
 
 type StatStore interface {

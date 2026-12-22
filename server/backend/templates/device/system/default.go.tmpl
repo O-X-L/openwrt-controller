@@ -2,9 +2,12 @@
     Go text/template. Expected data root (all values pre-resolved - no nil
     pointers, defaults/inheritance already applied upstream):
 
-        Device.ID   int    - this device's server-assigned ID
-        Device.Name string
-        Settings    types.EffectiveDeviceSystemSettings
+        Device.ID    int    - this device's server-assigned ID
+        Device.Name  string
+        Device.Kind  string - "ap" or "router" (derived from the model)
+        Device.Model openwrt_models.OpenWRTModel - only .CompatVersion and .AP
+                      are read here
+        Settings     types.EffectiveDeviceSystemSettings
 
     See server/backend/internal/types/device_system_settings.go.
 */}}
@@ -32,6 +35,10 @@ config system 'system'
 {{- end}}
         option conloglevel '{{.Settings.LogLevelKernel}}'
         option cronloglevel '{{.Settings.LogLevelCron}}'
+
+{{- if .Device.Model.CompatVersion}}
+        option compat_version '{{.Device.Model.CompatVersion}}'
+{{- end}}
 
 config timeserver 'ntp'
         option enabled '1'

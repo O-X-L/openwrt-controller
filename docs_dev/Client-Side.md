@@ -16,7 +16,8 @@ server.
 * **Connection:** MQTT over mutual TLS to the controller (port 8883), client certificate per device.
 * **Pull model:** the device connects out; the server never connects in. The agent only reacts to messages on its two
   inbound topics and sends heartbeats.
-* **Two task kinds:** generic tasks (one shell command) and config updates (files + apply + verify + rollback).
+* **Three task kinds:** generic tasks (one shell command), config updates (files + apply + verify +
+  rollback) and firmware upgrades (download an image, verify, `sysupgrade -T`, flash).
 * **State that must survive a restart** lives on the persistent overlay (`/etc/controller-agent/`), scratch files in
   `/tmp`.
 
@@ -24,9 +25,11 @@ server.
 |---|---|---|
 | `rx/task` | server -> device | generic task `{id, task, triggers, persist}` |
 | `rx/config` | server -> device | config update `{id, files, apply, verify}` |
+| `rx/upgrade` | server -> device | firmware upgrade `{id, url, sha256, size_bytes, target_version, keep_config}` |
 | `tx/task_response` | device -> server | generic task events (`start`, `end`) |
 | `tx/config_response` | device -> server | config update events (`rcv`, `start`, `apply`, `end`) |
-| `tx/heartbeat` | device -> server | every 10 s: `uptime`, `mem`, the agent's own memory |
+| `tx/upgrade_response` | device -> server | firmware-upgrade events (`rcv`, `start`, `preflight`, `download`, `verify`, `compat`, `apply`) |
+| `tx/heartbeat` | device -> server | every 10 s: `uptime`, `mem`, `v` (agent version), `fw` (firmware version), the agent's own memory |
 
 ## Files on the device
 
@@ -41,7 +44,8 @@ server.
 | `/etc/controller-agent/tasks/` | task files and persisted end-events (survive a reboot) |
 | `/etc/controller-agent/config_backup/` | backups of files a config update replaces |
 | `/etc/controller-agent/staging/` | new config files between write and atomic rename |
-| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/` and the apk repo key + list (the package itself is not kept) |
+| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/apk/world` (the version pin), `/etc/ssl/certs/ca-certificates.crt` and the first-boot reinstall hook (the package itself is not kept) |
+| `/etc/uci-defaults/zz-controller-agent-reinstall` | first-boot hook (kept across `sysupgrade`) that waits for the network, then `apk add controller-agent~<compat>` to bring the agent back |
 
 ## Lifecycle
 
@@ -117,6 +121,35 @@ Command results in the `end` event alternate command and output (output lines pr
 </details>
 
 <details>
+<summary><b>Firmware upgrade</b> (<code>rx/upgrade</code>) - download, verify, flash</summary>
+
+Payload `{id, url, sha256, size_bytes, target_version, keep_config}`. Steps, each reported to the server as a
+`tx/upgrade_response` event:
+
+1. **rcv** / **start** events.
+2. **Lock** (same `/tmp/agent_config_lock` as config updates) - only one config update or upgrade at a time.
+3. **Pre-flight** (`apk update` + `apk list controller-agent`): prove the apk repo is reachable and the package is
+   installable, because the first-boot reinstall after the flash depends on it. Fails -> abort.
+4. **Free RAM first:** `uhttpd stop` + `wifi down` *before* the download, then check `min(MemAvailable, /tmp free) >=
+   image size + 8 MiB`. Too low -> abort and restart the stopped services.
+5. **Download** the image with `curl --cacert .../ca.crt` (the controller's dedicated HTTPS listener), **verify** its
+   `sha256`.
+6. **Compatibility** `sysupgrade -T` (no flash) - an incompatible / config-not-keepable image aborts with the `-T`
+   output as the reason.
+7. **Going down:** persist the `apply` event, then `sysupgrade` (keep-config; `-n` only if `keep_config=false`).
+
+The agent does **not** finish the task itself - `sysupgrade` kills it. The server flips the task to `finished` once
+the device reconnects and reports the target version in its heartbeat (`fw`), to `failed` if it comes back on a
+different version, or to `timed_out` after 10 minutes. The `apply` end-event file is not kept across the flash (the
+`keep.d` list excludes `/etc/controller-agent/tasks/`), so delivery of "going down" relies on its QoS1 publish before
+the reboot.
+
+After the flash, `/etc/uci-defaults/zz-controller-agent-reinstall` (kept via `keep.d`) waits for the network and runs
+`apk update && apk add controller-agent~<compat>` - the kept UCI config + certs make it reconnect as the same device.
+
+</details>
+
+<details>
 <summary><b>Recovery after a reboot or agent restart</b></summary>
 
 Runs after the first connect and after every reconnect. "Just rebooted" means `uptime < 60 s`.
@@ -158,11 +191,13 @@ Runs after the first connect and after every reconnect. "Just rebooted" means `u
 <details>
 <summary><b>Heartbeat</b></summary>
 
-* Every 10 s and right after every (re)connect: `{type: "heartbeat", uptime, mem, v, mem_rss_anon_kb, mem_lua_kb,
+* Every 10 s and right after every (re)connect: `{type: "heartbeat", uptime, mem, v, fw, mem_rss_anon_kb, mem_lua_kb,
   profile}`.
   `uptime`/`mem` come from `ubus call system info`; the agent's own memory is read without a fork (`RssAnon` from
   `/proc/self/status`, the Lua heap from `collectgarbage("count")`); `v` is the controller-agent package version, read
-  once at startup from `/usr/lib/controller-agent/version`.
+  once at startup from `/usr/lib/controller-agent/version`; `fw` is the OpenWrt release (`ubus call system board`'s
+  `release.version`), read once at startup - the server uses it to confirm a firmware upgrade within seconds of
+  reconnect instead of waiting for the hourly hardware-model task.
 * QoS1 but ephemeral (never queued): its acknowledgement is the MQTT layer's dead-link signal.
 * The server uses it for the online state, the uptime history, the device's memory and the `agent-memory` statistics
   (one row per device per 60 s, for charts), and stores `v` as the device's agent version (shown in the device list,

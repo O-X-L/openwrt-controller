@@ -84,6 +84,7 @@ export interface Device {
 	firmware_status?: FirmwareStatus; // firmware vs the latest stable OpenWrt release
 	agent_version?: string; // controller-agent package version the device reported
 	agent_status?: AgentStatus; // agent version vs the version this controller expects
+	active_task?: 'upgrade' | 'reboot'; // an in-flight reboot/upgrade task locks the action buttons
 	wifi_client_count?: number; // connected Wi-Fi clients (latest wifi-clients task)
 	created_at: string;
 }

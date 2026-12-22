@@ -267,7 +267,9 @@ type TestMockTaskStore struct {
 	AppendTaskEventFunc        func(taskID string, eventJSON string, status string) error
 	DeleteTasksOlderThanFunc   func(category string, cutoff time.Time) (int64, error)
 	MarkStuckTasksTimedOutFunc func(statuses []string, cutoff time.Time) (int64, error)
+	ListActiveTasksFunc        func(deviceIDs []int) ([]types.Task, error)
 	GetOpenUpgradeTaskFunc     func(deviceID int) (types.Task, error)
+	HasActiveTaskOfKindFunc    func(deviceID int, kind string) (bool, error)
 }
 
 func (m *TestMockTaskStore) AddTask(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error) {
@@ -324,6 +326,20 @@ func (m *TestMockTaskStore) GetOpenUpgradeTask(deviceID int) (types.Task, error)
 		return m.GetOpenUpgradeTaskFunc(deviceID)
 	}
 	return types.Task{}, ErrNotFound
+}
+
+func (m *TestMockTaskStore) ListActiveTasks(deviceIDs []int) ([]types.Task, error) {
+	if m.ListActiveTasksFunc != nil {
+		return m.ListActiveTasksFunc(deviceIDs)
+	}
+	return []types.Task{}, nil
+}
+
+func (m *TestMockTaskStore) HasActiveTaskOfKind(deviceID int, kind string) (bool, error) {
+	if m.HasActiveTaskOfKindFunc != nil {
+		return m.HasActiveTaskOfKindFunc(deviceID, kind)
+	}
+	return false, nil
 }
 
 // TestMockStatStore implements db.StatStore for testing.
