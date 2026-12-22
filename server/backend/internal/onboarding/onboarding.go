@@ -154,14 +154,31 @@ func BuildOnboarding(cfg DeviceConfig, store db.GlobalSystemSettingsStore) (comm
 	// the operator points OWC_REPO_CA_FILE at. Append it to the device's CA
 	// bundle (/etc/ssl/certs/ca-certificates.crt) so both curl (setup.sh) and a
 	// plain `apk update` trust it through their default trust store - no
-	// --cacert/SSL_CERT_FILE needed. The bundle is kept across sysupgrade by the
-	// agent package's /lib/upgrade/keep.d/controller-agent.
+	// --cacert/SSL_CERT_FILE needed. It is also persisted under the agent's kept
+	// cert dir (/etc/controller-agent/certs/repo.ca.crt) because the bundle
+	// itself is *not* kept across sysupgrade (see /lib/upgrade/keep.d/
+	// controller-agent) - freezing it would break the official OpenWrt feeds
+	// once upstream CAs rotate - so the firstboot reinstall re-injects that
+	// persisted copy into the new image's fresh bundle.
 	if repoCert != "" {
-		lines = append(lines, "mkdir -p /etc/ssl/certs")
+		lines = append(lines, "mkdir -p /etc/ssl/certs /etc/controller-agent/certs")
+		lines = append(lines, "chmod 700 /etc/controller-agent/certs")
 		lines = append(lines, "printf '\\n' >> /etc/ssl/certs/ca-certificates.crt")
-		for _, pemLine := range strings.Split(strings.TrimSpace(repoCert), "\n") {
+		pemLines := strings.Split(strings.TrimSpace(repoCert), "\n")
+		for _, pemLine := range pemLines {
 			lines = append(lines, fmt.Sprintf("printf '%%s\\n' '%s' >> /etc/ssl/certs/ca-certificates.crt", pemLine))
 		}
+		for i, pemLine := range pemLines {
+			op := ">"
+			if i > 0 {
+				op = ">>"
+			}
+			lines = append(lines, fmt.Sprintf("printf '%%s\\n' '%s' %s /etc/controller-agent/certs/repo.ca.crt", pemLine, op))
+		}
+		// repo.ca.crt is a trust anchor re-injected into the system CA bundle,
+		// so it must never be writable by an unprivileged user (a local attacker
+		// could otherwise plant their own CA and MITM every TLS connection).
+		lines = append(lines, "chmod 600 /etc/controller-agent/certs/repo.ca.crt")
 	}
 
 	lines = append(lines, fmt.Sprintf("curl -sSL '%s' -o /tmp/setup.sh", setupScriptURL))

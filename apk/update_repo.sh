@@ -1,37 +1,11 @@
 #!/bin/sh
-# Documentation: docs_dev/client/setup.md
-# Repoints an already-onboarded device's apk repository (signing key, URL and
-# optional CA cert) without touching the agent's identity, certs or config -
-# e.g. after the repo moves or its key/cert rotates. Unlike setup.sh it never
-# touches the agent's identity and reads no onboarding blob.
-#
-# Usage: sh update_repo.sh <public|internal> <github|codeberg|oxl.app|<url>> [<repo-pubkey-b64>]
-#
-#   public   - a project-signed repo (the project's signing key is baked in)
-#   internal - a private/local repo
-#
-# The three public mirrors' URLs and the project's signing key are baked in:
-#
-#   sh update_repo.sh public github
-#   sh update_repo.sh public codeberg
-#   sh update_repo.sh public oxl.app
-#   sh update_repo.sh internal <url>                    # project-signed (a synced mirror)
-#   sh update_repo.sh internal <url> <repo-pubkey-b64>  # your own signing key
-#
-# A custom <url> always means `internal` - even for a self-hosted copy of the
-# project-signed packages (a synced mirror): without a repo-pubkey the script
-# keeps the project's public key (and says so).
-#
-# Environment:
-#   REPO_CERT_B64   optional base64 CA cert to (re)trust for the repo
-#                   (a self-signed/internal CA)
+# Documentation: docs_dev/client/setup.md ("update_repo.sh")
 set -e
 
 GITHUB_URL="https://raw.githubusercontent.com/O-X-L/openwrt-controller/refs/heads/latest/apk"
 CODEBERG_URL="https://codeberg.org/OXL/openwrt-controller/raw/branch/latest/apk"
 OXLAPP_URL="https://openwrt-controller.oxl.app/apk"
 
-# The project's repo-signing public-key (PEM) used to sign packages contained in for public-mirrors
 PUBLIC_PUBKEY_PEM='-----BEGIN PUBLIC KEY-----
 MHYwEAYHKoZIzj0CAQYFK4EEACIDYgAEcvukPNLX5IIWPyKM1bhonyjjITBGw57W
 saP+jXHsqbynD+m3Rqk+MBSMeU26XePiqwvmf3W02Rkixh37nsEEbKCKDfr2b7k0
@@ -54,7 +28,6 @@ case "$TARGET" in
   codeberg) REPO_BASE="$CODEBERG_URL" ;;
   oxl.app)  REPO_BASE="$OXLAPP_URL" ;;
   *)
-    # a custom <url> is an internal/private repo, never a public mirror
     if [ "$KIND" = "public" ]; then
       echo "ERROR: a custom <url> is always 'internal' - run: sh update_repo.sh internal $TARGET" >&2
       exit 1
@@ -63,7 +36,6 @@ case "$TARGET" in
     ;;
 esac
 
-# base64 is only needed to decode an operator-supplied pubkey/CA cert.
 need_base64=0
 [ -n "$PUBKEY_B64" ] && need_base64=1
 [ -n "${REPO_CERT_B64:-}" ] && need_base64=1
@@ -81,8 +53,12 @@ fi
 
 if [ "$KIND" = "internal" ] && [ -n "${REPO_CERT_B64:-}" ]; then
   echo "Updating repo CA certificate.."
+  mkdir -p /etc/controller-agent/certs
+  chmod 700 /etc/controller-agent/certs
+  printf '%s' "$REPO_CERT_B64" | base64 -d > /etc/controller-agent/certs/repo.ca.crt
+  chmod 600 /etc/controller-agent/certs/repo.ca.crt
   printf '\n' >> /etc/ssl/certs/ca-certificates.crt
-  printf '%s' "$REPO_CERT_B64" | base64 -d >> /etc/ssl/certs/ca-certificates.crt
+  cat /etc/controller-agent/certs/repo.ca.crt >> /etc/ssl/certs/ca-certificates.crt
 fi
 
 echo "Updating apk-repository.."

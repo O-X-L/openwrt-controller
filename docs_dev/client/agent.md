@@ -1,9 +1,9 @@
 # Client agent: `controller-agent.lua`
 
 The agent that runs on every managed OpenWrt device. This document holds what used to be inline comments in
-`client/package/controller-agent/files/usr/sbin/controller-agent.lua` and `controller-agent-json.lua` - they were
-moved here so the package that ships to every device carries no commentary. For the MQTT layer see
-[`mqtt-module.md`](mqtt-module.md); for the overall design see [`../../Design.md`](../../Design.md).
+`client/package/controller-agent/files/usr/sbin/controller-agent.lua`, `controller-agent-json.lua` and
+`controller-agent-cleanup.sh` - they were moved here so the package that ships to every device carries no commentary.
+For the MQTT layer see [`mqtt-module.md`](mqtt-module.md); for the overall design see [`../../Design.md`](../../Design.md).
 
 The test suites guard the subtle spots named below (each section says which); when you touch the code, read the
 matching section first.
@@ -19,7 +19,8 @@ matching section first.
 
 The agent runs as `eco /usr/sbin/controller-agent.lua` (the init script's procd command): lua-eco's own Lua 5.4
 interpreter, **not** the system's Lua 5.1. The modules live where that interpreter looks for them by default, so no
-`package.path` is set.
+`package.path` is set. The init script starts it under procd with `respawn 3600 5 0` - wait 5 s, retry forever - so a
+crash or exit(1) brings it back.
 
 ## Execution model
 
@@ -402,6 +403,39 @@ floats (which the backend's integer fields reject).
 
 The tests (`client/test/test-controller-agent-json.lua`) pin the cjson quirks down, so a cjson change that alters the
 wire format fails loudly.
+
+## Cleanup script
+
+`controller-agent-cleanup.sh` is the hourly safety-net cron (installed by the package's `postinst` - see
+`client/package/controller-agent/Makefile`). Under normal operation the agent removes everything itself at the end of
+every task (`unregister_task`/`cleanup_config_backups`); the cron only ever has anything to do when that path was never
+reached - a crash, `kill -9` or power loss. It removes, by age:
+
+* **task files** (`/etc/controller-agent/tasks`, `TASK_MAX_AGE_MIN`, default 1440 = 1 day) - a real task never takes
+  anywhere near that long (`COMMAND_TIMEOUT_SEC` = 1800 s/30 min max, `CONFIG_LOCK_TIMEOUT_MIN` = 60 min for a stuck
+  config lock), so anything older is orphaned.
+* **staged files** (`/etc/controller-agent/staging`, `STAGING_MAX_AGE_MIN`, default 60 min) - a staged file only exists
+  between its write and its rename (moments), so one older than this was left by an interrupted config-update.
+* **a partial firmware image** (`UPGRADE_IMAGE_PATH`, `FIRMWARE_IMAGE_MAX_AGE_MIN`, default 60 min) - a download is
+  bounded by the server's 10-minute upgrade timeout, so an older image can only be a partial download left by an
+  interrupted run (the agent removes it on any normal abort).
+
+**Config backups** are handled separately (`BACKUP_COUNT_THRESHOLD` = 30, `BACKUP_MAX_AGE_FROM_NEWEST_MIN` = 30): purge
+only once backups have piled up past a normal single batch, and even then only files clearly older than the most recent
+backup - not a fixed "keep the last N" count. `backup_changed_files()` backs up every changed file of one config-update
+together, so a healthy (in-progress or just-finished) batch's files all land within moments of each other; a gap bigger
+than the window from the newest file means those older ones are leftovers from a previous, never-cleaned-up run.
+
+The newest backup's age is computed in whole minutes (`find -mmin`'s own granularity) and **deliberately not** via
+`stat`: real-device testing found this image's busybox `stat` doesn't yield a usable mtime through `-c '%Y'` (either the
+flag or the applet is missing), which used to make `cleanup_config_backups()` silently no-op forever. `find -mmin` is
+already relied on elsewhere in the script and confirmed working, so `newest_backup_age_min()` uses only that: a binary
+search over minute-thresholds (~14 `find` calls to cover a full week) for the smallest N where "younger than N minutes"
+has a match, rather than one `stat`/`date` read per file.
+
+All thresholds and paths are env-overridable (`TASK_DIR`, `BACKUP_DIR`, `STAGING_DIR`, `UPGRADE_IMAGE_PATH`,
+`TASK_MAX_AGE_MIN`, ...) so the unit test can use short, real elapsed-time windows instead of fabricating file
+timestamps.
 
 ## Test hooks
 

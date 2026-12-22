@@ -44,8 +44,8 @@ server.
 | `/etc/controller-agent/tasks/` | task files and persisted end-events (survive a reboot) |
 | `/etc/controller-agent/config_backup/` | backups of files a config update replaces |
 | `/etc/controller-agent/staging/` | new config files between write and atomic rename |
-| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, `/etc/ssl/certs/ca-certificates.crt`, the reinstall init script and its `/etc/rc.d/` enabled-state symlink (the package itself is not kept; `/etc/apk/world` is deliberately *not* kept - its stale kernel/base-files pins would break `apk add`) |
-| `/etc/init.d/controller-agent-reinstall` | init script (kept across `sysupgrade`, `START=98`) that - once the network is up - runs `apk add controller-agent~<compat>` (unpinned fallback) to bring the agent back |
+| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, the reinstall init script and its `/etc/rc.d/` enabled-state symlink (the package itself is not kept; `/etc/apk/world` and `/etc/ssl/certs/ca-certificates.crt` are deliberately *not* kept - the former's stale kernel/base-files pins would break `apk add`, the latter would freeze the system CA bundle and break the official feeds once upstream CAs rotate) |
+| `/etc/init.d/controller-agent-reinstall` | init script (kept across `sysupgrade`, `START=98`) that - once the network is up - re-injects a self-hosted repo's CA (`/etc/controller-agent/certs/repo.ca.crt`) into the fresh system CA bundle, then runs `apk add controller-agent~<compat>` (unpinned fallback) to bring the agent back |
 | `/etc/rc.d/S98controller-agent-reinstall` | the reinstall init script's enabled-state symlink, kept across `sysupgrade` so the script still runs on the first boot after the flash |
 
 ## Lifecycle

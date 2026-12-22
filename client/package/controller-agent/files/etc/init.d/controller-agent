@@ -9,7 +9,6 @@ start_service() {
     procd_set_param command /usr/bin/eco "$PROG"
     procd_set_param stdout 1
     procd_set_param stderr 1
-    # Respawn: wait 5s, retry infinite times
-    procd_set_param respawn 3600 5 0 
+    procd_set_param respawn 3600 5 0
     procd_close_instance
 }

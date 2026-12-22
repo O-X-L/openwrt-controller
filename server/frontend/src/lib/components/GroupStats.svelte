@@ -31,10 +31,10 @@
 	// Stats arrive once a minute by default; the open bucket is the only thing that moves.
 	const REFRESH_MS = 30_000;
 
-	let rangeId = $state<RangeId>('24h');
-	const range = $derived(GROUP_RANGES.find((r) => r.id === rangeId) ?? GROUP_RANGES[1]);
+	let rangeId = $state<RangeId>('1h');
+	const range = $derived(GROUP_RANGES.find((r) => r.id === rangeId) ?? GROUP_RANGES[0]);
 
-	let domain = $state<[number, number]>([Date.now() - 24 * 3600_000, Date.now()]);
+	let domain = $state<[number, number]>([Date.now() - 3600_000, Date.now()]);
 	let loading = $state(false);
 	let error = $state('');
 

@@ -1,23 +1,7 @@
 #!/bin/sh
 # Documentation: https://github.com/O-X-L/openwrt-controller/blob/latest/docs_dev/client/setup.md
-# Onboarding script. The controller's onboarding command fetches this script
-# and pipes the encrypted config blob into it. Nothing is baked into this
-# script - the blob (decrypted on-device with the onboarding passphrase)
-# carries the agent's identity + certificates AND the repo URL, repo-signing
-# pubkey and agent compatibility line needed to install the package. Keeping
-# those values in the (encrypted) blob keeps the onboarding command short and
-# hides them from casual tampering in transit.
-#
-# Run it with an optional argument to install from a local .apk instead of the
-# repo (offline onboarding): `sh setup.sh local` (glob /tmp/controller-agent-*.apk)
-# or `sh setup.sh /path/to/controller-agent.apk`.
 set -e
 
-# Packages needed only during onboarding and removed again by cleanup() on exit.
-# The lua-eco hash modules are only for decrypt_config's PBKDF2 - the agent's own
-# runtime deps (lua-eco, lua-eco-mqtt, ...) come from the package's Makefile
-# DEPENDS and are deliberately NOT listed here. curl is a permanent dependency of
-# the controller-agent package (firmware downloads), so it is NOT transient.
 TRANSIENT_PKGS="coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256"
 
 cleanup() {
@@ -130,7 +114,6 @@ if [ -z "$SERVER" ] || [ -z "$CONNECT_ID" ] || [ -z "$CONNECT_KEY" ]; then
   exit 1
 fi
 
-# --- Package install: from the repo (default) or a local .apk (offline) ---
 install_from_repo() {
   echo "Adding apk-repository & installing controller-agent.."
   if [ -z "$REPO_URL" ]; then
@@ -153,7 +136,6 @@ install_from_repo() {
 }
 
 install_from_local() {
-  # $1 = the .apk to install (a path or a glob); defaults to /tmp/controller-agent-*.apk.
   LOCAL_APK="${1:-/tmp/controller-agent-*.apk}"
   echo "Installing controller-agent (offline, from a local .apk).."
   if ! ls $LOCAL_APK >/dev/null 2>&1; then
@@ -167,10 +149,6 @@ install_from_local() {
   apk add --allow-untrusted $LOCAL_APK
 }
 
-# Arg 1 selects how the agent package is installed:
-#   (no arg)     from the configured apk repository (online onboarding)
-#   "local"      from /tmp/controller-agent-*.apk (offline)
-#   "<path>.apk" from that exact local .apk file
 case "${1:-}" in
   local) install_from_local "/tmp/controller-agent-*.apk" ;;
   *.apk) install_from_local "$1" ;;
@@ -178,10 +156,11 @@ case "${1:-}" in
 esac
 
 mkdir -p /etc/controller-agent/certs
+chmod 700 /etc/controller-agent/certs
 get_field ca_cert | base64 -d > /etc/controller-agent/certs/ca.crt
 get_field client_cert | base64 -d > /etc/controller-agent/certs/client.crt
 get_field client_key | base64 -d > /etc/controller-agent/certs/client.key
-chmod 600 /etc/controller-agent/certs/client.key
+chmod 600 /etc/controller-agent/certs/ca.crt /etc/controller-agent/certs/client.crt /etc/controller-agent/certs/client.key
 
 cat > /etc/config/controller-agent << EOF
 config agent 'main'

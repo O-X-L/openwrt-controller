@@ -233,8 +233,13 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
       "FAKE CA CERT "*) ;;
       *) echo "FAIL: ca.crt content does not match what was piped in"; exit 1 ;;
     esac
-    find /etc/controller-agent/certs/client.key -perm 600 | grep -q . \
-      || { echo "FAIL: client.key is not 600"; exit 1; }
+    # All cert files are trust/identity material and must be root-only (600):
+    # an unprivileged user must not be able to read the key or replace the certs.
+    for f in /etc/controller-agent/certs/ca.crt /etc/controller-agent/certs/client.crt /etc/controller-agent/certs/client.key; do
+      find "$f" -perm 600 | grep -q . || { echo "FAIL: $f is not 600"; exit 1; }
+    done
+    find /etc/controller-agent/certs -maxdepth 0 -perm 700 | grep -q . \
+      || { echo "FAIL: /etc/controller-agent/certs is not 700"; exit 1; }
     for p in coreutils-base64 coreutils-stty uencrypt-mbedtls lua-eco-hmac lua-eco-sha256; do
       if apk info -e "$p" | grep -q .; then echo "FAIL: onboarding-only package $p is still installed"; exit 1; fi
     done
@@ -263,6 +268,12 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     # old firmware conflict with the new image and break apk add.
     if grep -qx "/etc/apk/world" /tmp/keep; then
       echo "FAIL: sysupgrade would keep the stale /etc/apk/world:"; cat /tmp/keep; exit 1
+    fi
+    # /etc/ssl/certs/ca-certificates.crt must NOT be kept: freezing the system
+    # CA bundle would break apk update against the official feeds once upstream
+    # CAs rotate (the bundle shipped with the new image must stay in place).
+    if grep -qx "/etc/ssl/certs/ca-certificates.crt" /tmp/keep; then
+      echo "FAIL: sysupgrade would keep the system CA bundle:"; cat /tmp/keep; exit 1
     fi
     echo "onboarding flow checks: OK"
   '

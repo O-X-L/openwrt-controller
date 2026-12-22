@@ -282,7 +282,10 @@ via `/lib/upgrade/keep.d/controller-agent` together with its `/etc/rc.d/` enable
 network is up (a `uci-defaults` hook would run in `preinit`, before the network, and is deleted at package-install
 time anyway) and reinstalls the agent automatically -
 `apk update && apk add controller-agent~<compat>` - so it reconnects as the same device with no new onboarding. (The
-repo's CA cert survives in `/etc/ssl/certs/ca-certificates.crt`, which the agent package keeps across `sysupgrade`.)
+default/public apk repo is served with a publicly trusted certificate, so nothing extra has to be trusted after the
+flash; the system CA bundle is intentionally *not* kept across `sysupgrade`, so the new firmware's updated bundle stays
+in place. A self-hosted repo's CA is kept separately in `/etc/controller-agent/certs/repo.ca.crt` and re-injected into
+the fresh bundle by the reinstall before `apk update`.)
 
 If that reinstall can't reach the repository (e.g. no internet), reinstall manually:
 

@@ -86,6 +86,8 @@ export APK_LOG="$TEST_DIR/apk.log"
 export IP_LOG="$TEST_DIR/ip.log"
 export LOGGER_OUT="$TEST_DIR/logger.out"
 export VERSION_FILE="$TEST_DIR/version"
+export REPO_CA_CERT="$TEST_DIR/repo.ca.crt"
+export CA_BUNDLE="$TEST_DIR/ca-certificates.crt"
 export PATH="$FAKE_BIN:$PATH"
 
 # Stub knobs - exported so the fake apk/ip (child processes) see them.
@@ -144,5 +146,8 @@ test_case_3_unpinned_fallback_when_pin_fails
 test_case_4_missing_version_file_uses_unpinned_only
 test_case_5_retries_then_fails_and_logs
 test_case_6_waits_for_default_route_before_installing
+test_case_7_reinjects_repo_ca_before_apk_update
+test_case_8_repo_ca_injection_is_idempotent
+test_case_9_no_repo_ca_is_a_noop
 
 printf '%s=== All Reinstall Tests Passed Successfully! ===%s\n' "$C_GREEN" "$C_RESET"

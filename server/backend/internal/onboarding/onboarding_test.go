@@ -214,8 +214,20 @@ func TestBuildOnboardingInstallsRootCA(t *testing.T) {
 	if !strings.Contains(cmd, "mkdir -p /etc/ssl/certs") {
 		t.Errorf("command must create the CA-bundle dir: %s", cmd)
 	}
+	if !strings.Contains(cmd, "mkdir -p /etc/ssl/certs /etc/controller-agent/certs") {
+		t.Errorf("command must create both cert dirs (CA bundle + agent cert dir): %s", cmd)
+	}
+	if !strings.Contains(cmd, "chmod 700 /etc/controller-agent/certs") {
+		t.Errorf("command must lock the agent cert dir down (700) so an unprivileged user cannot list or replace its files: %s", cmd)
+	}
 	if !strings.Contains(cmd, "printf '%s\\n' 'ROOTCA' >> /etc/ssl/certs/ca-certificates.crt") {
 		t.Errorf("command must append the auto-generated root CA to the CA bundle: %s", cmd)
+	}
+	if !strings.Contains(cmd, "printf '%s\\n' 'ROOTCA' >> /etc/controller-agent/certs/repo.ca.crt") {
+		t.Errorf("command must persist the root CA to repo.ca.crt for the firstboot reinstall: %s", cmd)
+	}
+	if !strings.Contains(cmd, "chmod 600 /etc/controller-agent/certs/repo.ca.crt") {
+		t.Errorf("command must lock repo.ca.crt down (600) so an unprivileged user cannot replace the trust anchor: %s", cmd)
 	}
 	if !strings.Contains(cmd, "curl -sSL '"+config.GetSetupScriptURL()+"' -o /tmp/setup.sh") {
 		t.Errorf("command must fetch setup.sh with plain curl (CA bundle already trusted): %s", cmd)
@@ -252,6 +264,9 @@ func TestBuildOnboardingUsesRepoCertFile(t *testing.T) {
 
 	if !strings.Contains(cmd, "printf '%s\\n' 'CUSTOM' >> /etc/ssl/certs/ca-certificates.crt") {
 		t.Errorf("command must append the OWC_REPO_CA_FILE cert to the CA bundle: %s", cmd)
+	}
+	if !strings.Contains(cmd, "printf '%s\\n' 'CUSTOM' >> /etc/controller-agent/certs/repo.ca.crt") {
+		t.Errorf("command must persist the OWC_REPO_CA_FILE cert to repo.ca.crt for the firstboot reinstall: %s", cmd)
 	}
 	if strings.Contains(cmd, "ROOTCA") {
 		t.Errorf("command must not append the root CA when OWC_REPO_CA_FILE is set: %s", cmd)

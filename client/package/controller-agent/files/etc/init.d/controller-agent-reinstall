@@ -1,19 +1,5 @@
 #!/bin/sh /etc/rc.common
 # Documentation: docs_dev/client/setup.md ("Firmware upgrades")
-#
-# Reinstalls the controller-agent package on the first boot after a firmware
-# upgrade: sysupgrade keeps the device's identity/config (see
-# /lib/upgrade/keep.d/controller-agent) but drops installed packages.
-#
-# This is a proper init script (START=98, i.e. after the network S20 and just
-# before the agent's own S99) rather than a uci-defaults hook, because
-# uci-defaults runs in preinit - *before* the network is up - so a network
-# reinstall there only times out and stalls the boot. The enabled state (its
-# /etc/rc.d/S98... symlink) is kept across the flash too (see
-# /lib/upgrade/keep.d/controller-agent), so it still runs on the first boot
-# after a sysupgrade; the actual reinstall happens here, once there is
-# connectivity. The logic lives in /usr/sbin/controller-agent-reinstall.sh so it
-# is unit-testable (see scripts/dev/test_unit_client_reinstall.sh).
 
 START=98
 

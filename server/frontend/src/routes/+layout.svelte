@@ -11,18 +11,26 @@
 	import { Button } from '$shadcn/components/ui/button';
 	import { themeState } from '$lib/theme.svelte';
 	import { CHOICE_LABELS } from '$lib/theme';
-	import { Monitor, Moon, Sun, TriangleAlert } from '@lucide/svelte';
+	import { BookOpen, Bug, GitBranch, Monitor, Moon, Sun, TriangleAlert } from '@lucide/svelte';
 
 	let { children }: { children: Snippet } = $props();
 
 	const navItems = [
+		{ href: '/dashboard', label: 'Dashboard' },
 		{ href: '/devices', label: 'Devices' },
 		{ href: '/groups', label: 'Groups' },
 		{ href: '/firmware', label: 'Firmware' },
 		{ href: '/settings', label: 'Settings' }
 	];
 
+	const currentYear = new Date().getFullYear();
+
 	const isLoginRoute = $derived(page.url.pathname === '/login');
+
+	// Data-heavy views (dashboard + device list) fill nearly the whole viewport
+	// width; the form-focused pages keep the narrower max-w-screen-2xl column.
+	const WIDE_ROUTES = ['/dashboard', '/devices'];
+	const isWide = $derived(WIDE_ROUTES.includes(page.url.pathname));
 
 	async function logout() {
 		try {
@@ -72,7 +80,7 @@
 {#if isLoginRoute}
 	{@render children()}
 {:else if authState.isLoggedIn}
-	<div class="min-h-screen bg-background">
+	<div class="flex min-h-screen flex-col bg-background">
 		<header class="border-b border-border bg-card">
 			<div class="mx-auto flex max-w-screen-2xl items-center justify-between px-4 py-3">
 				<div class="flex items-center gap-6">
@@ -112,6 +120,39 @@
 					<Button
 						variant="ghost"
 						size="sm"
+						href="https://openwrt-controller.oxl.app/"
+						target="_blank"
+						rel="noopener noreferrer"
+						title="Documentation"
+						aria-label="Documentation"
+					>
+						<BookOpen class="size-4" />
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						href="https://github.com/O-X-L/openwrt-controller"
+						target="_blank"
+						rel="noopener noreferrer"
+						title="OpenSource Repository"
+						aria-label="OpenSource Repository"
+					>
+						<GitBranch class="size-4" />
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
+						href="https://github.com/O-X-L/openwrt-controller/issues"
+						target="_blank"
+						rel="noopener noreferrer"
+						title="Report Problem"
+						aria-label="Report Problem"
+					>
+						<Bug class="size-4" />
+					</Button>
+					<Button
+						variant="ghost"
+						size="sm"
 						onclick={() => themeState.cycle()}
 						title="{CHOICE_LABELS[themeState.choice]} - click to change"
 						aria-label="{CHOICE_LABELS[themeState.choice]} - click to change"
@@ -128,8 +169,21 @@
 				</div>
 			</div>
 		</header>
-		<main class="mx-auto max-w-screen-2xl px-4 py-6">
+		<main class="mx-auto w-full flex-1 px-4 py-6 {isWide ? '' : 'max-w-screen-2xl'}">
 			{@render children()}
 		</main>
+		<footer class="mx-auto w-full max-w-screen-2xl px-4 pb-3 text-xs text-muted-foreground">
+			<p>
+				© {currentYear} Pascal Rath · Licensed under{' '}
+				<a
+					href="https://github.com/O-X-L/openwrt-controller/blob/latest/LICENSE.txt"
+					target="_blank"
+					rel="noopener noreferrer"
+					class="underline underline-offset-2 hover:text-foreground"
+				>
+					GPLv3+
+				</a>
+			</p>
+		</footer>
 	</div>
 {/if}

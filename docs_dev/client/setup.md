@@ -1,8 +1,9 @@
 # Onboarding script: `apk/setup.sh`
 
 The script that turns a fresh OpenWrt device into a managed one. This document holds what used to be inline comments in
-`apk/setup.sh` - moved here because the script is downloaded by every device during onboarding. See also
-[`agent.md`](agent.md) (what runs afterwards) and [`../../Design.md`](../../Design.md) ("Client-Side").
+`apk/setup.sh` and `apk/update_repo.sh` - moved here because these scripts are downloaded by every device during
+onboarding/re-pointing. See also [`agent.md`](agent.md) (what runs afterwards) and
+[`../../Design.md`](../../Design.md) ("Client-Side").
 
 ## How it gets to the device
 
@@ -56,9 +57,8 @@ agent and its lua-eco dependencies) are **not** reinstalled - `sysupgrade -k` on
 The package therefore ships `/lib/upgrade/keep.d/controller-agent`, so the device keeps its identity:
 
 * `/etc/config/controller-agent` (server, `connect_id`, `connect_key`)
-* `/etc/controller-agent/certs/` (the device's certificates)
+* `/etc/controller-agent/certs/` (the device's certificates, plus `repo.ca.crt` for a self-hosted repo)
 * `/etc/apk/keys/controller-agent.pem` and `/etc/apk/repositories.d/controller-agent.list` (the repo `setup.sh` set up)
-* `/etc/ssl/certs/ca-certificates.crt` (the CA bundle with the repo's cert appended by the onboarding command)
 * `/etc/init.d/controller-agent-reinstall` (the reinstall init script below)
 * `/etc/rc.d/S98controller-agent-reinstall` (its enabled-state symlink, so it still runs on the first boot after the flash)
 * `/usr/lib/controller-agent/version` (the agent version the reinstall re-pins to)
@@ -68,6 +68,19 @@ and keeping it across a `sysupgrade` makes those stale pins conflict with the ne
 `apk add` (`world[base-files=...]` / `world[kernel=...]` "breaks" errors). The new image's own world file is used
 instead, and the reinstall re-establishes the agent pin via `apk add controller-agent~<compat>` (which records the
 constraint in the fresh world file).
+
+`/etc/ssl/certs/ca-certificates.crt` (the system CA bundle, owned by the `ca-bundle` package) is also deliberately
+**not** kept. Keeping it would freeze the bundle at onboarding time, so the new firmware's updated bundle (newly
+added/rotated root CAs) never reaches the device - which eventually breaks `apk update` against the official OpenWrt
+feeds with `certificate is self-signed or not signed by a trusted CA`. The agent's own TLS never depended on it (the
+MQTT broker and firmware downloads pin `/etc/controller-agent/certs/ca.crt` explicitly), and the default (public) apk
+repo is served with a publicly trusted certificate, so nothing internal needs to be trusted there either. A self-hosted
+repo served with an internal/self-signed CA is handled the same way: onboarding persists that CA to
+`/etc/controller-agent/certs/repo.ca.crt` (which *is* kept), and the firstboot reinstall re-injects it into the fresh
+bundle before `apk update` (see `apk/update_repo.sh` for re-trusting it manually after a key/cert rotation). Because
+that file is a trust anchor it is written root-owned with mode `600`, and its directory
+`/etc/controller-agent/certs/` is root-owned `700`, so an unprivileged user can neither replace it nor even list the
+directory's contents.
 
 The rest of `/etc/controller-agent/` is deliberately not kept: task files, config backups and staged files belong to
 the old firmware - a leftover config task file would make the reinstalled agent run its recovery (verify, maybe roll
@@ -80,12 +93,14 @@ there only times out and stalls the boot. Its enabled state is kept too - the `/
 `keep.d` (a `uci-defaults` hook would not work here: `default_postinst` runs and deletes every `/etc/uci-defaults/`
 script at package-install time, so one could never survive to a later `sysupgrade`). On the first boot after a
 `sysupgrade` the init script runs with `START=98` - after the
-network (`S20network`), before the agent (`S99`) - waits for a default route, then retries
+network (`S20network`), before the agent (`S99`) - waits for a default route, re-injects a self-hosted repo's CA from
+`/etc/controller-agent/certs/repo.ca.crt` into the fresh system CA bundle (idempotently - it detects an already-present
+copy by matching the cert's first base64 body line), then retries
 `apk update && apk add controller-agent~<compat>` (backoff, bounded attempts) - the compat line is read from the kept
 `/usr/lib/controller-agent/version` so the reinstall lands on the same compatibility line as before. If the pinned line
 ever does not resolve, it falls back to the unpinned `apk add controller-agent` so the device is never stranded without
 an agent. On success `default_postinst` enables + starts the agent and it reconnects as the **same** device (no new
-onboarding - the repo cert is still in the kept `ca-certificates.crt`, so the self-signed repo still verifies). On
+onboarding - the repo feed still verifies because the default/public repo uses a publicly trusted certificate). On
 repeated failure it logs a marker via `logger` (see `logread`); the init script stays enabled and simply retries on the
 next boot.
 
@@ -159,6 +174,25 @@ decrypted onboarding blob. The two install paths (`install_from_repo` /
 `decrypt_config` is extracted by name (`awk '/^decrypt_config\(\) \{/,/^\}$/'`) by
 `scripts/dev/test_integration_device_decrypt.sh`, so it must keep its one closing brace at column 0 and no other line of the
 function (including the embedded Lua script) may start with `}`.
+
+## update_repo.sh
+
+`apk/update_repo.sh` repoints an already-onboarded device's apk repository (signing key, URL and optional CA cert)
+without touching the agent's identity, certs or config - e.g. after the repo moves or its key/cert rotates. Unlike
+`setup.sh` it never touches the agent's identity and reads no onboarding blob.
+
+    sh update_repo.sh <public|internal> <github|codeberg|oxl.app|<url>> [<repo-pubkey-b64>]
+
+* `public` - a project-signed repo; the three public mirrors' URLs and the project's signing key are baked in
+  (`sh update_repo.sh public github` / `codeberg` / `oxl.app`).
+* `internal` - a private/local repo (`sh update_repo.sh internal <url>`), optionally with your own signing key
+  (`sh update_repo.sh internal <url> <repo-pubkey-b64>`).
+
+A custom `<url>` always means `internal` - even for a self-hosted copy of the project-signed packages (a synced mirror):
+without a repo-pubkey the script keeps the project's public key (and says so). `coreutils-base64` is only installed
+transiently (and removed again) when an operator-supplied base64 pubkey/CA cert actually needs decoding. `REPO_CERT_B64`
+is an optional base64 CA cert to (re)trust for the repo (a self-signed/internal CA): it is persisted to
+`/etc/controller-agent/certs/repo.ca.crt` *and* appended to the system CA bundle for the current session.
 
 ## Tests
 

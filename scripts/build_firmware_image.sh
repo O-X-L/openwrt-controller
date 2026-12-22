@@ -127,13 +127,14 @@ TARGET_DASH="${TARGET//\//-}"
 
 if [ "$VERSION" = "snapshot" ]; then
   BASE_URL="https://downloads.openwrt.org/snapshots/targets/${TARGET}"
-  TARBALL="openwrt-imagebuilder-${TARGET_DASH}.Linux-x86_64.tar.zst"
+  TARBALLS="openwrt-imagebuilder-${TARGET_DASH}.Linux-x86_64.tar.zst"
 else
   BASE_URL="https://downloads.openwrt.org/releases/${VERSION}/targets/${TARGET}"
-  TARBALL="openwrt-imagebuilder-${VERSION}-${TARGET_DASH}.Linux-x86_64.tar.xz"
+  # Newer OpenWrt releases ship the Image Builder as .tar.zst, older ones as
+  # .tar.xz. Try both, in order, and use whichever actually downloads.
+  TARBALLS="openwrt-imagebuilder-${VERSION}-${TARGET_DASH}.Linux-x86_64.tar.zst
+openwrt-imagebuilder-${VERSION}-${TARGET_DASH}.Linux-x86_64.tar.xz"
 fi
-
-IB_URL="${BASE_URL}/${TARBALL}"
 
 OUT_DIR="${OUT_DIR:-${DEFAULT_OUT_DIR}/${MODEL_ID}}"
 mkdir -p "$CACHE_DIR" "$OUT_DIR"
@@ -151,7 +152,8 @@ fi
 chmod 777 "$CACHE_DIR" "$OUT_DIR"
 
 echo "### Resolved model '$MODEL_ID' -> target '$TARGET' (profile: $MODEL_ID) ###"
-echo "### Image Builder: $IB_URL ###"
+echo "### Image Builder candidates:"
+while IFS= read -r tb; do echo "###   ${BASE_URL}/${tb}"; done <<< "$TARBALLS"
 
 # ---------------------------------------------------------------------------
 # Build the Image Builder container image (download + extract + make image
@@ -177,8 +179,8 @@ run_args+=(
   -e VERSION="$VERSION"
   -e TARGET="$TARGET"
   -e TARGET_DASH="$TARGET_DASH"
-  -e TARBALL="$TARBALL"
-  -e IB_URL="$IB_URL"
+  -e TARBALLS="$TARBALLS"
+  -e BASE_URL="$BASE_URL"
   -e MODEL_ID="$MODEL_ID"
   -e PACKAGES="$PACKAGES"
   -e FILES="${FILES_DIR:+/files}"
@@ -187,13 +189,39 @@ run_args+=(
   "$IMAGEBUILDER_IMAGE"
   bash -c '
     set -euo pipefail
-    TARBALL_PATH="/cache/${TARBALL}"
-    if [ ! -f "$TARBALL_PATH" ]; then
+
+    # Pick a cached tarball if one of the candidates is already present.
+    TARBALL=""
+    for candidate in $TARBALLS; do
+      if [ -f "/cache/$candidate" ]; then TARBALL="$candidate"; break; fi
+    done
+
+    if [ -z "$TARBALL" ]; then
       echo "### Downloading Image Builder (cached in /cache) ###"
-      curl -fL --retry 3 --retry-delay 2 -o "$TARBALL_PATH" "$IB_URL"
+      for candidate in $TARBALLS; do
+        url="${BASE_URL}/${candidate}"
+        echo "### Trying: $url"
+        if curl -fL --retry 3 --retry-delay 2 -o "/cache/$candidate" "$url"; then
+          TARBALL="$candidate"
+          break
+        fi
+        echo "### (404 or network error for $url, trying next candidate)"
+      done
+      if [ -z "$TARBALL" ]; then
+        echo "ERROR: failed to download Image Builder (HTTP 404 or network error) from any of:" >&2
+        for candidate in $TARBALLS; do echo "  ${BASE_URL}/${candidate}" >&2; done
+        echo "This usually means the OpenWrt version '$VERSION' does not exist," >&2
+        echo "or the target '$TARGET' is not published for that release." >&2
+        echo "Check available versions at https://downloads.openwrt.org/releases/" >&2
+        echo "and targets at https://downloads.openwrt.org/releases/$VERSION/targets/" >&2
+        echo "(for 'snapshot' versions, check https://downloads.openwrt.org/snapshots/targets/)." >&2
+        exit 1
+      fi
     else
-      echo "### Using cached Image Builder ($TARBALL_PATH) ###"
+      echo "### Using cached Image Builder (/cache/$TARBALL) ###"
     fi
+
+    TARBALL_PATH="/cache/$TARBALL"
 
     IB_DIR="/cache/ib-${VERSION}-${TARGET_DASH}"
     if [ ! -d "$IB_DIR" ]; then

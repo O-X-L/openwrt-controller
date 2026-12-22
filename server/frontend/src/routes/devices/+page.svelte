@@ -300,8 +300,7 @@
 							<Table.Head>Model</Table.Head>
 							<Table.Head>Status</Table.Head>
 							<Table.Head>Config</Table.Head>
-							<Table.Head>MAC address</Table.Head>
-							<Table.Head>IP address</Table.Head>
+							<Table.Head>Addresses</Table.Head>
 							<Table.Head>Wi-Fi</Table.Head>
 							<Table.Head>Clients</Table.Head>
 							<Table.Head>Version</Table.Head>
@@ -326,14 +325,16 @@
 								<Table.Cell><OnlineBadge device={d} /></Table.Cell>
 								<Table.Cell><ConfigStatusBadge status={d.config_status} /></Table.Cell>
 								<Table.Cell class="font-mono text-xs text-muted-foreground">
-									{#if d.mac_address}<CopyText value={d.mac_address} />{:else}-{/if}
+									<div class="flex flex-col items-start gap-1">
+										{#if d.mac_address}<CopyText value={d.mac_address} />{:else}<span>-</span>{/if}
+										<div title={describeIps(d).join('\n')}>
+											{#if primaryIp(d)}<CopyText value={primaryIp(d)} />{:else}-{/if}
+										</div>
+									</div>
 								</Table.Cell>
-								<Table.Cell class="font-mono text-xs text-muted-foreground" title={describeIps(d).join('\n')}>
-									{#if primaryIp(d)}<CopyText value={primaryIp(d)} />{:else}-{/if}
-								</Table.Cell>
-								<Table.Cell class="text-xs text-muted-foreground">
+								<Table.Cell class="text-xs whitespace-normal text-muted-foreground">
 									{#each d.ssids ?? [] as s (s.ssid)}
-										<div class="whitespace-nowrap" title={describeSsid(s)}>{s.ssid}</div>
+										<div title={describeSsid(s)}>{s.ssid}</div>
 									{:else}
 										-
 									{/each}
@@ -354,7 +355,7 @@
 								<Table.Cell class="text-muted-foreground">{isOnline(d, clock.now) ? formatUptime(d.last_heartbeat_uptime) : '-'}</Table.Cell>
 								<Table.Cell class="text-right">
 									{#if authState.canWrite}
-										<div class="flex items-start justify-end gap-2">
+										<div class="flex flex-wrap items-start justify-end gap-2">
 											<ApplyConfigButton
 												deviceId={d.id}
 												disabled={!!applyBlockedReason(d, clock.now)}

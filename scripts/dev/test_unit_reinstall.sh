@@ -14,6 +14,9 @@ reset_state() {
 	FAKE_IP_NO_ROUTE=0
 	VERSION_FILE="$TEST_DIR/version"
 	rm -f "$VERSION_FILE"
+	REPO_CA_CERT="$TEST_DIR/repo.ca.crt"
+	CA_BUNDLE="$TEST_DIR/ca-certificates.crt"
+	rm -f "$REPO_CA_CERT" "$CA_BUNDLE"
 }
 
 # Run the script under test, capturing its exit code without tripping `set -e`.
@@ -105,4 +108,64 @@ test_case_6_waits_for_default_route_before_installing() {
 	run_reinstall
 	assert "6 | still reinstalls after the wait" test "$rc" -eq 0
 	assert "6 | probed the route until the loop was exhausted" test "$(grep -c 'route show' "$IP_LOG")" -ge "$NETWORK_WAIT_TRIES"
+}
+
+test_case_7_reinjects_repo_ca_before_apk_update() {
+	# -------------------------------------------------------------
+	# Test 7: a self-hosted repo's CA (persisted at onboarding, kept across
+	# sysupgrade) is re-injected into the fresh system CA bundle before
+	# apk update - the bundle itself is NOT kept across sysupgrade
+	# -------------------------------------------------------------
+	echo "=> [TEST] 7"
+	reset_state
+	FAKE_APK_INSTALLED=0
+	printf 'existing\n' > "$CA_BUNDLE"
+	cat > "$REPO_CA_CERT" <<'EOF'
+-----BEGIN CERTIFICATE-----
+REPOCALINE1234567890
+-----END CERTIFICATE-----
+EOF
+
+	run_reinstall
+	assert "7 | reinstall exits 0" test "$rc" -eq 0
+	assert "7 | repo CA injected into the bundle" grep -qF 'REPOCALINE1234567890' "$CA_BUNDLE"
+}
+
+test_case_8_repo_ca_injection_is_idempotent() {
+	# -------------------------------------------------------------
+	# Test 8: the injection is idempotent - a bundle that already contains
+	# the repo CA is not appended to again (retries across boots)
+	# -------------------------------------------------------------
+	echo "=> [TEST] 8"
+	reset_state
+	FAKE_APK_INSTALLED=0
+	cat > "$CA_BUNDLE" <<'EOF'
+-----BEGIN CERTIFICATE-----
+REPOCALINE1234567890
+-----END CERTIFICATE-----
+EOF
+	cat > "$REPO_CA_CERT" <<'EOF'
+-----BEGIN CERTIFICATE-----
+REPOCALINE1234567890
+-----END CERTIFICATE-----
+EOF
+
+	run_reinstall
+	assert "8 | reinstall exits 0" test "$rc" -eq 0
+	assert "8 | repo CA present exactly once" test "$(grep -cF 'REPOCALINE1234567890' "$CA_BUNDLE")" -eq 1
+}
+
+test_case_9_no_repo_ca_is_a_noop() {
+	# -------------------------------------------------------------
+	# Test 9: no persisted repo CA (default/public repo) -> the bundle is
+	# left untouched
+	# -------------------------------------------------------------
+	echo "=> [TEST] 9"
+	reset_state
+	FAKE_APK_INSTALLED=0
+	printf 'existing\n' > "$CA_BUNDLE"
+
+	run_reinstall
+	assert "9 | reinstall exits 0" test "$rc" -eq 0
+	assert "9 | bundle unchanged" test "$(cat "$CA_BUNDLE")" = "existing"
 }

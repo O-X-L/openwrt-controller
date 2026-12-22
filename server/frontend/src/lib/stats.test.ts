@@ -40,7 +40,7 @@ const at = (min: number) => new Date(T0 + min * 60_000).toISOString();
 const raw = (min: number, value: object) => ({ recorded_at: at(min), value: JSON.stringify(value) });
 
 test('the ranges split into raw samples and rollups the API can serve', () => {
-	assert.deepEqual(RANGES.map((r) => r.id), ['1h', '6h', '24h', '7d', '30d']);
+	assert.deepEqual(RANGES.map((r) => r.id), ['1h', '6h', '24h', '3d', '7d', '14d', '30d']);
 	for (const r of RANGES) {
 		if (r.granularity === undefined) {
 			// raw: the last-N cap must cover the range at the default 60 s interval
@@ -240,12 +240,12 @@ test('rollup series can take the minimum, maximum or sum instead of the average'
 });
 
 test('group charts have rollup ranges only, none finer than the 5 minute bucket can serve', () => {
-	assert.deepEqual(GROUP_RANGES.map((r) => r.id), ['6h', '24h', '7d', '30d']);
+	assert.deepEqual(GROUP_RANGES.map((r) => r.id), ['1h', '6h', '24h', '3d', '7d', '14d', '30d']);
 	for (const r of GROUP_RANGES) {
 		assert.ok(r.granularity, `${r.id} needs a rollup granularity`);
 		const bucketMs = r.granularity === '5m' ? 5 * 60_000 : 3600_000;
 		assert.ok(r.ms / bucketMs <= 1000, `${r.id} asks for too many buckets`);
-		assert.ok(r.ms / bucketMs >= 24, `${r.id} would be a chart of only ${r.ms / bucketMs} points`);
+		assert.ok(r.ms / bucketMs >= 12, `${r.id} would be a chart of only ${r.ms / bucketMs} points`);
 	}
 });
 

@@ -3,7 +3,6 @@
 /etc/controller-agent/certs
 /etc/apk/keys/controller-agent.pem
 /etc/apk/repositories.d/controller-agent.list
-/etc/ssl/certs/ca-certificates.crt
 /etc/init.d/controller-agent-reinstall
 /etc/rc.d/S98controller-agent-reinstall
 /usr/sbin/controller-agent-reinstall.sh

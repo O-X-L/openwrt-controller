@@ -1,13 +1,12 @@
 <script lang="ts">
-	let { groupId, active }: { groupId: number; active: 'general' | 'network' | 'wireless' | 'system' | 'ssh' | 'stats' } = $props();
+	let { groupId, active }: { groupId: number; active: 'general' | 'network' | 'wireless' | 'system' | 'ssh' } = $props();
 
 	const tabs = $derived([
 		{ id: 'general', label: 'General', href: `/groups/${groupId}/settings` },
 		{ id: 'network', label: 'Network', href: `/groups/${groupId}/network` },
 		{ id: 'wireless', label: 'Wireless', href: `/groups/${groupId}/wireless` },
 		{ id: 'system', label: 'System', href: `/groups/${groupId}/system` },
-		{ id: 'ssh', label: 'SSH', href: `/groups/${groupId}/ssh` },
-		{ id: 'stats', label: 'Statistics', href: `/groups/${groupId}/stats` }
+		{ id: 'ssh', label: 'SSH', href: `/groups/${groupId}/ssh` }
 	]);
 </script>
 

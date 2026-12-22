@@ -17,7 +17,7 @@ export interface Series {
 	points: Point[];
 }
 
-export type RangeId = '1h' | '6h' | '24h' | '7d' | '30d';
+export type RangeId = '1h' | '6h' | '24h' | '3d' | '7d' | '14d' | '30d';
 
 export interface RangeDef {
 	id: RangeId;
@@ -34,15 +34,17 @@ export const RANGES: RangeDef[] = [
 	{ id: '1h', label: '1 h', ms: HOUR },
 	{ id: '6h', label: '6 h', ms: 6 * HOUR },
 	{ id: '24h', label: '24 h', ms: 24 * HOUR, granularity: '5m' },
+	{ id: '3d', label: '3 d', ms: 3 * 24 * HOUR, granularity: '1h' },
 	{ id: '7d', label: '7 d', ms: 7 * 24 * HOUR, granularity: '1h' },
+	{ id: '14d', label: '14 d', ms: 14 * 24 * HOUR, granularity: '1h' },
 	{ id: '30d', label: '30 d', ms: 30 * 24 * HOUR, granularity: '1h' }
 ];
 
-// A group's charts only have rollups (there is no raw per-group read), and 5 minutes
-// is the finest bucket: 1 h would be 12 points, so the shortest range is 6 h.
-export const GROUP_RANGES: RangeDef[] = RANGES.filter((r) => r.granularity !== undefined || r.id === '6h').map((r) =>
-	r.granularity ? r : { ...r, granularity: '5m' as const }
-);
+// A group's charts only have rollups (there is no raw per-group read); the
+// "raw" ranges (1 h/6 h) fall back to the finest 5 m bucket.
+export const GROUP_RANGES: RangeDef[] = RANGES.filter(
+	(r) => r.granularity !== undefined || r.id === '1h' || r.id === '6h'
+).map((r) => (r.granularity ? r : { ...r, granularity: '5m' as const }));
 
 // GET .../last/{task}?n= is capped at 500 by the API.
 export const RAW_SAMPLE_LIMIT = 500;
