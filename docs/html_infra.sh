@@ -57,8 +57,6 @@ sed -i "s|$HTML_META_SRC|$HTML_META_EN|g" */*.html
 sed -i "s|$HTML_LANG_NONE|<$HTML_LANG_EN|g" *.html
 sed -i "s|$HTML_LANG_NONE|<$HTML_LANG_EN|g" */*.html
 
-cp -r "${REPO_DIR}/apk" "${DEST_DIR}/"
-
 log 'ACTIVATING'
 cd "$SRC_DIR"
 if [ -d "$DEST_DIR" ]
@@ -68,6 +66,7 @@ fi
 mkdir -p "${DEST_DIR}/"
 
 mv "${TMP_DIR}/"* "${DEST_DIR}/"
+cp -r "${REPO_DIR}/apk" "${DEST_DIR}/"
 
 touch "${DEST_DIR}/${TS}"
 
