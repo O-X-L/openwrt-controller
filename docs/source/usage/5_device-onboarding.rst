@@ -13,7 +13,7 @@ Dependencies
 * Can reach the controller on the MQTT port (``8883`` by default)
 * Internet access during onboarding (the agent package comes from the public apk
   repository, its ``lua-eco`` dependencies from the OpenWrt feeds) - for an
-  offline setup, self-host a :ref:`local apk-repository <usage_local_apk_repo>` instead
+  offline setup, self-host a :ref:`local apk-repository <usage_internal_apk_repo>` instead
 * A `supported device model <https://github.com/O-X-L/openwrt-controller/tree/latest/server/backend/internal/config/openwrt_models>`_
   to manage config — otherwise the device will be in monitoring-only mode
 
@@ -37,7 +37,7 @@ configured here.
 
 For an offline/self-sustained setup, or to sign the packages with your own
 key, run a **local apk-repository** instead - see
-:ref:`Local APK-Repository <usage_local_apk_repo>`. The repository can be
+:ref:`Local APK-Repository <usage_internal_apk_repo>`. The repository can be
 moved to a new domain later; already-onboarded devices are updated with
 ``update_repo.sh`` (see ``docs_dev/Install.md``).
 
@@ -70,4 +70,6 @@ as the same device - no new onboarding::
 
     apk update && apk add controller-agent
 
-Full details: `docs_dev/Install.md <https://github.com/O-X-L/openwrt-controller/blob/latest/docs_dev/Install.md>`_.
+Upgrading a device's firmware from the WebUI (with image caching, checksum
+verification and the flash/reconnect safety net) is described on the
+:ref:`Device Firmware Upgrade <usage_device_firmware_upgrade>` page.

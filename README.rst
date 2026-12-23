@@ -14,6 +14,10 @@
    :target: https://github.com/O-X-L/openwrt-controller/actions/workflows/lint-frontend.yml
    :alt: Lint - Frontend
 
+.. |badge_check_docs| image:: https://github.com/O-X-L/openwrt-controller/actions/workflows/check-docs.yml/badge.svg?branch=latest
+   :target: https://github.com/O-X-L/openwrt-controller/actions/workflows/check-docs.yml
+   :alt: Check Docs
+
 .. |badge_unit_frontend| image:: https://github.com/O-X-L/openwrt-controller/actions/workflows/test-unit-frontend.yml/badge.svg?branch=latest
    :target: https://github.com/O-X-L/openwrt-controller/actions/workflows/test-unit-frontend.yml
    :alt: Unit tests - Frontend
@@ -84,6 +88,7 @@ OpenWRT Controller
 
 |badge_lint_backend|
 |badge_lint_frontend|
+|badge_check_docs|
 
 |badge_unit_frontend|
 |badge_unit_backend|

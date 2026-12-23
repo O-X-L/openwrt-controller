@@ -72,9 +72,9 @@ Decide on the setup-kind you want:
 
       .. warning::
 
-          This method is not yet available!
+          This method is not yet stable! Only for testing purposes!
 
-      Running the OpenWRT-Controller as container using Docker or Podman with a pre-built image: `oxlorg/openwrt-controller`
+      Running the OpenWRT-Controller as container using Docker or Podman with a pre-built image: `oxlorg/openwrt-controller <https://hub.docker.com/r/oxlorg/openwrt-controller/tags>`_
 
 
 Dependencies
@@ -92,19 +92,27 @@ Dependencies
 
   * ``8443/tcp`` (*WebUI / API*)
   * ``8883/tcp`` (*MQTT for device-control*)
-  * ``8444/tcp`` (*APK package-repository - optional, only when self-hosting a mirror; see*
-    :ref:`Local APK-Repository <usage_local_apk_repo>`)
+  * ``8444/tcp`` (*APK package-repository - optional; see* :ref:`Local APK-Repository <usage_internal_apk_repo>`)
+  * ``8445/tcp`` (*HTTP Listener for Firmware-Download*)
 
   *Note: ports can be changed - see* :ref:`Configuration <usage_config>`
 
   *Note: migrating to new MQTT/APK-Repo ports later on is possible but currently requires manual changes to the config of each existing device*
 
-* Devices need internet access during onboarding: by default they download the
-  agent package from the project's **public apk repository** (GitHub/Codeberg)
-  and its ``lua-eco`` dependencies from the official OpenWrt feeds. For an
-  offline/self-sustained setup, self-host a local mirror instead - see
-  :ref:`Local APK-Repository <usage_local_apk_repo>`.
+* Devices need internet access during onboarding, firmware- & agent-upgrade:
 
+  * To install the ``controller-agent`` dependencies from the official OpenWrt APK feeds.
+
+    Note: You could theoretically pre-install these dependencies in custom firmware-images.
+
+  * To install the ``controller-agent`` package itself from the project's **public apk repository** (GitHub, Codeberg or openwrt-controller.oxl.app).
+
+    Note: You are able to setup an internal APK-repository mirror that contains the ``controller-agent`` package(s).
+    See: :ref:`Local APK-Repository <usage_internal_apk_repo>`.
+
+----
+
+**For specific Methods:**
 
 .. example:: Method 1: Containerized - built locally
    :collapsible:
@@ -125,7 +133,12 @@ Dependencies
 
       .. warning::
 
-          This method is not yet available!
+          This method is not yet stable! Only for testing purposes!
+
+      You will need either:
+
+      * A Linux server (like `Debian Linux <https://www.debian.org/CD/netinst/>`_) with `Docker <https://docs.docker.com/engine/install/debian/>`_ or `Podman <https://podman.io/docs/installation#installing-on-linux>`_ installed.
+      * A `container-orchestration solution <https://www.redhat.com/en/topics/containers/what-is-container-orchestration>`_ of your choice.
 
 ----
 
@@ -158,39 +171,52 @@ Preparation
             Pre-built binaries are not available yet!
 
 
-      * **Build locally** - Requires `Go(lang) <https://go.dev/doc/install>`_ and `NodeJS <https://nodejs.org/en/download>`_::
+      * **Build locally** - Requires `Go(lang) <https://go.dev/doc/install>`_ and `NodeJS <https://nodejs.org/en/download>`_:
 
-          git clone https://github.com/O-X-L/openwrt-controller
-          cd openwrt-controller
+        .. code-block::
 
-          # optional - to select specific version:
-          git tag  # list
-          git checkout <tag>
+              git clone https://github.com/O-X-L/openwrt-controller
+              cd openwrt-controller
 
-          make local_build_frontend   # WebUI into server/backend/web/dist
-          make local_build_server     # binary into build/openwrt-controller
+              # optional - to select specific version:
+              git tag  # list
+              git checkout <tag>
 
-      * **Build inside temporary container** - Requires `Docker <https://docs.docker.com/engine/install/debian/>`_ or `Podman <https://podman.io/docs/installation#installing-on-linux>`_::
+              make local_build_frontend   # WebUI into server/backend/web/dist
+              make local_build_server     # binary into build/openwrt-controller
 
-          git clone https://github.com/O-X-L/openwrt-controller
-          cd openwrt-controller
+      * **Build inside temporary container** - Requires `Docker <https://docs.docker.com/engine/install/debian/>`_ or `Podman <https://podman.io/docs/installation#installing-on-linux>`_:
 
-          # optional - to select specific version:
-          git tag  # list
-          git checkout <tag>
 
-          docker build --network=host -t owrt-controller .
-          mkdir -p build
-          docker create --name owrt-build owrt-controller
-          docker cp owrt-build:/usr/local/bin/controller $(pwd)/build/openwrt-controller
-          docker rm owrt-build
+        .. code-block::
+
+              git clone https://github.com/O-X-L/openwrt-controller
+              cd openwrt-controller
+
+              # optional - to select specific version:
+              git tag  # list
+              git checkout <tag>
+
+              docker build --network=host -t owrt-controller .
+              mkdir -p build
+              docker create --name owrt-build owrt-controller
+              docker cp owrt-build:/usr/local/bin/controller $(pwd)/build/openwrt-controller
+              docker rm owrt-build
 
 .. example:: Method 3: Containerized - prebuilt image
    :collapsible:
 
       .. warning::
 
-          This method is not yet available!
+          This method is not yet stable! Only for testing purposes!
+
+      If you run the container on a single-host setup the config and data-directories have to be created:
+
+      .. code-block:: bash
+
+          mkdir -p /var/local/openwrt-controller/ /etc/openwrt-controller
+          chown -R 10000:10000 /var/local/openwrt-controller/
+          chmod 700 /var/local/openwrt-controller/ /etc/openwrt-controller
 
 ----
 
@@ -202,7 +228,9 @@ Install
 .. example:: Method 1: Containerized - built locally
    :collapsible:
 
-      Build the single container::
+      Build the single container:
+
+      .. code-block:: bash
 
           git clone https://github.com/O-X-L/openwrt-controller /var/lib/openwrt-controller
           cd /var/lib/openwrt-controller
@@ -216,16 +244,16 @@ Install
           git tag  # list
           git checkout <tag>
 
-      Start it::
+      Start it:
+
+      .. code-block:: bash
 
           docker run -d --name owrt-controller --restart always \
-            -p 8443:8443 -p 8883:8883 \
+            -p 8443:8443 -p 8883:8883 -p 8445:8445 \
             -v /var/local/openwrt-controller:/data \
             --env-file /etc/openwrt-controller/config \
             owrt-controller
 
-      (*Add ``-p 8444:8444`` only if you self-host a local apk repository - see*
-      :ref:`Local APK-Repository <usage_local_apk_repo>`.)
 
       All data is stored in the ``/data`` volume (``/var/local/openwrt-controller/`` directory).
 
@@ -255,29 +283,31 @@ Install
 
       * See :ref:`Configuration <usage_config>` for the required settings to write into the file ``/etc/openwrt-controller/config``.
 
-      * Create the systemd unit ``/etc/systemd/system/openwrt-controller.service``::
+      * Create the systemd unit ``/etc/systemd/system/openwrt-controller.service``:
 
-          [Unit]
-          Description=OpenWRT Controller
-          Documentation=https://openwrt-controller.oxl.app
-          Documentation=https://github.com/O-X-L/openwrt-controller
-          Documentation=https://codeberg.org/OXL/openwrt-controller
-          After=network-online.target
-          Wants=network-online.target
+          .. code-block:: bash
 
-          [Service]
-          Type=simple
-          User=openwrt-controller
-          Group=openwrt-controller
-          EnvironmentFile=/etc/openwrt-controller/config
-          ExecStart=/usr/local/bin/openwrt-controller
-          Restart=on-failure
-          RestartSec=5
-          NoNewPrivileges=true
-          ProtectSystem=full
+              [Unit]
+              Description=OpenWRT Controller
+              Documentation=https://openwrt-controller.oxl.app
+              Documentation=https://github.com/O-X-L/openwrt-controller
+              Documentation=https://codeberg.org/OXL/openwrt-controller
+              After=network-online.target
+              Wants=network-online.target
 
-          [Install]
-          WantedBy=multi-user.target
+              [Service]
+              Type=simple
+              User=openwrt-controller
+              Group=openwrt-controller
+              EnvironmentFile=/etc/openwrt-controller/config
+              ExecStart=/usr/local/bin/openwrt-controller
+              Restart=on-failure
+              RestartSec=5
+              NoNewPrivileges=true
+              ProtectSystem=full
+
+              [Install]
+              WantedBy=multi-user.target
 
       * Enable and start the service:
 
@@ -299,4 +329,19 @@ Install
 
       .. warning::
 
-          This method is not yet available!
+          This method is not yet stable! Only for testing purposes!
+
+      Start it:
+
+      .. code-block:: bash
+
+          docker run -d --name owrt-controller --restart always \
+            -p 8443:8443 -p 8883:8883 -p 8445:8445 \
+            -v /var/local/openwrt-controller:/data \
+            --env-file /etc/openwrt-controller/config \
+            oxlorg/openwrt-controller:latest
+
+
+      All data is stored in the ``/data`` volume (``/var/local/openwrt-controller/`` directory).
+
+      See :ref:`Configuration <usage_config>` for the required settings to write into the file ``/etc/openwrt-controller/config``.

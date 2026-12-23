@@ -20,6 +20,8 @@ First steps in the WebUI
 
 ----
 
+.. _usage_post_install_backup:
+
 Backup
 ######
 
@@ -53,6 +55,12 @@ You might also want to back-up the configuration-directory: ``/etc/openwrt-contr
 
 Upgrade
 #######
+
+.. note::
+
+    This section upgrades the *controller* itself. To upgrade a *device's*
+    OpenWrt firmware instead, see
+    :ref:`Device Firmware Upgrade <usage_device_firmware_upgrade>`.
 
 .. example:: Setup Method 1: Containerized - built locally
    :collapsible:

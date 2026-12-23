@@ -8,4 +8,4 @@
 
 .. note::
 
-    This is a community project - not associated with `the OpenWrt Project <https://openwrt.org/>`_` itself.
+    This is a community project - not associated with `the OpenWrt Project <https://openwrt.org/>`_ itself.

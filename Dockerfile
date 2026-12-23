@@ -2,7 +2,7 @@
 # API + WebUI + embedded MQTT broker + background jobs) with the WebUI built in.
 # See docs_dev/Install.md. Build from the repository root:
 #
-#   docker build -t owrt-controller .
+#   docker build --no-cache -t owrt-controller .
 #
 # (The dev stack keeps using server/backend/Dockerfile, which has no WebUI: there
 # the Vite dev server serves it.)

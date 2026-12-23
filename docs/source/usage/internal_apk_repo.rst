@@ -1,16 +1,23 @@
-.. _usage_local_apk_repo:
+.. _usage_internal_apk_repo:
+
+.. |webui_apkrepo_dark| image:: ../_static/img/webui_apkrepo_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_apkrepo_light| image:: ../_static/img/webui_apkrepo_light.webp
+   :class: wiki-img-light
+
 
 .. include:: ../_include/head.rst
 
-====================
-Local APK-Repository
-====================
+=======================
+Internal APK-Repository
+=======================
 
 .. note::
 
   Most users will not need this!
   
-  If you have no problem with using the public APK-repository mirror(s), you can simply ignore this option.
+  If you have NO problem with using the public APK-repository mirror(s), you can simply ignore this option.
 
 By default the controller onboards devices from the project's **public
 apk-repository**, served as static files from GitHub or Codeberg (see
@@ -20,7 +27,7 @@ dedicated web-server to run or single point of failure.
 
 You only need a **local apk-repository** when you want to:
 
-* run a fully self-sustained / offline setup (no dependency on GitHub/Codeberg),
+* run a fully self-sustained / offline setup (no dependency on GitHub/Codeberg/openwrt-controller.oxl.app),
 * serve the packages from your own infrastructure (e.g. behind an internal CA), or
 * sign the packages with **your own** key instead of the project's.
 
@@ -117,6 +124,10 @@ See :ref:`Configuration <usage_config>` for the full reference. After changing
 any repository setting, restart the controller so new onboarding commands use
 it.
 
+|webui_apkrepo_dark|
+
+|webui_apkrepo_light|
+
 ----
 
 Verifying
@@ -134,7 +145,7 @@ Both must be reachable before you onboard a device.
 ----
 
 Keeping it up to date / changing the repository
-**********************************************
+***********************************************
 
 When you upgrade the controller, re-run ``scripts/build_local_apk_repo.sh``
 (``sync`` or ``build``) so the new, compatible agent packages are available.

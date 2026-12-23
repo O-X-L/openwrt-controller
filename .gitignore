@@ -19,4 +19,5 @@ oom
 /server/backend/controller
 /update-plan.md
 /docs/build/
+/docs/source/_static/img/webui*.png
 /tmp/*.log

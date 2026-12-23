@@ -6,6 +6,23 @@
 Troubleshooting
 ===============
 
+Admin Password reset
+********************
+
+You can reset a forgotten admin password by running this script: ``scripts/admin-password-reset.sh``
+
+Note: It requires either ``golang`` or a containerization engine (podman/docker) locally installed where you run it.
+
+.. code-block:: bash
+
+    # on the server running the controller - requires either go or docker/podman locally installed
+    git clone https://github.com/O-X-L/openwrt-controller /var/lib/openwrt-controller
+    cd /var/lib/openwrt-controller
+    bash scripts/hash-password.sh
+
+
+----
+
 Config apply / verification failed
 **********************************
 
@@ -62,10 +79,12 @@ Low-memory devices
 ******************
 
 Use (or flash) an OpenWRT firmware with minimal pre-installed packages - the
-`Firmware Selector <https://firmware-selector.openwrt.org/>`_ can build one.
+`Firmware Selector <https://firmware-selector.openwrt.org/>`_ can build one, or
+build one locally as described under
+:ref:`Building custom firmware images <usage_device_firmware_upgrade>`.
 For a simple access point you can typically remove:
 
-* ``dnsmasq`` (DHCP & DNS server), ``odhcp6c`` (IPv6 DHCP client)
+* ``dnsmasq`` (DHCP & DNS server), ``odhcp6c`` (IPv6 DHCP client), ``odhcpd-ipv6only`` (IPv6 DHCP server)
 * ``ppp`` & ``ppp-mod-pppoe``
 * ``luci`` & ``luci-app-attendedsysupgrade`` (per-device WebUI)
 * ``firewall4``, ``kmod-nft-offload``, ``nftables`` (if you don't manage the firewall)
