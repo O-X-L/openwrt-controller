@@ -1,0 +1,71 @@
+name: Release - Build controller binaries
+
+# Builds the controller binary (WebUI embedded) when a release is published,
+# packs it as a tar.gz (linux/amd64 + linux/arm64) with sha256 checksums, and
+# attaches the archives to the release.
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: server/backend/go.mod
+          cache-dependency-path: server/backend/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: server/frontend/package.json
+
+      # package-lock.json and shadcn/ are git-ignored (created by
+      # scripts/dev/init_dev.sh), so install and generate them the same way
+      # the root Dockerfile's web stage does.
+      - name: Build WebUI
+        working-directory: server/frontend
+        run: |
+          npm install
+          if [ ! -d shadcn ]; then npm run init-shadcn; fi
+          npm run build
+
+      - name: Build controller binaries (linux/amd64 + linux/arm64)
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          # Bake the release tag as the version (strip a leading "v" so it
+          # matches the VERSION-file format "N.N.N") - the binary can then
+          # never drift from the release it is attached to.
+          export VERSION="${RELEASE_TAG#v}"
+          GOOS=linux GOARCH=amd64 bash server/backend/build.sh "$GITHUB_WORKSPACE/build/openwrt-controller-linux-amd64"
+          GOOS=linux GOARCH=arm64 bash server/backend/build.sh "$GITHUB_WORKSPACE/build/openwrt-controller-linux-arm64"
+
+      - name: Package (tar.gz + sha256 checksums)
+        run: |
+          cd build
+          for arch in amd64 arm64; do
+            bin="openwrt-controller-linux-$arch"
+            tar -czf "$bin.tar.gz" "$bin"
+            sha256sum "$bin.tar.gz" > "$bin.tar.gz.sha256"
+          done
+          ls -la
+
+      - name: Upload release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" \
+            build/openwrt-controller-linux-amd64.tar.gz \
+            build/openwrt-controller-linux-amd64.tar.gz.sha256 \
+            build/openwrt-controller-linux-arm64.tar.gz \
+            build/openwrt-controller-linux-arm64.tar.gz.sha256

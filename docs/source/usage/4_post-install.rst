@@ -1,5 +1,48 @@
 .. _usage_post_install:
 
+.. |webui_group_list_dark| image:: ../_static/img/webui_group_list_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_list_light| image:: ../_static/img/webui_group_list_light.webp
+   :class: wiki-img-light
+
+.. |webui_group_details_network_dark| image:: ../_static/img/webui_group_details_network_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_details_network_light| image:: ../_static/img/webui_group_details_network_light.webp
+   :class: wiki-img-light
+
+.. |webui_group_details_wireless_1_dark| image:: ../_static/img/webui_group_details_wireless_1_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_details_wireless_1_light| image:: ../_static/img/webui_group_details_wireless_1_light.webp
+   :class: wiki-img-light
+
+.. |webui_group_details_wireless_2_dark| image:: ../_static/img/webui_group_details_wireless_2_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_details_wireless_2_light| image:: ../_static/img/webui_group_details_wireless_2_light.webp
+   :class: wiki-img-light
+
+.. |webui_group_details_wireless_3_dark| image:: ../_static/img/webui_group_details_wireless_3_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_details_wireless_3_light| image:: ../_static/img/webui_group_details_wireless_3_light.webp
+   :class: wiki-img-light
+
+.. |webui_group_details_ssh_dark| image:: ../_static/img/webui_group_details_ssh_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_details_ssh_light| image:: ../_static/img/webui_group_details_ssh_light.webp
+   :class: wiki-img-light
+
+.. |webui_group_details_system_dark| image:: ../_static/img/webui_group_details_system_dark.webp
+   :class: wiki-img-dark
+
+.. |webui_group_details_system_light| image:: ../_static/img/webui_group_details_system_light.webp
+   :class: wiki-img-light
+
+
 .. include:: ../_include/head.rst
 
 ================
@@ -9,47 +52,78 @@
 First steps in the WebUI
 ########################
 
-1. **Groups** — set up the Wi-Fi networks (SSIDs) under *Wireless*, the VLANs
-   under *Network*, the time zone / time servers / logging under *System* and
-   the SSH settings. Best on the *global* group so everything inherits it;
-   sub-groups only override what differs.
-2. **Devices → Add device** — name it and pick its group. The onboarding
-   command is shown once: copy it now.
-3. Onboard the device (see `3 - Device Onboarding <3_device-onboarding.rst>`_).
-4. **Apply** on the device page sends the group's settings to it.
+Groups / Configuration Management
+*********************************
+
+* Open the Groups-Tab and create additional groups if you need some.
+  The configuration-settings are inherited by nested child-groups and they can override single ones.
+
+    |webui_group_list_dark|
+
+    |webui_group_list_light|
+
+* You have to at least configure the **Country** you are located at under ``Global - Wireless`` as this is a required setting!
+
+* Then configure the **Networks** like VLANs.
+
+    |webui_group_details_network_dark|
+
+    |webui_group_details_network_light|
+
+* After that you can add **Wireless** networks (SSID's).
+
+    |webui_group_details_wireless_3_dark|
+
+    |webui_group_details_wireless_3_light|
+
+    .. example:: Additional Wireless Settings
+       :collapsible:
+
+          |webui_group_details_wireless_1_dark|
+
+          |webui_group_details_wireless_1_light|
+
+          |webui_group_details_wireless_2_dark|
+
+          |webui_group_details_wireless_2_light|
+
+* We strongly recommend to configure **SSH access** to give you fallback management-access.
+
+    |webui_group_details_ssh_dark|
+
+    |webui_group_details_ssh_light|
+
+* And optionally also some **System** settings.
+
+    |webui_group_details_system_dark|
+
+    |webui_group_details_system_light|
+
+
+Adding first device
+*******************
+
+1. **Devices → Add device**:
+
+   Name it and pick its group. The onboarding information is only shown once: copy it now.
+
+2. Make sure the device has network access and can connect to the controller-system.
+
+   Then paste the command(s) copied before into the SSH-shell of that new device.
+
+   For detailed info see: `3 - Device Onboarding <3_device-onboarding.rst>`_
+
+3. After the device changed to **Online** in the controller WebUI you can
+   click on **Push Config** to send and provision the configured settings on that device.
 
 ----
-
-.. _usage_post_install_backup:
 
 Backup
 ######
 
-See: `Example for a backup-script <https://github.com/O-X-L/openwrt-controller/blob/latest/examples/backup-script.sh>`_
+You should setup a scheduled backup-job.
 
-External Database
-*****************
-
-If you use Postgres as database, you should also create a database-dump!
-
-Example:
-
-.. code-block::
-
-   pg_dump -U your_username -h your_host -d your_database_name > backup_file.sql
-
-
-Data & SQLite Database
-**********************
-
-The controller stores its data inside the ``OWC_PATH_DATA`` directory. By default: ``/var/local/openwrt-controller/``.
-
-For a containerized setup this is the ``data`` volume.
-
-Configuration
-*************
-
-You might also want to back-up the configuration-directory: ``/etc/openwrt-controller/``.
+See: :ref:`Backup <usage_backup>`
 
 ----
 
@@ -96,4 +170,21 @@ Upgrade
 
       .. warning::
 
-          This method is not yet available!
+          This method is not yet stable! Only for testing purposes!
+
+      Create a backup of the data-volume and database.
+
+      Pull the latest version of the container image:
+
+      .. code-block:: bash
+
+          docker pull oxlorg/openwrt-controller:latest
+
+      After that, re-create the container mounting the same ``/data`` volume.
+
+.. example:: Method 4: Simple Home-Setup (on-demand)
+   :collapsible:
+
+      Create a backup of the data-directory and database.
+
+      To upgrade, download the new binary :ref:`as seen in the install steps <usage_install_build_simple_local>` and replace your existing one.

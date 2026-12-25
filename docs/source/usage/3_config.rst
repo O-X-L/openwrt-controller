@@ -74,7 +74,7 @@ Data directory
     overriding each path separately. Default: ``/data`` inside a container,
     ``/var/local/openwrt-controller`` on a bare host.
 
-    Make sure :ref:`to backup the data <usage_post_install_backup>` inside this directory!
+    Make sure :ref:`to backup the data <usage_backup>` inside this directory!
 
     The derived layout is:
 

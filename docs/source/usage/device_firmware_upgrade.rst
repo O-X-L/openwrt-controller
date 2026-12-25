@@ -51,6 +51,18 @@ Prerequisites
 
   Why: After the flash the agent package itself is reinstalled over the network.
 
+* The device installs the ``controller-agent-bootstrap`` package alongside ``controller-agent``
+  (it is a dependency, so this is automatic). This small, independent package owns the reinstall
+  hook described below - it is deliberately *not* version-pinned, since its latest version is
+  always safe to install. Its stable entry point for agent upgrades is
+  ``/etc/init.d/controller-agent-bootstrap start``.
+
+.. note::
+
+   Make sure SSH access to the device is configured before you start
+   (**Groups → Settings → SSH**). If the upgrade goes wrong and the device
+   does not come back, SSH is how you reach it to recover it remotely.
+
 ----
 
 Selecting an image
@@ -95,6 +107,8 @@ model. Picking one dispatches a ``system_upgrade`` task to the device. The
 button is only offered for devices that are managed, online and have a linked
 model.
 
+.. todo: add image of webui-screenshot of upgrade button and pre-stati
+
 What happens
 ************
 
@@ -103,9 +117,12 @@ progress (and any refusal reason) is visible near-realtime:
 
 0. **Keep.d config**
 
-   To ensure the ``controller-agent`` does not have to be onboarded again after every firmware-upgrade
-   it has all of its local config-files and required data (like certificates) listed in a ``/lib/upgrade/keep.d/controller-agent``
-   which tells OpenWRT to transfer those files over.
+   The ``controller-agent-bootstrap`` package (a dependency of ``controller-agent``) ships a
+   ``/lib/upgrade/keep.d/controller-agent-bootstrap`` list that tells OpenWrt to carry the device's
+   identity across the flash: the UCI config, the certificates, the apk repo key + feed, and the
+   bootstrap reinstall script + init service itself. This keeps the reinstall/upgrade bootstrap
+   independent of the ``controller-agent`` package, so the agent can be removed/reinstalled without
+   touching its own reinstall hook.
 
 1. **Pre-flight**
 
@@ -138,8 +155,8 @@ progress (and any refusal reason) is visible near-realtime:
 
 7. **Startup - reinstall**
 
-   An init script (``controller-agent-reinstall``) reinstalls ``controller-agent`` from
-   the apk repository; the device reconnects as the same device (no new onboarding).
+   The kept bootstrap init script (``/etc/init.d/controller-agent-bootstrap``, ``START=98``) reinstalls
+   ``controller-agent`` from the apk repository; the device reconnects as the same device (no new onboarding).
 
 8. **Verify**
 
@@ -171,8 +188,8 @@ progress (and any refusal reason) is visible near-realtime:
             D-->>C: reconnect + heartbeat (firmware version)
             C->>C: resolve task finished / failed / timed_out
 
-Statuses
-********
+Stati
+*****
 
 A firmware-upgrade task moves through:
 
@@ -243,23 +260,82 @@ It basically works like the firmware-selector.
 
         bash scripts/build_firmware_image.sh --list
 
-* If you want to change the list of pre-installed packages we recommend you to search the device-model in the
-  `OpenWrt Firmware Selector <https://firmware-selector.openwrt.org/>`_ and copy+paste the default-package-list for that device-model.
-  You can then modify that list before supplying it to the build-script.
+* If you want to change the list of pre-installed packages you can supply the changes to-be made in the "``--packages``" value.
+
+  Add package: ``--packages "pkg1 pkg2"``
+
+  Remove package: ``--packages "-luci -pppoe"``
+
+  Add & remove package: ``--packages "-luci -pppoe pkg1 pkg2"``
 
 * Run it:
 
     .. code-block:: bash
 
-        bash scripts/build_firmware_image.sh <model-id> --version <openwrt-target-version> --packages "pkg1 pkg2"
+        bash scripts/build_firmware_image.sh <model-id> --version <openwrt-target-version> --packages "<pkgs>"
 
         # example:
-        bash scripts/build_firmware_image.sh mikrotik_wap-ac --version 25.12.7 --packages "apk-mbedtls ath10k-firmware-qca4019-ct base-files ca-bundle ..."
+        bash scripts/build_firmware_image.sh mikrotik_wap-ac --version 25.12.7 --packages "-dnsmasq -pppoe -luci usteer curl"
 
 
-You can also overlay files into the rootfs with ``--files <dir>``. Built images land in
-``build/firmware/<model-id>/`` and can then be uploaded to the controller via
+Built images land in ``build/firmware/<model-id>/`` and can then be uploaded to the controller via
 the WebUI and pushed to a device like any other image.
+
+Overrides for Default-config
+============================
+
+You can also overlay files into the rootfs with ``--files <dir>``.
+This allows you to override the default network-config and pre-installed packages.
+
+That can be especially useful if the upgrade forces you to reset the device-config (as some major version upgrade of OpenWRT are unable to migrate the config).
+
+Example:
+
+.. code-block:: bash
+
+    # create a directory & shell-script like this on the host where the build-script is executed:
+
+    tree build/default-dhcp/
+      build/default-dhcp/
+        └── 99-ap-defaults
+
+    mkdir -p build/default-dhcp/overlay/etc/uci-defaults
+    chmod -R u=rwX,go=rX build/default-dhcp/overlay
+    cat build/default-dhcp/overlay/etc/uci-defaults/99-ap-defaults
+
+        uci -q delete network.lan.ipaddr
+        uci -q delete network.lan.netmask
+        uci set network.lan.proto='dhcp'
+
+        # set hardware mac-address
+        mac_base="$(cat /sys/class/net/eth0/address 2>/dev/null)"
+        [ -n "$mac_base" ] && uci set network.@device[0].macaddr="$mac_base"
+        uci commit network
+
+        # never serve DHCP on the LAN
+        uci set dhcp.lan.ignore='1'
+        uci commit dhcp
+
+        exit 0
+
+    # run the build
+    bash scripts/build_firmware_image.sh mikrotik_wap-ac --version 25.12.7 --packages "-dnsmasq -odhcp6c -odhcpd-ipv6only -ppp -ppp-mod-pppoe -luci -luci-app-attendedsysupgrade usteer curl" --files build/default-dhcp/overlay
+
+    # validate build
+    docker run --rm \
+    -v "$PWD/build/firmware/mikrotik_wap-ac:/img:ro" \
+    -v "$PWD/build/default-dhcp/overlay:/overlay:ro" \
+    debian:13 bash -c '
+      apt-get update -qq && apt-get install -y -qq squashfs-tools >/dev/null 2>&1
+      img="$(ls /img/*-squashfs-sysupgrade.bin | head -n1)"
+      off="$(grep -abo hsqs "$img" | head -n1 | cut -d: -f1)"
+      echo "image: $img (offset $off)"
+      unsquashfs -o "$off" -ll "$img" | grep uci-defaults
+      f=etc/uci-defaults/99-ap-defaults
+      unsquashfs -o "$off" -cat "$img" "$f" | diff - "/overlay/$f" && echo "overlay OK"
+    '
+
+Then you can upload the generated firmware-image (``build/firmware/mikrotik_wap-ac/openwrt-25.12.7-ipq40xx-mikrotik-mikrotik_wap-ac-squashfs-sysupgrade.bin`` in that case) to the controller-system firmware-cache and push it to devices or transfer it to the devices manually and run the flash interactively as you can with any other firmware-image.
 
 ----
 
@@ -268,7 +344,7 @@ Troubleshooting
 
 **Device did not come back**
 
-The reinstall hook logs to ``logread`` (tag ``controller-agent-reinstall``).
+The reinstall hook logs to ``logread`` (tag ``controller-agent-bootstrap``).
 The most common cause is an unreachable apk repository at first boot - check
 the repository URL and that the device can reach it. If the hook's retries are
 exhausted, run ``apk update && apk add controller-agent`` manually.
@@ -283,3 +359,5 @@ with fewer pre-installed packages - see
 
 The image is a major change; flashing it would drop the config. Do not force
 it from the controller - see the note under `Config not keepable`_.
+
+.. todo: add image of webui-screenshot of device-detail page showing upgrade-error (sysupgrade -T output)

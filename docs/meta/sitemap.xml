@@ -7,8 +7,12 @@
    <url><loc>https://openwrt-controller.oxl.app/usage/3_config.html</loc></url>
    <url><loc>https://openwrt-controller.oxl.app/usage/4_post-install.html</loc></url>
    <url><loc>https://openwrt-controller.oxl.app/usage/5_device-onboarding.html</loc></url>
-   <url><loc>https://openwrt-controller.oxl.app/usage/internal_apk_repo.html</loc></url>
+   <url><loc>https://openwrt-controller.oxl.app/usage/backup.html</loc></url>
+   <url><loc>https://openwrt-controller.oxl.app/usage/database.html</loc></url>
+   <url><loc>https://openwrt-controller.oxl.app/usage/device_agent_upgrade.html</loc></url>
+   <url><loc>https://openwrt-controller.oxl.app/usage/device_config_push.html</loc></url>
    <url><loc>https://openwrt-controller.oxl.app/usage/device_firmware_upgrade.html</loc></url>
+   <url><loc>https://openwrt-controller.oxl.app/usage/internal_apk_repo.html</loc></url>
    <url><loc>https://openwrt-controller.oxl.app/usage/troubleshooting.html</loc></url>
 
 </urlset>

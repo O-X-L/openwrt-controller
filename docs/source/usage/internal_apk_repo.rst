@@ -36,7 +36,8 @@ A repository is just a directory of files served over HTTPS:
 .. code-block:: text
 
     packages.adb                                  signed apk index
-    controller-agent-<version>-r<revision>_all.apk
+    controller-agent-<version>-r<revision>.apk             the agent package
+    controller-agent-bootstrap-<version>-r<revision>.apk   the bootstrap (upgrade/reinstall) package
     signing.crt                                   the repo-signing public key
     setup.sh / update_repo.sh                     onboarding / repo-update scripts
 

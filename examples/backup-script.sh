@@ -5,7 +5,6 @@ set -euo pipefail
 BACKUP_RETENTION=14
 PATH_BACKUP='/var/backups/openwrt-controller'
 PATH_DATA='/var/local/openwrt-controller'
-PATH_WWW_REPO='/var/www/openwrt_controller_repo/'
 PATH_CONFIG='/etc/openwrt-controller'
 
 echo "STOPPING controller-service before backup.."
@@ -15,8 +14,17 @@ mkdir -p "$PATH_BACKUP"
 chmod 700 "$PATH_BACKUP"
 
 echo "CREATING BACKUP.."
+
+if cat "${PATH_CONFIG}/config" | grep -q 'DB_DRIVER=postgres' && cat "${PATH_CONFIG}/config" | grep -q 'PSQL_HOST=localhost'
+then
+  FILE_BACKUP_DB="${PATH_BACKUP}/backup_$(date "+%Y-%M-%d_%H-%m").sql.xz"
+  runuser -u postgres -- pg_dump -Fc openwrt-controller | xz -6 -T4 > "$FILE_BACKUP_DB"
+  chmod 600 "$FILE_BACKUP_DB"
+  BACKUP_RETENTION=$(( BACKUP_RETENTION * 2 ))  # double the files
+fi
+
 FILE_BACKUP="${PATH_BACKUP}/backup_$(date "+%Y-%M-%d_%H-%m").tar.xz"
-tar -cJf "$FILE_BACKUP" "$PATH_DATA" "$PATH_CONFIG" "$PATH_WWW_REPO"
+tar -cJf "$FILE_BACKUP" "$PATH_DATA" "$PATH_CONFIG"
 chmod 600 "$FILE_BACKUP"
 
 echo "BACKUP CREATED: ${FILE_BACKUP}"

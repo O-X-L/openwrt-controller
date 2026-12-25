@@ -77,6 +77,19 @@ Decide on the setup-kind you want:
       Running the OpenWRT-Controller as container using Docker or Podman with a pre-built image: `oxlorg/openwrt-controller <https://hub.docker.com/r/oxlorg/openwrt-controller/tags>`_
 
 
+.. example:: Method 4: Simple Home-Setup (on-demand)
+   :collapsible:
+
+      Download (or build) the binary once, then start the controller **only when needed**.
+      For example to onboard a new Wifi-AccessPoint or change the Wifi/config.
+
+      The applied config lives on each device, so they keep working while the controller is stopped.
+
+      You start it again just to manage them.
+
+      The controller can be started simply by running one CLI-command and storing the data under your home-directory.
+
+
 Dependencies
 ************
 
@@ -140,6 +153,13 @@ Dependencies
       * A Linux server (like `Debian Linux <https://www.debian.org/CD/netinst/>`_) with `Docker <https://docs.docker.com/engine/install/debian/>`_ or `Podman <https://podman.io/docs/installation#installing-on-linux>`_ installed.
       * A `container-orchestration solution <https://www.redhat.com/en/topics/containers/what-is-container-orchestration>`_ of your choice.
 
+.. example:: Method 4: Simple Home-Setup (on-demand)
+   :collapsible:
+
+      You need to run the executable on a Linux system like Ubuntu, Debian, etc.
+
+      That's it.
+
 ----
 
 Preparation
@@ -164,12 +184,7 @@ Preparation
 
       **Download or Build the binary:**
 
-      * **Download**: You can download pre-built binaries from the `GitHub Releases <https://github.com/O-X-L/openwrt-controller/releases>`_
-
-        .. warning::
-
-            Pre-built binaries are not available yet!
-
+      * **Download**: You can download pre-built binaries from the `GitHub Releases <https://github.com/O-X-L/openwrt-controller/releases>`_ - be sure to decompress/unpack it
 
       * **Build locally** - Requires `Go(lang) <https://go.dev/doc/install>`_ and `NodeJS <https://nodejs.org/en/download>`_:
 
@@ -197,11 +212,11 @@ Preparation
               git tag  # list
               git checkout <tag>
 
-              docker build --network=host -t owrt-controller .
+              docker build --network=host -t openwrt-controller .
               mkdir -p build
-              docker create --name owrt-build owrt-controller
-              docker cp owrt-build:/usr/local/bin/controller $(pwd)/build/openwrt-controller
-              docker rm owrt-build
+              docker create --name openwrt-controller-build openwrt-controller
+              docker cp openwrt-controller-build:/usr/local/bin/controller $(pwd)/build/openwrt-controller
+              docker rm openwrt-controller-build
 
 .. example:: Method 3: Containerized - prebuilt image
    :collapsible:
@@ -217,6 +232,44 @@ Preparation
           mkdir -p /var/local/openwrt-controller/ /etc/openwrt-controller
           chown -R 10000:10000 /var/local/openwrt-controller/
           chmod 700 /var/local/openwrt-controller/ /etc/openwrt-controller
+
+
+.. _usage_install_build_simple_local:
+
+.. example:: Method 4: Simple Home-Setup (on-demand)
+   :collapsible:
+
+      Download the pre-built binary/executable from the `GitHub Releases <https://github.com/O-X-L/openwrt-controller/releases>`_ for your Linux system & decompress/unpack it.
+
+      Optionally - move the binary:
+
+      .. code-block:: bash
+
+          mkdir -p ~/.local/bin
+
+          # here we assume the file-name in your downloads-folder - change it to how it is really named!
+          mv ~/Downloads/openwrt-controller ~/.local/bin/openwrt-controller
+
+          chmod 755 ~/.local/bin/openwrt-controller
+
+      And create the data-directory & config-file:
+
+      .. code-block:: bash
+
+          mkdir -p ~/.local/openwrt-controller
+          chmod 700 ~/.local/openwrt-controller
+
+          echo "OWC_PATH_DATA=$HOME/.local/openwrt-controller" > ~/.config/openwrt-controller
+          chmod 600 ~/.config/openwrt-controller
+
+          # sets login for "admin" to password "ChangeMe4fterFirst-Login"
+          echo 'OWC_INITIAL_ADMIN_PWD_HASH=$argon2d$v=19$m=65536,t=3,p=2$Jo/W8NqR5cGRoJjKGbz1gA$+rEoESBfp0rEW10QP/K/RmM9KS6WW0uztC+WNE1Y4aI' >> ~/.config/openwrt-controller
+
+          # you will need it for adding devices to the controller
+          echo "OWC_DEVICE_ONBOARDING_PASSPHRASE=$(openssl rand -hex 15)" >> ~/.config/openwrt-controller
+
+          # devices will have to be able to connect to this DNS/IP (optimally you have a DHCP reservation set-up for you computer)
+          echo "OWC_DEVICE_CONTROLLER_ENDPOINT=<YOUR-COMPUTER-IP>" >> ~/.config/openwrt-controller
 
 ----
 
@@ -234,7 +287,7 @@ Install
 
           git clone https://github.com/O-X-L/openwrt-controller /var/lib/openwrt-controller
           cd /var/lib/openwrt-controller
-          docker build --network=host -t owrt-controller .
+          docker build --network=host -t openwrt-controller .
 
           # to update:
           cd /var/lib/openwrt-controller
@@ -248,11 +301,11 @@ Install
 
       .. code-block:: bash
 
-          docker run -d --name owrt-controller --restart always \
+          docker run -d --name openwrt-controller --restart always \
             -p 8443:8443 -p 8883:8883 -p 8445:8445 \
             -v /var/local/openwrt-controller:/data \
             --env-file /etc/openwrt-controller/config \
-            owrt-controller
+            openwrt-controller
 
 
       All data is stored in the ``/data`` volume (``/var/local/openwrt-controller/`` directory).
@@ -335,7 +388,7 @@ Install
 
       .. code-block:: bash
 
-          docker run -d --name owrt-controller --restart always \
+          docker run -d --name openwrt-controller --restart always \
             -p 8443:8443 -p 8883:8883 -p 8445:8445 \
             -v /var/local/openwrt-controller:/data \
             --env-file /etc/openwrt-controller/config \
@@ -345,3 +398,13 @@ Install
       All data is stored in the ``/data`` volume (``/var/local/openwrt-controller/`` directory).
 
       See :ref:`Configuration <usage_config>` for the required settings to write into the file ``/etc/openwrt-controller/config``.
+
+.. example:: Method 4: Simple Home-Setup (on-demand)
+   :collapsible:
+
+      Run it only when you need to manage devices:
+
+      .. code-block:: bash
+
+          ~/.local/bin/openwrt-controller --config ~/.config/openwrt-controller
+          # press CTRL+C to exit
