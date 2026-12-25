@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds the controller-agent OpenWrt package
-# (client/package/controller-agent) using the OpenWrt SDK image
-# (client/Dockerfile.openwrt-sdk), and writes the resulting .apk - plus a
-# signed apk repo index (packages.adb) - to build/pkg/.
+# Builds the controller-agent and controller-agent-bootstrap OpenWrt packages
+# (client/package/controller-agent, client/package/controller-agent-bootstrap)
+# using the OpenWrt SDK image (client/Dockerfile.openwrt-sdk), and writes the
+# resulting .apk files - plus a signed apk repo index (packages.adb) - to
+# build/pkg/.
 #
 # The package has no compiled code (pure Lua + shell) and is declared
 # architecture-independent (PKGARCH:=all in the Makefile's Package/
@@ -53,6 +54,7 @@ SDK_TARBALL="${SDK_CACHE_DIR}/sdk.tar.zst"
 SDK_URL_FILE="${SDK_CACHE_DIR}/sdk.url"
 
 PKG_SRC_DIR="${REPO_ROOT}/client/package/controller-agent"
+PKG_SRC_BOOTSTRAP_DIR="${REPO_ROOT}/client/package/controller-agent-bootstrap"
 SETUP_SCRIPT="${REPO_ROOT}/apk/setup.sh"
 UPDATE_REPO_SCRIPT="${REPO_ROOT}/apk/update_repo.sh"
 OUT_DIR="${REPO_ROOT}/build/pkg"
@@ -106,10 +108,11 @@ echo "### Building the OpenWrt SDK image ###"
   -t "${SDK_IMAGE}" \
   "${SDK_CACHE_DIR}"
 
-echo "### Building controller-agent (arch: noarch) ###"
+echo "### Building controller-agent + controller-agent-bootstrap (arch: noarch) ###"
 "$CONTAINER_ENGINE" run --rm $CONTAINER_ENGINE_ARGS \
   --network=host \
-  -v "${PKG_SRC_DIR}:/pkg-src:ro" \
+  -v "${PKG_SRC_DIR}:/pkg-src-agent:ro" \
+  -v "${PKG_SRC_BOOTSTRAP_DIR}:/pkg-src-bootstrap:ro" \
   -v "${REPO_ROOT}/scripts/dev/util_strip_test_hooks.sh:/strip-hooks.sh:ro" \
   -v "${OUT_DIR}:/out:rw" \
   -v "${SIGNING_KEY}:/keys/apk-repo-signing.key:ro" \
@@ -117,19 +120,25 @@ echo "### Building controller-agent (arch: noarch) ###"
   "${SDK_IMAGE}" \
   bash -c '
     set -e
-    cp -r /pkg-src package/controller-agent
+    cp -r /pkg-src-agent package/controller-agent
+    cp -r /pkg-src-bootstrap package/controller-agent-bootstrap
     # Strip unit-test hooks from the shipped agent (build-tree copy only)
     bash /strip-hooks.sh package/controller-agent/files/usr/sbin/controller-agent.lua
-    make package/controller-agent/compile
+    make package/controller-agent/compile package/controller-agent-bootstrap/compile
 
-    APK_PATH=$(find bin -iname "controller-agent*.apk" | head -1)
+    APK_PATH=$(find bin -iname "controller-agent-[0-9]*.apk" | head -1)
     [ -n "${APK_PATH}" ] || { echo "ERROR: no controller-agent*.apk produced"; exit 1; }
     APK_NAME=$(basename "${APK_PATH}")
     cp "${APK_PATH}" "/out/${APK_NAME}"
 
+    BOOTSTRAP_APK_PATH=$(find bin -iname "controller-agent-bootstrap*.apk" | head -1)
+    [ -n "${BOOTSTRAP_APK_PATH}" ] || { echo "ERROR: no controller-agent-bootstrap*.apk produced"; exit 1; }
+    BOOTSTRAP_APK_NAME=$(basename "${BOOTSTRAP_APK_PATH}")
+    cp "${BOOTSTRAP_APK_PATH}" "/out/${BOOTSTRAP_APK_NAME}"
+
     cd /out
-    /sdk/staging_dir/host/bin/apk adbsign --allow-untrusted --sign-key /keys/apk-repo-signing.key "${APK_NAME}"
-    /sdk/staging_dir/host/bin/apk mkndx --keys-dir /keys --sign-key /keys/apk-repo-signing.key --output packages.adb "${APK_NAME}"
+    /sdk/staging_dir/host/bin/apk adbsign --allow-untrusted --sign-key /keys/apk-repo-signing.key "${APK_NAME}" "${BOOTSTRAP_APK_NAME}"
+    /sdk/staging_dir/host/bin/apk mkndx --keys-dir /keys --sign-key /keys/apk-repo-signing.key --output packages.adb "${APK_NAME}" "${BOOTSTRAP_APK_NAME}"
   '
 
 echo "### Publishing setup.sh + update_repo.sh + signing.crt ###"

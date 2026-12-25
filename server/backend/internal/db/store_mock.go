@@ -1074,7 +1074,7 @@ func (m *TestMockWifiSSIDStatStore) DeleteWifiSSIDStatsOlderThan(cutoff time.Tim
 type TestMockFirmwareImageStore struct {
 	CreateFirmwareImageFunc                 func(img types.FirmwareImage) (types.FirmwareImage, error)
 	GetFirmwareImageByIDFunc                func(id int) (types.FirmwareImage, error)
-	GetFirmwareImageByModelVersionFunc      func(model, version string) (types.FirmwareImage, error)
+	GetFirmwareImageByModelVersionSourceFunc  func(model, version, source string) (types.FirmwareImage, error)
 	ListFirmwareImagesFunc                  func() ([]types.FirmwareImage, error)
 	ListFirmwareImagesByModelFunc           func(model string) ([]types.FirmwareImage, error)
 	DeleteFirmwareImageFunc                 func(id int) error
@@ -1098,9 +1098,9 @@ func (m *TestMockFirmwareImageStore) GetFirmwareImageByID(id int) (types.Firmwar
 	return types.FirmwareImage{}, ErrNotFound
 }
 
-func (m *TestMockFirmwareImageStore) GetFirmwareImageByModelVersion(model, version string) (types.FirmwareImage, error) {
-	if m.GetFirmwareImageByModelVersionFunc != nil {
-		return m.GetFirmwareImageByModelVersionFunc(model, version)
+func (m *TestMockFirmwareImageStore) GetFirmwareImageByModelVersionSource(model, version, source string) (types.FirmwareImage, error) {
+	if m.GetFirmwareImageByModelVersionSourceFunc != nil {
+		return m.GetFirmwareImageByModelVersionSourceFunc(model, version, source)
 	}
 	return types.FirmwareImage{}, ErrNotFound
 }

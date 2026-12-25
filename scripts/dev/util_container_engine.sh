@@ -21,3 +21,8 @@ else
     echo "ERROR: No container engine found (podman/docker)"
     exit 1
 fi
+
+# Container networking mode for run/build steps: "host" by default (devices/
+# services are reached on localhost), overridable via CONTAINER_NETWORK to any
+# docker/podman network name (e.g. "default" for a bridge network).
+CONTAINER_NETWORK="${CONTAINER_NETWORK:-host}"

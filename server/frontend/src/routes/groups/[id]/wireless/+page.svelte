@@ -8,6 +8,7 @@
 	import GroupTabs from '$lib/components/GroupTabs.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import OverrideField from '$lib/components/OverrideField.svelte';
+	import SingleSelect from '$lib/components/SingleSelect.svelte';
 	import { api, ApiError } from '$lib/api';
 	import { authState } from '$lib/auth.svelte';
 	import {
@@ -23,7 +24,8 @@
 		USTEER_FIELDS,
 		wirelessFormFrom,
 		wirelessPayload,
-		type WirelessForm
+		type WirelessForm,
+		type WifiForm
 	} from '$lib/wirelessForm';
 	import type { EffectiveNetworkSettings, EffectiveWirelessSettings, Group, VLAN, WirelessSettings } from '$lib/types';
 
@@ -89,8 +91,30 @@
 
 	const isGlobal = $derived(group?.parent_id === null);
 	const yesNo = (b: boolean) => (b ? 'yes' : 'no');
-	const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm';
 	const vlanLabel = (v: VLAN) => (v.name ? `${v.name} (VLAN ${v.vid})` : `VLAN ${v.vid}`);
+	const macFilterOptions = [
+		{ value: 'disable', label: 'Off' },
+		{ value: 'allow', label: 'Only allow the listed devices' },
+		{ value: 'deny', label: 'Block the listed devices' }
+	];
+	const networkValue = (w: WifiForm) => (w.untagged ? '' : w.vlanUid || '__none__');
+	const networkOptions = (w: WifiForm): { value: string; label: string; disabled?: boolean }[] => {
+		const opts: { value: string; label: string; disabled?: boolean }[] = [
+			{ value: '', label: 'Untagged (no VLAN)' },
+			...vlans.map((v) => ({ value: v.uid, label: vlanLabel(v) }))
+		];
+		if (!w.untagged && !vlans.some((v) => v.uid === w.vlanUid)) {
+			opts.push({ value: '__none__', label: 'Pick a VLAN…', disabled: true });
+		}
+		return opts;
+	};
+	const setNetwork = (w: WifiForm, v: string) => {
+		w.untagged = v === '';
+		w.vlanUid = v === '' || v === '__none__' ? '' : v;
+	};
+	const setMacFilter = (w: WifiForm, v: string) => {
+		w.macFilterType = v === 'allow' || v === 'deny' ? v : 'disable';
+	};
 
 	onMount(load);
 </script>
@@ -156,11 +180,11 @@
 							</label>
 						</OverrideField>
 						<OverrideField id="ht-{band}" label="Channel width" bind:on={b.htMode.on} resolved={b.htMode.value || 'device default'}>
-							<select id="ht-{band}" bind:value={b.htMode.value} class={selectClass}>
-								{#each HT_MODES[band] as m (m)}
-									<option value={m}>{m || 'Device default'}</option>
-								{/each}
-							</select>
+							<SingleSelect
+								label="Channel width"
+								options={HT_MODES[band].map((m) => ({ value: m, label: m || 'Device default' }))}
+								bind:value={b.htMode.value}
+							/>
 						</OverrideField>
 						<OverrideField id="ch-{band}" label="Channels" bind:on={b.channels.on} resolved={b.channels.value || 'automatic'} hint="Channels to choose from, {minCh}-{maxCh}, e.g. 1, 6, 11. Empty = automatic.">
 							<Input id="ch-{band}" bind:value={b.channels.value} placeholder="automatic" />
@@ -245,11 +269,7 @@
 									</div>
 									<div class="flex flex-col gap-1.5">
 										<Label for="enc-{w.uid}">Security</Label>
-										<select id="enc-{w.uid}" bind:value={w.encryption} class={selectClass}>
-											{#each ENCRYPTIONS as e (e.value)}
-												<option value={e.value}>{e.label}</option>
-											{/each}
-										</select>
+										<SingleSelect label="Security" options={ENCRYPTIONS} bind:value={w.encryption} />
 									</div>
 									{#if w.encryption !== 'none'}
 										<div class="flex flex-col gap-1.5">
@@ -264,24 +284,12 @@
 									{/if}
 									<div class="flex flex-col gap-1.5">
 										<Label for="net-{w.uid}">Network</Label>
-										<select
-											id="net-{w.uid}"
-											class={selectClass}
-											value={w.untagged ? '' : w.vlanUid || '__none__'}
-											onchange={(e) => {
-												const v = e.currentTarget.value;
-												w.untagged = v === '';
-												w.vlanUid = v === '' || v === '__none__' ? '' : v;
-											}}
-										>
-											<option value="">Untagged (no VLAN)</option>
-											{#each vlans as v (v.uid)}
-												<option value={v.uid}>{vlanLabel(v)}</option>
-											{/each}
-											{#if !w.untagged && !vlans.some((v) => v.uid === w.vlanUid)}
-												<option value="__none__" disabled>Pick a VLAN…</option>
-											{/if}
-										</select>
+										<SingleSelect
+											label="Network"
+											options={networkOptions(w)}
+											value={networkValue(w)}
+											onchange={(v) => setNetwork(w, v)}
+										/>
 									</div>
 								</div>
 
@@ -311,11 +319,12 @@
 								<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 									<div class="flex flex-col gap-1.5">
 										<Label for="mf-{w.uid}">MAC address filter</Label>
-										<select id="mf-{w.uid}" bind:value={w.macFilterType} class={selectClass}>
-											<option value="disable">Off</option>
-											<option value="allow">Only allow the listed devices</option>
-											<option value="deny">Block the listed devices</option>
-										</select>
+										<SingleSelect
+											label="MAC address filter"
+											options={macFilterOptions}
+											value={w.macFilterType}
+											onchange={(v) => setMacFilter(w, v)}
+										/>
 									</div>
 									{#if w.macFilterType !== 'disable'}
 										<div class="flex flex-col gap-1.5">

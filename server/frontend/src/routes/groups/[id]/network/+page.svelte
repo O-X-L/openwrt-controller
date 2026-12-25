@@ -7,6 +7,7 @@
 	import { Button } from '$shadcn/components/ui/button';
 	import GroupTabs from '$lib/components/GroupTabs.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
+	import SingleSelect from '$lib/components/SingleSelect.svelte';
 	import { api, ApiError } from '$lib/api';
 	import { authState } from '$lib/auth.svelte';
 	import type { EffectiveNetworkSettings, Group, NetworkSettings, VLAN } from '$lib/types';
@@ -31,6 +32,12 @@
 		crypto.getRandomValues(b);
 		return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
 	}
+
+	const untaggedOptions = [
+		{ value: 'inherit', label: 'Inherit' },
+		{ value: 'dhcp', label: 'DHCP - dynamically assign Device-IP' },
+		{ value: 'none', label: 'No Device-IP' }
+	];
 
 	async function load() {
 		loadError = '';
@@ -124,15 +131,7 @@
 			<form onsubmit={save} class="flex flex-col gap-6">
 				<div class="flex flex-col gap-1.5">
 					<Label for="untagged">Untagged network</Label>
-					<select
-						id="untagged"
-						bind:value={untagged}
-						class="h-9 w-full max-w-sm rounded-md border border-input bg-transparent px-3 text-sm"
-					>
-						<option value="inherit">Inherit</option>
-						<option value="dhcp">DHCP - dynamicalls assign Device-IP</option>
-						<option value="none">No Device-IP</option>
-					</select>
+					<SingleSelect label="Untagged network" options={untaggedOptions} bind:value={untagged} />
 					{#if effective}
 						<p class="text-xs text-muted-foreground">
 							Resolved: {effective.untagged_dhcp ? 'DHCP' : 'no group-level address'}

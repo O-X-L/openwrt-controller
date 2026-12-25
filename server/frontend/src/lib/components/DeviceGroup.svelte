@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { Button } from '$shadcn/components/ui/button';
+	import SingleSelect from '$lib/components/SingleSelect.svelte';
 	import { api, ApiError } from '$lib/api';
 	import type { Device, Group } from '$lib/types';
 
@@ -30,6 +31,8 @@
 			return a.pretty_name.localeCompare(b.pretty_name);
 		})
 	);
+
+	const groupOptions = $derived(sortedGroups.map((g) => ({ value: String(g.id), label: g.pretty_name })));
 
 	async function startEditing() {
 		error = '';
@@ -68,15 +71,7 @@
 
 {#if editing}
 	<div class="flex flex-wrap items-center gap-2">
-		<select
-			bind:value={selected}
-			aria-label="Group"
-			class="h-8 rounded-md border border-input bg-transparent px-2 py-1 text-sm shadow-xs outline-none"
-		>
-			{#each sortedGroups as g (g.id)}
-				<option value={String(g.id)}>{g.pretty_name}</option>
-			{/each}
-		</select>
+		<SingleSelect label="Group" options={groupOptions} bind:value={selected} />
 		<Button size="sm" onclick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
 		<Button size="sm" variant="ghost" onclick={() => (editing = false)} disabled={saving}>Cancel</Button>
 	</div>

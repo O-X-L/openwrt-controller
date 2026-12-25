@@ -460,7 +460,7 @@ full collect so tests can count it, `_set_debug_for_testing` toggles debug loggi
 | agent + JSON, under real lua-eco 3.x and 4.x, plus the startup smoke test | `scripts/dev/test_unit_client_service.sh` |
 | the MQTT module (fake eco, virtual time) | `scripts/dev/test_unit_client_mqtt.sh` |
 | the cleanup script | `scripts/dev/test_unit_client_cleanup.sh` |
-| the reinstall script | `scripts/dev/test_unit_client_reinstall.sh` |
+| the bootstrap (reinstall) script | `scripts/dev/test_unit_client_reinstall.sh` |
 | firmware upgrade (device) | `scripts/dev/test_integration_device_upgrade.sh` |
 | network failures, TLS server authentication | `scripts/dev/test_integration_device_network.sh`, `scripts/dev/test_integration_device_tls.sh` |
 | end to end | `scripts/dev/test_integration_e2e_device.sh` |

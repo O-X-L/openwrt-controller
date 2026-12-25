@@ -61,9 +61,14 @@ fi
 echo "### Building the package fresh ###"
 "${REPO_ROOT}/scripts/build_device_package.sh"
 
-APK_NAME=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent*.apk' | head -1)")
-if [ -z "${APK_NAME}" ]; then
+AGENT_APK=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent-[0-9]*.apk' | head -1)")
+BOOTSTRAP_APK=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent-bootstrap*.apk' | head -1)")
+if [ -z "${AGENT_APK}" ]; then
   echo "ERROR: no controller-agent*.apk found in ${PKG_DIR} after build"
+  exit 1
+fi
+if [ -z "${BOOTSTRAP_APK}" ]; then
+  echo "ERROR: no controller-agent-bootstrap*.apk found in ${PKG_DIR} after build"
   exit 1
 fi
 
@@ -124,7 +129,7 @@ echo "### Install, cron registration, cleanup logic, uninstall - all in one real
     mkdir -p /var/lock
 
     echo "--- apk add (no --allow-untrusted) ---"
-    apk add /tmp/pkg/'"${APK_NAME}"'
+    apk add /tmp/pkg/'"${AGENT_APK}"' /tmp/pkg/'"${BOOTSTRAP_APK}"'
     apk info -e controller-agent >/dev/null || { echo "FAIL: controller-agent not installed"; exit 1; }
     [ -x /usr/sbin/controller-agent-cleanup.sh ] || { echo "FAIL: controller-agent-cleanup.sh missing/not executable"; exit 1; }
 

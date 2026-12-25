@@ -277,15 +277,17 @@ is served with a self-signed/internal CA.
 ### After a firmware upgrade
 
 `sysupgrade` keeps the agent's configuration and certificates (agent 1.1.1 and later), but not the package itself.
-The package also ships a reinstall init script (`/etc/init.d/controller-agent-reinstall`, kept across `sysupgrade`
-via `/lib/upgrade/keep.d/controller-agent` together with its `/etc/rc.d/` enabled-state symlink) that runs after the
+A separate `controller-agent-bootstrap` package (a dependency of `controller-agent`) ships a bootstrap init script
+(`/etc/init.d/controller-agent-bootstrap`, kept across `sysupgrade` via `/lib/upgrade/keep.d/controller-agent-bootstrap`
+together with its `/etc/rc.d/` enabled-state symlink and `/usr/sbin/controller-agent-bootstrap.sh`) that runs after the
 network is up (a `uci-defaults` hook would run in `preinit`, before the network, and is deleted at package-install
 time anyway) and reinstalls the agent automatically -
-`apk update && apk add controller-agent~<compat>` - so it reconnects as the same device with no new onboarding. (The
+`apk update && apk add controller-agent` (latest; the controller re-pins its compatibility line afterwards) - so it
+reconnects as the same device with no new onboarding. (The
 default/public apk repo is served with a publicly trusted certificate, so nothing extra has to be trusted after the
 flash; the system CA bundle is intentionally *not* kept across `sysupgrade`, so the new firmware's updated bundle stays
 in place. A self-hosted repo's CA is kept separately in `/etc/controller-agent/certs/repo.ca.crt` and re-injected into
-the fresh bundle by the reinstall before `apk update`.)
+the fresh bundle by the bootstrap before `apk update`.)
 
 If that reinstall can't reach the repository (e.g. no internet), reinstall manually:
 

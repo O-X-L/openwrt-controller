@@ -30,6 +30,15 @@ func main() {
 		return
 	}
 
+	// Load an optional config env-file (-c/--config <path>) before any config
+	// is read, so its values become available to the whole stack. The controller
+	// reads all of its settings from the environment, so this is the CLI
+	// alternative to systemd's EnvironmentFile or shell-sourcing a file.
+	if err := loadEnvFileFromArgs(os.Args[1:]); err != nil {
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		os.Exit(1)
+	}
+
 	printBanner()
 
 	// One JSON handler for the whole process, set as the slog default so
@@ -77,6 +86,10 @@ func hasVersionFlag(args []string) bool {
 // down together under one signal - the API and repo listeners first, then
 // the scheduler, cleanup jobs and the embedded broker.
 func run(ctx context.Context) error {
+	if err := validateRequiredEnv(); err != nil {
+		return err
+	}
+
 	store, closeDB, err := initStore()
 	if err != nil {
 		return err

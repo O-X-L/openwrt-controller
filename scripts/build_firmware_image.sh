@@ -33,8 +33,11 @@
 #   --output DIR        Output directory for the built images
 #                       (default: build/firmware/<model-id>/).
 #
-# Requires: a container engine (podman or docker) - see
-# scripts/dev/util_container_engine.sh.
+# Requires: a container engine (podman or docker) - see scripts/dev/util_container_engine.sh.
+#
+# Note: You can set the env-vars CONTAINER_NETWORK and/or CONTAINER_ENGINE_FORCE to change the build-container runtime:
+#   Example for using docker bridge-network: CONTAINER_NETWORK=default CONTAINER_ENGINE_FORCE=docker
+#   Example for using podman host-network: CONTAINER_NETWORK=host CONTAINER_ENGINE_FORCE=podman
 
 set -euo pipefail
 
@@ -165,7 +168,7 @@ trap 'rm -rf "$build_context"' EXIT
 
 echo "### Building the Image Builder container image ###"
 "$CONTAINER_ENGINE" build \
-  --network=host \
+  --network="$CONTAINER_NETWORK" \
   -f "$IMAGEBUILDER_DOCKERFILE" \
   -t "$IMAGEBUILDER_IMAGE" \
   "$build_context"
@@ -173,7 +176,7 @@ echo "### Building the Image Builder container image ###"
 # ---------------------------------------------------------------------------
 # Run the build inside the throwaway container
 # ---------------------------------------------------------------------------
-run_args=(--rm $CONTAINER_ENGINE_ARGS --network=host)
+run_args=(--rm $CONTAINER_ENGINE_ARGS --network="$CONTAINER_NETWORK")
 [ -n "$FILES_DIR" ] && run_args+=(-v "${FILES_DIR}:/files:ro")
 run_args+=(
   -e VERSION="$VERSION"

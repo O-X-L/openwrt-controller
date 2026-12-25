@@ -20,6 +20,12 @@ type OpenWRTModel struct {
 	Wifi2GDevicePath string
 	Wifi5GDevicePath string
 	Wifi6GDevicePath string
+	// MemoryMB is the model's built-in total RAM in MiB (the size printed on
+	// the spec sheet / firmware-selector). It is informational and used by
+	// the server to reason about low-end devices (e.g. deciding whether a
+	// firmware upgrade is realistic); the agent keeps its own runtime memory
+	// thresholds and never reads this.
+	MemoryMB int
 	// firmware-details for the model - can be found in the model-specific direct-link at https://firmware-selector.openwrt.org/
 	FirmwarePlatform string
 	FirmwareID       string
@@ -29,6 +35,7 @@ type OpenWRTModel struct {
 	// image change" where keeping the config would break the device. Set only
 	// on models whose images need it, and rendered into the system config
 	// template so a firmware upgrade to a matching image is accepted.
+	// see also: https://openwrt.org/docs/guide-quick-start/admingui_sysupgrade_keepsettings#upgrade_compatibility
 	CompatVersion string
 }
 

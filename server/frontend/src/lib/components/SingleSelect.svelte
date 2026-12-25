@@ -6,13 +6,15 @@
 		options,
 		value = $bindable(''),
 		placeholder = 'Select…',
-		disabled = false
+		disabled = false,
+		onchange = undefined as ((v: string) => void) | undefined
 	}: {
 		label: string;
-		options: { value: string; label: string }[];
+		options: { value: string; label: string; disabled?: boolean }[];
 		value?: string;
 		placeholder?: string;
 		disabled?: boolean;
+		onchange?: (v: string) => void;
 	} = $props();
 
 	let open = $state(false);
@@ -24,6 +26,7 @@
 		open = false;
 		if (v === value) return;
 		value = v;
+		onchange?.(v);
 	}
 
 	function onWindowClick(e: MouseEvent) {
@@ -66,7 +69,12 @@
 					type="button"
 					role="option"
 					aria-selected={o.value === value}
-					class="cursor-pointer rounded px-2 py-1 text-left text-sm {o.value === value ? 'bg-muted' : 'hover:bg-muted'}"
+					disabled={o.disabled}
+					class="rounded px-2 py-1 text-left text-sm {o.disabled
+						? 'cursor-not-allowed text-muted-foreground/50'
+						: o.value === value
+							? 'bg-muted'
+							: 'hover:bg-muted'}"
 					onclick={() => choose(o.value)}
 				>
 					{o.label}

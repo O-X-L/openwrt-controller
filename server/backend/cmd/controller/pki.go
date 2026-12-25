@@ -10,11 +10,28 @@ import (
 	"controller/internal/pki"
 )
 
+// validateRequiredEnv fails fast with a clear message when a required
+// environment variable is missing - checked before any other startup work, so
+// a misconfigured install fails immediately rather than halfway through.
+func validateRequiredEnv() error {
+	if config.GetDeviceControllerEndpoint() == "" {
+		return fmt.Errorf("%s must be set: it is the DNS name or IP address devices reach the controller by, and the server certificate is created for it",
+			config.ENV_DEVICE_CONTROLLER_ENDPOINT)
+	}
+	if config.GetDeviceOnboardingPassphrase() == "" {
+		return fmt.Errorf("%s must be set: it encrypts the onboarding commands for new devices - pick a long random value",
+			config.ENV_DEVICE_ONBOARDING_PASSPHRASE)
+	}
+	return nil
+}
+
 // ensurePKI creates the controller's own PKI on first start when
 // config.GetPKIAutoInit is set (the container image turns it on): a root CA,
 // a sub-CA and a server certificate for the device endpoint, localhost and
 // any extra hostnames. It never replaces what already exists. With an
-// external PKI (auto-init off) this is a no-op and loadPKI takes over.
+// external PKI (auto-init off) this is a no-op and loadPKI takes over. The
+// required env vars (device endpoint, onboarding passphrase) are validated
+// before this runs - see validateRequiredEnv.
 func ensurePKI() error {
 	if !config.GetPKIAutoInit() {
 		return nil
@@ -23,10 +40,6 @@ func ensurePKI() error {
 	if config.GetPKIRootCACert() == "" || config.GetTLSCert() == "" || config.GetTLSKey() == "" {
 		return fmt.Errorf("%s needs %s, %s and %s (where to put the files)",
 			config.ENV_PKI_AUTO_INIT, config.ENV_ROOT_CA_CERT, config.ENV_TLS_CERT, config.ENV_TLS_KEY)
-	}
-	if os.Getenv(config.ENV_DEVICE_CONTROLLER_ENDPOINT) == "" {
-		return fmt.Errorf("%s must be set with %s: it is the name devices connect to, and the server certificate is created for it",
-			config.ENV_DEVICE_CONTROLLER_ENDPOINT, config.ENV_PKI_AUTO_INIT)
 	}
 
 	hosts := append([]string{config.GetDeviceControllerEndpoint(), "localhost", "127.0.0.1"}, config.GetTLSExtraHostnames()...)

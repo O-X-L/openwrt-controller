@@ -23,7 +23,7 @@
 #      refused (non-zero exit) - the mechanism the agent uses to detect a
 #      non-keepable / wrong image *before* flashing anything.
 #   4. Firstboot reinstall (the reconnect guarantee): run the real
-#      /usr/sbin/controller-agent-reinstall.sh against the local feed and verify
+#      /usr/sbin/controller-agent-bootstrap.sh against the local feed and verify
 #      it reinstalls the agent after the "sysupgrade dropped it" state.
 #
 # Usage: scripts/dev/test_integration_device_upgrade.sh [openwrt-rootfs-url]
@@ -40,7 +40,7 @@ REPO_ROOT="$(pwd)"
 ROOTFS_URL="${1:-}" # see client/test/build_openwrt_rootfs_image.sh for the default
 PKG_DIR="${REPO_ROOT}/build/pkg"
 SIGNING_PUB="${REPO_ROOT}/dev/certs/apk-repo-signing.pub"
-REINSTALL_SCRIPT="${REPO_ROOT}/client/package/controller-agent/files/usr/sbin/controller-agent-reinstall.sh"
+REINSTALL_SCRIPT="${REPO_ROOT}/client/package/controller-agent-bootstrap/files/usr/sbin/controller-agent-bootstrap.sh"
 
 if [ ! -f "${SIGNING_PUB}" ]; then
   echo "ERROR: apk repo-signing keypair not found - run scripts/dev/init_dev.sh (or scripts/dev/generate_apk_signing_key.sh) first"
@@ -54,16 +54,16 @@ fi
 echo "### Building the package fresh ###"
 "${REPO_ROOT}/scripts/build_device_package.sh"
 
-APK_NAME=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent*.apk' | head -1)")
-if [ -z "${APK_NAME}" ]; then
+AGENT_APK=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent-[0-9]*.apk' | head -1)")
+BOOTSTRAP_APK=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent-bootstrap*.apk' | head -1)")
+if [ -z "${AGENT_APK}" ]; then
   echo "ERROR: no controller-agent*.apk found in ${PKG_DIR} after build"
   exit 1
 fi
-
-# The version file the reinstall hook reads after a sysupgrade (keep.d preserves
-# /usr/lib/controller-agent/version, which the Makefile writes as PKG_VERSION).
-# Read from the Makefile so this test tracks version bumps automatically.
-AGENT_VERSION=$(sed -n 's/^PKG_VERSION:=//p' "${REPO_ROOT}/client/package/controller-agent/Makefile" | tr -d '[:space:]')
+if [ -z "${BOOTSTRAP_APK}" ]; then
+  echo "ERROR: no controller-agent-bootstrap*.apk found in ${PKG_DIR} after build"
+  exit 1
+fi
 
 echo
 echo "### Building a real, current OpenWrt userland image ###"
@@ -74,7 +74,8 @@ ROOTFS_IMAGE=$("${REPO_ROOT}/client/test/build_openwrt_rootfs_image.sh" "${ROOTF
 # HTTPS listener; the local HTTP server stands in for it here).
 STAGE_DIR=$(mktemp -d)
 cp "${PKG_DIR}/packages.adb" "${STAGE_DIR}/packages.adb"
-cp "${PKG_DIR}/${APK_NAME}" "${STAGE_DIR}/${APK_NAME}"
+cp "${PKG_DIR}/${AGENT_APK}" "${STAGE_DIR}/${AGENT_APK}"
+cp "${PKG_DIR}/${BOOTSTRAP_APK}" "${STAGE_DIR}/${BOOTSTRAP_APK}"
 head -c 1048576 /dev/urandom > "${STAGE_DIR}/fw.bin"
 printf 'this is not a valid sysupgrade image\n' > "${STAGE_DIR}/garbage.bin"
 FW_SHA256=$(sha256sum "${STAGE_DIR}/fw.bin" | awk '{print $1}')
@@ -95,7 +96,6 @@ echo "### pre-flight, download+sha256, sysupgrade -T, reinstall - one real devic
   -v "${REINSTALL_SCRIPT}:/tmp/reinstall.sh:ro" \
   -e HTTP_PORT="${HTTP_PORT}" \
   -e FW_SHA256="${FW_SHA256}" \
-  -e AGENT_VERSION="${AGENT_VERSION}" \
   "${ROOTFS_IMAGE}" \
   sh -c '
     set -e
@@ -126,16 +126,14 @@ echo "### pre-flight, download+sha256, sysupgrade -T, reinstall - one real devic
     echo "sysupgrade -T refused the invalid image: $(head -n1 /tmp/sysupgrade-t.out)"
 
     echo "--- Check 4: firstboot reinstall brings the agent back ---"
-    # The reinstall script and the version file are what keep.d preserves across
-    # the flash; the package itself is (simulated as) gone.
-    cp /tmp/reinstall.sh /usr/sbin/controller-agent-reinstall.sh
-    chmod 755 /usr/sbin/controller-agent-reinstall.sh
-    mkdir -p /usr/lib/controller-agent
-    echo "${AGENT_VERSION}" > /usr/lib/controller-agent/version
+    # The bootstrap script is what keep.d preserves across the flash; the
+    # package itself is (simulated as) gone.
+    cp /tmp/reinstall.sh /usr/sbin/controller-agent-bootstrap.sh
+    chmod 755 /usr/sbin/controller-agent-bootstrap.sh
     apk info -e controller-agent >/dev/null 2>&1 && { echo "FAIL: precondition - controller-agent is already installed"; exit 1; }
     # Shorten the network-wait/retry loops (unit-tested separately) so this never
     # waits real minutes; the reinstall logic under test is the apk add itself.
-    NETWORK_WAIT_TRIES=5 NETWORK_WAIT_SEC=0 REINSTALL_TRIES=3 REINSTALL_RETRY_SEC=1 /usr/sbin/controller-agent-reinstall.sh
+    NETWORK_WAIT_TRIES=5 NETWORK_WAIT_SEC=0 REINSTALL_TRIES=3 REINSTALL_RETRY_SEC=1 /usr/sbin/controller-agent-bootstrap.sh
     apk info -e controller-agent 2>/dev/null | grep -q . || { echo "FAIL: reinstall script did not install controller-agent"; exit 1; }
     echo "reinstall: OK"
 

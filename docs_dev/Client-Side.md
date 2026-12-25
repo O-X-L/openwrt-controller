@@ -44,9 +44,10 @@ server.
 | `/etc/controller-agent/tasks/` | task files and persisted end-events (survive a reboot) |
 | `/etc/controller-agent/config_backup/` | backups of files a config update replaces |
 | `/etc/controller-agent/staging/` | new config files between write and atomic rename |
-| `/lib/upgrade/keep.d/controller-agent` | makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, the reinstall init script and its `/etc/rc.d/` enabled-state symlink (the package itself is not kept; `/etc/apk/world` and `/etc/ssl/certs/ca-certificates.crt` are deliberately *not* kept - the former's stale kernel/base-files pins would break `apk add`, the latter would freeze the system CA bundle and break the official feeds once upstream CAs rotate) |
-| `/etc/init.d/controller-agent-reinstall` | init script (kept across `sysupgrade`, `START=98`) that - once the network is up - re-injects a self-hosted repo's CA (`/etc/controller-agent/certs/repo.ca.crt`) into the fresh system CA bundle, then runs `apk add controller-agent~<compat>` (unpinned fallback) to bring the agent back |
-| `/etc/rc.d/S98controller-agent-reinstall` | the reinstall init script's enabled-state symlink, kept across `sysupgrade` so the script still runs on the first boot after the flash |
+| `/lib/upgrade/keep.d/controller-agent-bootstrap` | shipped by the `controller-agent-bootstrap` package (a dependency): makes `sysupgrade` keep the UCI config, `/etc/controller-agent/certs/`, the apk repo key + list, the bootstrap init script, its `/etc/rc.d/` enabled-state symlink and the reinstall script (the package itself is not kept; `/etc/apk/world` and `/etc/ssl/certs/ca-certificates.crt` are deliberately *not* kept - the former's stale kernel/base-files pins would break `apk add`, the latter would freeze the system CA bundle and break the official feeds once upstream CAs rotate) |
+| `/etc/init.d/controller-agent-bootstrap` | the bootstrap init script (kept across `sysupgrade`, `START=98`) that - once the network is up - re-injects a self-hosted repo's CA (`/etc/controller-agent/certs/repo.ca.crt`) into the fresh system CA bundle, then runs `apk add controller-agent` (latest) to bring the agent back. `start` is the stable entry point the controller uses for agent upgrades; `boot` delegates to it |
+| `/etc/rc.d/S98controller-agent-bootstrap` | the bootstrap init script's enabled-state symlink, kept across `sysupgrade` so the script still runs on the first boot after the flash |
+| `/usr/sbin/controller-agent-bootstrap.sh` | the reinstall script itself, owned by `controller-agent-bootstrap` so removing/reinstalling/upgrading the agent never touches it |
 
 ## Lifecycle
 
@@ -146,10 +147,10 @@ The `apply` end-event file is not kept across the flash (the
 `keep.d` list excludes `/etc/controller-agent/tasks/`), so delivery of "going down" relies on its QoS1 publish before
 the reboot.
 
-After the flash, the reinstall init script `/etc/init.d/controller-agent-reinstall` (kept via `keep.d`, `START=98`,
-after the network) runs `apk update && apk add controller-agent~<compat>` (falling back to the unpinned
-`apk add controller-agent` if the pin does not resolve) - the kept UCI config + certs make it reconnect as the same
-device. The reinstall init script is kept **with** its `/etc/rc.d/` enabled-state symlink (so it still runs on the first
+After the flash, the bootstrap init script `/etc/init.d/controller-agent-bootstrap` (kept via `keep.d`, `START=98`,
+after the network) runs `apk update && apk add controller-agent` (latest - no compat pin; the controller re-pins the
+compatibility line afterwards via its apk-pin task) - the kept UCI config + certs make it reconnect as the same
+device. The bootstrap init script is kept **with** its `/etc/rc.d/` enabled-state symlink (so it still runs on the first
 boot after the flash); a `uci-defaults` hook would not work — it runs in `preinit`, before the network is up, and
 `default_postinst` deletes `/etc/uci-defaults/` scripts at package-install time anyway.
 

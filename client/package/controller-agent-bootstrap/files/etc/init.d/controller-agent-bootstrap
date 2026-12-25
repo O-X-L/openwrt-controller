@@ -3,6 +3,10 @@
 
 START=98
 
+start() {
+	/usr/sbin/controller-agent-bootstrap.sh
+}
+
 boot() {
-	/usr/sbin/controller-agent-reinstall.sh
+	start
 }

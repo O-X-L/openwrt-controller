@@ -79,6 +79,10 @@ func TestMain(m *testing.M) {
 		panic(fmt.Sprintf("failed to hash the integration admin password: %v", err))
 	}
 	os.Setenv(config.ENV_INITIAL_ADMIN_PWD_HASH, adminHash)
+	// Required (like the passphrase) for POST /api/devices (onboarding) to
+	// build the config blob - the controller validates it on startup in
+	// production, but this suite builds apiserver directly, so set it here.
+	os.Setenv(config.ENV_DEVICE_CONTROLLER_ENDPOINT, "controller.test")
 	// Optional (db.GlobalSystemSettingsStore.ResolveEffectiveGlobalSystemSettings
 	// falls back to "" without it) - set anyway so POST /api/devices
 	// (onboarding) encrypts its config blob with a real, known passphrase

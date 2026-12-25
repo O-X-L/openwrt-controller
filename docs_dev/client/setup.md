@@ -54,20 +54,26 @@ still-empty default config; the explicit `enable` + `start` at the end restarts 
 and `/lib/upgrade/keep.d/*` list, plus changed config files of installed packages. Packages installed afterwards (the
 agent and its lua-eco dependencies) are **not** reinstalled - `sysupgrade -k` only saves a list of them.
 
-The package therefore ships `/lib/upgrade/keep.d/controller-agent`, so the device keeps its identity:
+A separate **`controller-agent-bootstrap`** package (a hard dependency of `controller-agent`, installed
+automatically with it) owns everything that must survive the flash. Keeping this hook out of the agent
+package itself is deliberate: removing/reinstalling/upgrading `controller-agent` then never touches the
+thing responsible for bringing it back. The bootstrap package is **not version-pinned** - its latest
+version is always safe to install.
+
+The bootstrap package ships `/lib/upgrade/keep.d/controller-agent-bootstrap`, so the device keeps its identity:
 
 * `/etc/config/controller-agent` (server, `connect_id`, `connect_key`)
 * `/etc/controller-agent/certs/` (the device's certificates, plus `repo.ca.crt` for a self-hosted repo)
 * `/etc/apk/keys/controller-agent.pem` and `/etc/apk/repositories.d/controller-agent.list` (the repo `setup.sh` set up)
-* `/etc/init.d/controller-agent-reinstall` (the reinstall init script below)
-* `/etc/rc.d/S98controller-agent-reinstall` (its enabled-state symlink, so it still runs on the first boot after the flash)
-* `/usr/lib/controller-agent/version` (the agent version the reinstall re-pins to)
+* `/etc/init.d/controller-agent-bootstrap` (the reinstall init script below)
+* `/etc/rc.d/S98controller-agent-bootstrap` (its enabled-state symlink, so it still runs on the first boot after the flash)
+* `/usr/sbin/controller-agent-bootstrap.sh` (the reinstall script itself)
 
 `/etc/apk/world` is deliberately **not** kept: it holds the *old* firmware's `base-files=` and `kernel=` version pins,
 and keeping it across a `sysupgrade` makes those stale pins conflict with the new image's packages, breaking any later
 `apk add` (`world[base-files=...]` / `world[kernel=...]` "breaks" errors). The new image's own world file is used
-instead, and the reinstall re-establishes the agent pin via `apk add controller-agent~<compat>` (which records the
-constraint in the fresh world file).
+instead, and the reinstall re-establishes the agent with a plain `apk add controller-agent` (latest version - the
+controller re-pins its compatibility line afterwards through the apk-pin task).
 
 `/etc/ssl/certs/ca-certificates.crt` (the system CA bundle, owned by the `ca-bundle` package) is also deliberately
 **not** kept. Keeping it would freeze the bundle at onboarding time, so the new firmware's updated bundle (newly
@@ -87,7 +93,7 @@ the old firmware - a leftover config task file would make the reinstalled agent 
 back to the old firmware's backups). End-events not yet acknowledged at upgrade time are lost; the server marks those
 tasks `timed_out`.
 
-The reinstall itself runs as an **init script**, `/etc/init.d/controller-agent-reinstall` (kept across the flash),
+The reinstall itself runs as an **init script**, `/etc/init.d/controller-agent-bootstrap` (kept across the flash),
 rather than a `uci-defaults` hook: `uci-defaults` runs in `preinit`, *before* the network is up, so a network reinstall
 there only times out and stalls the boot. Its enabled state is kept too - the `/etc/rc.d/S98...` symlink is listed in
 `keep.d` (a `uci-defaults` hook would not work here: `default_postinst` runs and deletes every `/etc/uci-defaults/`
@@ -95,14 +101,17 @@ script at package-install time, so one could never survive to a later `sysupgrad
 `sysupgrade` the init script runs with `START=98` - after the
 network (`S20network`), before the agent (`S99`) - waits for a default route, re-injects a self-hosted repo's CA from
 `/etc/controller-agent/certs/repo.ca.crt` into the fresh system CA bundle (idempotently - it detects an already-present
-copy by matching the cert's first base64 body line), then retries
-`apk update && apk add controller-agent~<compat>` (backoff, bounded attempts) - the compat line is read from the kept
-`/usr/lib/controller-agent/version` so the reinstall lands on the same compatibility line as before. If the pinned line
-ever does not resolve, it falls back to the unpinned `apk add controller-agent` so the device is never stranded without
-an agent. On success `default_postinst` enables + starts the agent and it reconnects as the **same** device (no new
-onboarding - the repo feed still verifies because the default/public repo uses a publicly trusted certificate). On
-repeated failure it logs a marker via `logger` (see `logread`); the init script stays enabled and simply retries on the
-next boot.
+copy by matching the cert's first base64 body line), then retries `apk update && apk add controller-agent` (backoff,
+bounded attempts). On success `default_postinst` enables + starts the agent and it reconnects as the **same** device
+(no new onboarding - the repo feed still verifies because the default/public repo uses a publicly trusted certificate).
+On repeated failure it logs a marker via `logger` (see `logread`); the init script stays enabled and simply retries on
+the next boot.
+
+The init script exposes `start` as its stable entry point - the controller drives agent upgrades via
+`/etc/init.d/controller-agent-bootstrap start` - and `boot` simply delegates to it. The bootstrap's own `postinst` only
+*enables* the init script and deliberately does **not** `start` it: at install time it would otherwise run inside the
+very `apk` transaction that is still installing `controller-agent` (this package is its dependency), re-running `apk`
+from within `apk` against a half-installed agent.
 
 `sysupgrade -l` on a device lists what would be kept. Devices onboarded with an agent older than 1.1.1 need the
 package upgraded first (`apk update && apk upgrade controller-agent`) for the list to exist.

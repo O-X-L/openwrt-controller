@@ -13,8 +13,10 @@ import (
 )
 
 func TestHandleFetchRefusesDuplicateVersion(t *testing.T) {
+	var gotSource string
 	store := &db.DataStore{FirmwareImage: &db.TestMockFirmwareImageStore{
-		GetFirmwareImageByModelVersionFunc: func(model, version string) (types.FirmwareImage, error) {
+		GetFirmwareImageByModelVersionSourceFunc: func(model, version, source string) (types.FirmwareImage, error) {
+			gotSource = source
 			return types.FirmwareImage{ID: 1, Model: model, Version: version}, nil
 		},
 	}}
@@ -26,6 +28,10 @@ func TestHandleFetchRefusesDuplicateVersion(t *testing.T) {
 
 	if rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for an already-cached version, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if gotSource != types.FirmwareSourceFirmwareSelector {
+		t.Errorf("expected the redundant-fetch check to look only at official images (source %q), got %q",
+			types.FirmwareSourceFirmwareSelector, gotSource)
 	}
 }
 

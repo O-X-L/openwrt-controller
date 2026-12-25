@@ -8,7 +8,7 @@ fi
 set -euo pipefail
 
 cd "$(dirname "$0")"
-TEST_DIR="/tmp/openwrt_controller_agent_reinstall_$(date +%s)"
+TEST_DIR="/tmp/openwrt_controller_agent_bootstrap_$(date +%s)"
 mkdir -p "$TEST_DIR"
 
 cleanup() {
@@ -22,10 +22,10 @@ cleanup() {
 trap cleanup EXIT
 
 # Path to the script under test
-REINSTALL="$(pwd)/../../client/package/controller-agent/files/usr/sbin/controller-agent-reinstall.sh"
+REINSTALL="$(pwd)/../../client/package/controller-agent-bootstrap/files/usr/sbin/controller-agent-bootstrap.sh"
 
 if [ ! -f "$REINSTALL" ]; then
-    echo "Error: reinstall script not found at $REINSTALL"
+    echo "Error: bootstrap script not found at $REINSTALL"
     exit 1
 fi
 chmod +x "$REINSTALL"
@@ -47,13 +47,9 @@ case "$1" in
     ;;
   add)
     case "${2:-}" in
-      controller-agent~*)
-        [ "${FAKE_APK_PIN_RC:-0}" -eq 0 ] && echo "ok"
-        exit "${FAKE_APK_PIN_RC:-0}"
-        ;;
       controller-agent)
-        [ "${FAKE_APK_UNPIN_RC:-0}" -eq 0 ] && echo "ok"
-        exit "${FAKE_APK_UNPIN_RC:-0}"
+        [ "${FAKE_APK_ADD_RC:-0}" -eq 0 ] && echo "ok"
+        exit "${FAKE_APK_ADD_RC:-0}"
         ;;
       *) exit 1 ;;
     esac
@@ -85,7 +81,6 @@ chmod +x "$FAKE_BIN/apk" "$FAKE_BIN/ip" "$FAKE_BIN/logger"
 export APK_LOG="$TEST_DIR/apk.log"
 export IP_LOG="$TEST_DIR/ip.log"
 export LOGGER_OUT="$TEST_DIR/logger.out"
-export VERSION_FILE="$TEST_DIR/version"
 export REPO_CA_CERT="$TEST_DIR/repo.ca.crt"
 export CA_BUNDLE="$TEST_DIR/ca-certificates.crt"
 export PATH="$FAKE_BIN:$PATH"
@@ -93,8 +88,7 @@ export PATH="$FAKE_BIN:$PATH"
 # Stub knobs - exported so the fake apk/ip (child processes) see them.
 export FAKE_APK_INSTALLED=0
 export FAKE_APK_UPDATE_RC=0
-export FAKE_APK_PIN_RC=0
-export FAKE_APK_UNPIN_RC=0
+export FAKE_APK_ADD_RC=0
 export FAKE_IP_NO_ROUTE=0
 
 # Short, deterministic loops (the stubs control the *outcomes*, not real time).
@@ -136,18 +130,16 @@ assert() {
     fi
 }
 
-echo "=== Running Controller Agent Reinstall Tests ==="
+echo "=== Running Controller Agent Bootstrap Tests ==="
 
 source ./test_unit_reinstall.sh
 
 test_case_1_noop_when_already_installed
-test_case_2_reinstall_with_pinned_compat
-test_case_3_unpinned_fallback_when_pin_fails
-test_case_4_missing_version_file_uses_unpinned_only
-test_case_5_retries_then_fails_and_logs
-test_case_6_waits_for_default_route_before_installing
-test_case_7_reinjects_repo_ca_before_apk_update
-test_case_8_repo_ca_injection_is_idempotent
-test_case_9_no_repo_ca_is_a_noop
+test_case_2_reinstalls_latest
+test_case_3_retries_then_fails_and_logs
+test_case_4_waits_for_default_route_before_installing
+test_case_5_reinjects_repo_ca_before_apk_update
+test_case_6_repo_ca_injection_is_idempotent
+test_case_7_no_repo_ca_is_a_noop
 
-printf '%s=== All Reinstall Tests Passed Successfully! ===%s\n' "$C_GREEN" "$C_RESET"
+printf '%s=== All Bootstrap Tests Passed Successfully! ===%s\n' "$C_GREEN" "$C_RESET"

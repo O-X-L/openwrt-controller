@@ -413,7 +413,7 @@ func GetPKIRootCACert() string {
 }
 
 func GetDeviceControllerEndpoint() string {
-	return getEnvOrDefault(ENV_DEVICE_CONTROLLER_ENDPOINT, "openwrt.internal")
+	return os.Getenv(ENV_DEVICE_CONTROLLER_ENDPOINT)
 }
 
 // GetDeviceControllerPort defaults to the MQTT listener's port (8883) and

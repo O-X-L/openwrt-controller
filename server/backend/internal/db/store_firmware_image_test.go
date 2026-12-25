@@ -62,31 +62,42 @@ func TestFirmwareImageListByModelKeepsDuplicates(t *testing.T) {
 	}
 }
 
-func TestGetFirmwareImageByModelVersion(t *testing.T) {
+func TestGetFirmwareImageByModelVersionSource(t *testing.T) {
 	store := newTestFirmwareImageStore(t)
 
-	if _, err := store.GetFirmwareImageByModelVersion("m1", "25.12.7"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.GetFirmwareImageByModelVersionSource("m1", "25.12.7", types.FirmwareSourceFirmwareSelector); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound before any image, got %v", err)
 	}
 
-	if _, err := store.CreateFirmwareImage(types.FirmwareImage{Model: "m1", Version: "25.12.7", SHA256: "a", FilePath: "a"}); err != nil {
+	// An official image and a custom upload for the SAME model+version - the
+	// source filter must disambiguate them.
+	if _, err := store.CreateFirmwareImage(types.FirmwareImage{Model: "m1", Version: "25.12.7", Source: types.FirmwareSourceFirmwareSelector, SHA256: "official", FilePath: "a"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if _, err := store.CreateFirmwareImage(types.FirmwareImage{Model: "m1", Version: "25.12.6", SHA256: "b", FilePath: "b"}); err != nil {
+	if _, err := store.CreateFirmwareImage(types.FirmwareImage{Model: "m1", Version: "25.12.7", Source: types.FirmwareSourceUploaded, SHA256: "custom", FilePath: "b"}); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
-	got, err := store.GetFirmwareImageByModelVersion("m1", "25.12.7")
+	got, err := store.GetFirmwareImageByModelVersionSource("m1", "25.12.7", types.FirmwareSourceFirmwareSelector)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if got.SHA256 != "a" {
-		t.Errorf("expected the 25.12.7 image, got %+v", got)
+	if got.SHA256 != "official" {
+		t.Errorf("expected the official image, got %+v", got)
 	}
-	if _, err := store.GetFirmwareImageByModelVersion("m1", "25.12.5"); !errors.Is(err, ErrNotFound) {
+
+	gotUploaded, err := store.GetFirmwareImageByModelVersionSource("m1", "25.12.7", types.FirmwareSourceUploaded)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if gotUploaded.SHA256 != "custom" {
+		t.Errorf("expected the uploaded image, got %+v", gotUploaded)
+	}
+
+	if _, err := store.GetFirmwareImageByModelVersionSource("m1", "25.12.5", types.FirmwareSourceFirmwareSelector); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for a missing version, got %v", err)
 	}
-	if _, err := store.GetFirmwareImageByModelVersion("m2", "25.12.7"); !errors.Is(err, ErrNotFound) {
+	if _, err := store.GetFirmwareImageByModelVersionSource("m2", "25.12.7", types.FirmwareSourceFirmwareSelector); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for a missing model, got %v", err)
 	}
 }

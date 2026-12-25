@@ -57,6 +57,8 @@ flowchart TD
         B21["B21: Firmware version + release check\n(per-model, cached)"]
         B22["B22: Firmware follow-ups\n(MQTT transfer, local build)"]
         B24["B24: Advanced wireless options\n(encryption mode, hidden, ...)"]
+        B26["B26: Cron-job management\n(device scheduled tasks)"]
+        B27["B27: Root password management\n(set/rotate fleet-wide)"]
     end
 
     subgraph E["E. Task-push orchestration\n(backend =[pub]=> mqtt <=[sub]= device)"]
@@ -178,6 +180,21 @@ it), fully separate from **C10**, which is device-status-to-browser
   library, two API generations in the field; fallback: vendor lua-eco in our own repo;
   (5) the shell scripts in the package (cleanup, init script) still carry
   comments - move them to `docs_dev/client/` like the Lua files and `setup.sh`?
+  (6) **DNS resolution** - `eco.dns` is a raw resolver that reads
+  `/etc/resolv.conf` itself rather than the system resolver, so on devices where
+  dnsmasq shadows the DHCP-assigned servers behind `127.0.0.1`, internal names
+  (`.intern`) fail to resolve; idea: read the DHCP `dns-server` list from ubus
+  (`network.interface.<iface> status`) and hand it to
+  `eco.dns.query(..., {nameservers=...})` in the agent's `resolve()`, falling back
+  to `/etc/resolv.conf`.
+  (7) **mDNS resolution (opt-in)** - for zero-config "simple home setups" where
+  the controller advertises `openwrt-controller.local` and its IP may change: a
+  small Lua mDNS client (build one DNS query, multicast it to `224.0.0.251:5353`
+  via `eco.socket.udp`, parse the A/AAAA answer) used by `resolve()` for `.local`
+  names. Opt-in and lean: ship it as a separate `controller-agent-mdns` package
+  whose Lua module the agent loads only when present, so there is no multicast
+  surface unless it is installed. Single-broadcast-domain only (flat home LAN) -
+  a convenience for small setups, not a general discovery layer.
   Owner: **You** for (1)'s acceptable limits, (2) and (5); **Agent** to implement.
 
 * **A9 - Prometheus exporter in the backend service.** Reminder so it does not get
@@ -531,15 +548,21 @@ it), fully separate from **C10**, which is device-status-to-browser
   device-list (checkmark / yellow exclamation-mark / red cross) with the reasoning
   on hover, and as an extended-reasoning block on the device-detail page. Things
   to settle:
+  * How to record and visualize the error/problem history over time 
+    (also for group-view to get a quick overview if any devices have had repeated issues or
+    if maybe some shared network-uplink has had an issue;
+    maybe giving each issue-category a specific color and visualizing those issue-dot over time)
   * *Thresholds.* The exact per-signal thresholds (e.g. disk >90%, load >N% of
     cores, RAM >90%) and how they combine into the three-level verdict -
     configurable per group (a GeneralSettings extension) or global constants.
+    * Over CPU/RAM load limit for N times over last day should be shown as error
   * *Where computed.* On read (cheap for a small fleet) vs. a cached column
     updated by a job - the `config_status` precedent is "computed on read", fine
     until fleets grow (same caching note as that field).
   * *Severity of "contact lost".* A device that stopped heartbeating is arguably
     an error, but it is already a separate online/offline signal (B11) - decide
     whether that folds into health or stays distinct.
+    * Repeatedly connection-loss to controller should be marked as error
   Owner: **You** to set the thresholds and the warning/error taxonomy; **Agent**
   to implement once scoped.
 
@@ -606,6 +629,26 @@ it), fully separate from **C10**, which is device-status-to-browser
   (B6 pattern: nullable, inherited) and a template line. The decisions here are
   mostly product scope: which options matter for a fleet of APs, and which stay
   "advanced, leave alone". Owner: **You** to pick the set; **Agent** to implement.
+
+* **B26 - Cron-job management (device scheduled tasks).** Manage each device's
+  cron jobs (``/etc/crontabs/``) from the WebUI the way B17 manages services: list
+  the entries and add/remove/disable them through a pre-defined endpoint that
+  dispatches a generic task, so the WebUI never sends free-form shell. Builds on
+  B17's endpoint shape rather than being a new mechanism. Things to settle before
+  building it: *validation* (a job is a schedule + command spliced into crontab -
+  accept only a validated shape or a fixed set of known jobs, no arbitrary shell),
+  and *scope* (per-device only, or a per-group inherited list like the settings
+  kinds). Owner: **Either** - draft the endpoint + validation shape first.
+
+* **B27 - Root password management.** Set/rotate the device's root password from
+  the controller - a system setting (per-group inherited, like the other kinds) so
+  it can be rotated fleet-wide without SSH-ing into each device, complementing
+  B18's SSH settings. Rendered as a hashed ``/etc/shadow`` entry applied with the
+  system config, with the usual verify/rollback safety net (a wrong hash must not
+  lock the device out; SSH/dropbear keep working). Things to settle: *generation*
+  (where the password/hash comes from and how it is stored), *scope* (one group-wide
+  password vs per-device), and *exclusion* (skip devices you have no SSH/recovery
+  path for). Owner: **You** to scope; **Agent** to implement once scoped.
 
 ### E. Task-push orchestration (backend =[pub]=> mqtt <=[sub]= device)
 
@@ -759,12 +802,13 @@ deciding *when* and *for whom* to actually call it.
   (what placement/coverage fidelity is "enough"); **Agent** to implement once
   scoped.
 
-* **D15 - Device list: sort order.** Sort the device list by name by default
-  (stable, case-insensitive) and offer sort-by on the other columns (status,
-  model, last-heartbeat), toggled from the column headers and remembered across
-  reloads. Today the list comes back in insertion/id order, so a fleet's order
-  drifts as devices are added. This is client-side sorting of the already-loaded
-  list - no API/backend change. Owner: **Agent** (small, self-contained).
+* **D15 - Device list: sort & filter.** Sort the device list by name by default
+  (stable, case-insensitive) and offer sort-by on any column, toggled from the
+  column headers, plus a filter by firmware- and agent-version. Persist the
+  last-used sort/filter state to `localStorage` and restore it on load. Today
+  the list comes back in insertion/id order, so a fleet's order drifts as
+  devices are added. Client-side sorting/filtering of the already-loaded list -
+  no API/backend change. Owner: **Agent** (small, self-contained).
 
 ### F. Multi-user authentication & access control
 
@@ -870,3 +914,7 @@ deciding *when* and *for whom* to actually call it.
 22. **A11** - monitoring status API; small, read-only and independent, so it can be
     picked up whenever an external monitoring tool needs it (ideally after F4 so the
     group scoping carries over).
+23. **B26** - cron-job management; a natural follow-on to B17 (reuses the
+    endpoint shape once service management exists), so it is cheap after B17.
+24. **B27** - root password management; needs your scoping (generation/scope/
+    exclusions), then reuses the system settings kind + apply/verify path as-is.

@@ -62,3 +62,20 @@ func TestBuildModelIndexPanicsOnDuplicateKey(t *testing.T) {
 	}
 	buildModelIndex()
 }
+
+// TestRealModelsDeclareMemory guards that every real (non-Dummy) model names
+// its built-in RAM: MemoryMB is what the server leans on to reason about
+// low-end devices, and a zero value here is always an omission, never a real
+// 0-MiB device. Dummy (1_dummy.go) is excluded - it is test-only fixtures.
+func TestRealModelsDeclareMemory(t *testing.T) {
+	for manufacturer, models := range Manufacturers {
+		if manufacturer == "Dummy" {
+			continue
+		}
+		for model, cfg := range models {
+			if cfg.MemoryMB <= 0 {
+				t.Errorf("%s %q declares no built-in memory (MemoryMB=%d) - set the model's RAM in MiB", manufacturer, model, cfg.MemoryMB)
+			}
+		}
+	}
+}

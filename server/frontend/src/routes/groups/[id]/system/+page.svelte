@@ -7,6 +7,7 @@
 	import GroupTabs from '$lib/components/GroupTabs.svelte';
 	import BackLink from '$lib/components/BackLink.svelte';
 	import OverrideField from '$lib/components/OverrideField.svelte';
+	import SingleSelect from '$lib/components/SingleSelect.svelte';
 	import { api, ApiError } from '$lib/api';
 	import { authState } from '$lib/auth.svelte';
 	import { systemFormFrom, systemPayload, validateSystem, type SystemForm } from '$lib/systemForm';
@@ -32,9 +33,9 @@
 		zoneChoice = z ? z.name : CUSTOM;
 	}
 
-	function chooseZone() {
-		if (!form || zoneChoice === CUSTOM) return;
-		const z = TIME_ZONES.find((x) => x.name === zoneChoice);
+	function chooseZone(v: string) {
+		if (!form || v === CUSTOM) return;
+		const z = TIME_ZONES.find((x) => x.name === v);
 		if (z) form.timezone.value = { name: z.name, posix: z.posix };
 	}
 
@@ -73,7 +74,11 @@
 	}
 
 	const yesNo = (b: boolean) => (b ? 'yes' : 'no');
-	const selectClass = 'h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm';
+	const timeZoneOptions = [...TIME_ZONES.map((z) => ({ value: z.name, label: z.name })), { value: CUSTOM, label: 'Other…' }];
+	const logProtocolOptions = [
+		{ value: 'udp', label: 'UDP' },
+		{ value: 'tcp', label: 'TCP' }
+	];
 
 	onMount(load);
 </script>
@@ -107,12 +112,7 @@
 				</Card.Header>
 				<Card.Content class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 					<OverrideField id="tz" label="Time zone" bind:on={f.timezone.on} resolved={eff.zone}>
-						<select id="tz" bind:value={zoneChoice} onchange={chooseZone} class={selectClass}>
-							{#each TIME_ZONES as z (z.name)}
-								<option value={z.name}>{z.name}</option>
-							{/each}
-							<option value={CUSTOM}>Other…</option>
-						</select>
+						<SingleSelect label="Time zone" options={timeZoneOptions} bind:value={zoneChoice} onchange={chooseZone} />
 						{#if zoneChoice === CUSTOM}
 							<Input bind:value={f.timezone.value.name} placeholder="Zone name, e.g. Europe/Berlin" aria-label="Time zone name" />
 							<Input bind:value={f.timezone.value.posix} placeholder="POSIX string, e.g. CET-1CEST,M3.5.0,M10.5.0/3" aria-label="Time zone POSIX string" />
@@ -159,10 +159,7 @@
 					</OverrideField>
 
 					<OverrideField id="logproto" label="Syslog protocol" bind:on={f.syslogProtocol.on} resolved={f.syslogProtocol.value.toUpperCase()}>
-						<select id="logproto" bind:value={f.syslogProtocol.value} class={selectClass}>
-							<option value="udp">UDP</option>
-							<option value="tcp">TCP</option>
-						</select>
+						<SingleSelect label="Syslog protocol" options={logProtocolOptions} bind:value={f.syslogProtocol.value} />
 					</OverrideField>
 
 					<OverrideField id="logprefix" label="Message prefix" bind:on={f.syslogPrefix.on} resolved={f.syslogPrefix.value || 'none'}>

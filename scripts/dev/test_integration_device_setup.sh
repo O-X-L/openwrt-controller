@@ -74,9 +74,14 @@ fi
 echo "### Building the package fresh ###"
 "${REPO_ROOT}/scripts/build_device_package.sh"
 
-APK_NAME=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent*.apk' | head -1)")
-if [ -z "${APK_NAME}" ]; then
+AGENT_APK=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent-[0-9]*.apk' | head -1)")
+BOOTSTRAP_APK=$(basename "$(find "${PKG_DIR}" -maxdepth 1 -name 'controller-agent-bootstrap*.apk' | head -1)")
+if [ -z "${AGENT_APK}" ]; then
   echo "ERROR: no controller-agent*.apk found in ${PKG_DIR} after build"
+  exit 1
+fi
+if [ -z "${BOOTSTRAP_APK}" ]; then
+  echo "ERROR: no controller-agent-bootstrap*.apk found in ${PKG_DIR} after build"
   exit 1
 fi
 
@@ -118,7 +123,7 @@ echo "### Check 1: install from a local file (no --allow-untrusted) ###"
   sh -c "
     set -e
     mkdir -p /var/lock
-    apk add /tmp/pkg/${APK_NAME}
+    apk add "/tmp/pkg/${AGENT_APK}" "/tmp/pkg/${BOOTSTRAP_APK}"
     ${VERIFY_SCRIPT}
   "
 
@@ -193,8 +198,8 @@ fake_pem_field() {
 # the built package's version falls under (derived from the built .apk, not
 # hardcoded, so it can't drift from PKG_VERSION like it did).
 REPO_PUBKEY_B64=$(base64 -w0 < "${SIGNING_PUB}")
-AGENT_COMPAT=$(printf '%s' "${APK_NAME}" | sed -n 's/^controller-agent-\([0-9]*\.[0-9]*\)\..*/\1/p')
-[ -n "${AGENT_COMPAT}" ] || { echo "ERROR: could not derive the compat line from ${APK_NAME}"; exit 1; }
+AGENT_COMPAT=$(printf '%s' "${AGENT_APK}" | sed -n 's/^controller-agent-\([0-9]*\.[0-9]*\)\..*/\1/p')
+[ -n "${AGENT_COMPAT}" ] || { echo "ERROR: could not derive the compat line from ${AGENT_APK}"; exit 1; }
 CONFIG_BLOB="server=openwrt.internal
 server_port=8883
 connect_id=test-connect-id
@@ -249,7 +254,7 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     if apk info -e libopenssl3 libcrypto3 openssl-util | grep -q .; then
       echo "FAIL: OpenSSL is installed on the device"; exit 1
     fi
-    # a firmware upgrade must keep the identity and the repo (lib/upgrade/keep.d/controller-agent)
+    # a firmware upgrade must keep the identity and the repo (lib/upgrade/keep.d/controller-agent-bootstrap)
     # ... but not the task/backup state, which belongs to the old firmware
     mkdir -p /etc/controller-agent/tasks && touch /etc/controller-agent/tasks/config_keeptest
     sysupgrade -l > /tmp/keep
@@ -260,8 +265,9 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     for f in /etc/config/controller-agent /etc/controller-agent/certs/ca.crt /etc/controller-agent/certs/client.crt \
              /etc/controller-agent/certs/client.key /etc/apk/keys/controller-agent.pem \
              /etc/apk/repositories.d/controller-agent.list \
-             /etc/init.d/controller-agent-reinstall \
-             /etc/rc.d/S98controller-agent-reinstall; do
+             /etc/init.d/controller-agent-bootstrap \
+             /etc/rc.d/S98controller-agent-bootstrap \
+             /usr/sbin/controller-agent-bootstrap.sh; do
       grep -qx "$f" /tmp/keep || { echo "FAIL: sysupgrade would not keep $f:"; cat /tmp/keep; exit 1; }
     done
     # /etc/apk/world must NOT be kept: its stale base-files/kernel pins from the

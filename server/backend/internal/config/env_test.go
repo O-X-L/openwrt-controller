@@ -184,11 +184,9 @@ func TestGetOnlineHistoryRetentionHoursInvalidFallsBackToDefault(t *testing.T) {
 	}
 }
 
-// TestIsDeviceControllerEndpointSetViaEnv guards the distinction
-// IsDeviceControllerEndpointSetViaEnv exists for: GetDeviceControllerEndpoint
-// always returns a non-empty value (a hardcoded default when unset), so
-// callers that need "did the operator actually configure this" (e.g. the
-// WebUI's read-only-when-env-set guard) can't use that alone.
+// TestGetRepoListenerAndDirDefaults checks the repo listener address and the
+// repo directory resolve to their defaults when unset, and to the env vars
+// when set.
 func TestGetRepoListenerAndDirDefaults(t *testing.T) {
 	os.Unsetenv(ENV_REPO_LISTENER)
 	os.Unsetenv(ENV_PATH_APKREPO)
@@ -209,13 +207,19 @@ func TestGetRepoListenerAndDirDefaults(t *testing.T) {
 	}
 }
 
+// TestIsDeviceControllerEndpointSetViaEnv guards the distinction
+// IsDeviceControllerEndpointSetViaEnv exists for: GetDeviceControllerEndpoint
+// has no hardcoded default anymore (it returns "" when unset, and
+// cmd/controller's validateRequiredEnv requires it), so callers that need
+// "did the operator actually configure this" (the WebUI's read-only-when-env-set
+// guard) must use IsDeviceControllerEndpointSetViaEnv.
 func TestIsDeviceControllerEndpointSetViaEnv(t *testing.T) {
 	os.Unsetenv(ENV_DEVICE_CONTROLLER_ENDPOINT)
 	if IsDeviceControllerEndpointSetViaEnv() {
-		t.Error("expected false when unset, even though GetDeviceControllerEndpoint falls back to a default")
+		t.Error("expected false when unset")
 	}
-	if GetDeviceControllerEndpoint() == "" {
-		t.Fatal("sanity check failed: GetDeviceControllerEndpoint should never be empty")
+	if GetDeviceControllerEndpoint() != "" {
+		t.Errorf("expected an empty endpoint when unset (no default), got %q", GetDeviceControllerEndpoint())
 	}
 
 	t.Setenv(ENV_DEVICE_CONTROLLER_ENDPOINT, "controller.example.org")

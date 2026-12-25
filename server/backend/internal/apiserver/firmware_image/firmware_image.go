@@ -90,7 +90,9 @@ func HandleFetch(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 
 		// Refuse a redundant re-fetch: the official image for a model+version is
 		// immutable, so caching it twice would only re-download identical bytes.
-		if _, err := store.FirmwareImage.GetFirmwareImageByModelVersion(req.Model, req.Version); err == nil {
+		// A custom upload with the same model+version must not block a fetch, so
+		// the check only considers official (firmware-selector) images.
+		if _, err := store.FirmwareImage.GetFirmwareImageByModelVersionSource(req.Model, req.Version, types.FirmwareSourceFirmwareSelector); err == nil {
 			http.Error(w, "This firmware version is already cached for the model", http.StatusConflict)
 			return
 		} else if !errors.Is(err, db.ErrNotFound) {

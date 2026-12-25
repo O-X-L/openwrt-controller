@@ -71,9 +71,9 @@ OPENWRT_RELEASES="25.12.6" bash ./scripts/dev/test_unit_client_service.sh
 bash ./scripts/dev/test_unit_client_cleanup.sh
 ```
 
-### Client-Side: Agent Reinstall Script
+### Client-Side: Agent Bootstrap Script
 
-The first-boot reinstall script (`controller-agent-reinstall.sh`) runs on a host shell, with `apk`/`ip`/`logger` stubbed by fake executables on `$PATH` (so the OpenWrt-specific tooling isn't required). It covers the no-op-when-installed path, the pinned compat line (`controller-agent~<compat>`), the unpinned fallback, the missing-version-file case, retry-then-fail and the bounded network wait.
+The first-boot bootstrap/reinstall script (`controller-agent-bootstrap.sh`) runs on a host shell, with `apk`/`ip`/`logger` stubbed by fake executables on `$PATH` (so the OpenWrt-specific tooling isn't required). It covers the no-op-when-installed path, the unpinned `apk add controller-agent` install, retry-then-fail, the bounded network wait, and the self-hosted repo CA re-injection (idempotent, and a no-op without a repo CA).
 
 ```bash
 bash ./scripts/dev/test_unit_client_reinstall.sh
@@ -194,7 +194,7 @@ bash ./scripts/dev/test_integration_device_cleanup.sh
 
 ### Client-Side: Firmware Upgrade
 
-Builds the real apk package and runs the *container-faithful* parts of a firmware upgrade against a throwaway OpenWrt userland (a real flash/reboot can't be represented in a container): the agent's pre-flight (apk repo reachable + `controller-agent` available), `curl` download + `sha256sum` verify, `sysupgrade -T` refusing a deliberately invalid image, and the firstboot reinstall script bringing the agent back from a local feed. The full upgrade orchestration is covered by the agent's Lua unit tests (`test-controller-agent.lua`).
+Builds the real apk packages and runs the *container-faithful* parts of a firmware upgrade against a throwaway OpenWrt userland (a real flash/reboot can't be represented in a container): the agent's pre-flight (apk repo reachable + `controller-agent` available), `curl` download + `sha256sum` verify, `sysupgrade -T` refusing a deliberately invalid image, and the firstboot bootstrap script bringing the agent back from a local feed. The full upgrade orchestration is covered by the agent's Lua unit tests (`test-controller-agent.lua`).
 
 ```bash
 bash ./scripts/dev/test_integration_device_upgrade.sh

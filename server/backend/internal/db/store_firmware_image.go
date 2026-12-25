@@ -21,7 +21,7 @@ const minFirmwareDownloadTokenLen = 32
 type FirmwareImageStore interface {
 	CreateFirmwareImage(img types.FirmwareImage) (types.FirmwareImage, error)
 	GetFirmwareImageByID(id int) (types.FirmwareImage, error)
-	GetFirmwareImageByModelVersion(model, version string) (types.FirmwareImage, error)
+	GetFirmwareImageByModelVersionSource(model, version, source string) (types.FirmwareImage, error)
 	ListFirmwareImages() ([]types.FirmwareImage, error)
 	ListFirmwareImagesByModel(model string) ([]types.FirmwareImage, error)
 	DeleteFirmwareImage(id int) error
@@ -51,12 +51,13 @@ func (s *DefaultFirmwareImageStore) GetFirmwareImageByID(id int) (types.Firmware
 	return img, nil
 }
 
-// GetFirmwareImageByModelVersion returns the first cached image for the given
-// model+version, or ErrNotFound - the firmware-selector fetch endpoint uses it
-// to refuse a redundant re-fetch of an already-cached release.
-func (s *DefaultFirmwareImageStore) GetFirmwareImageByModelVersion(model, version string) (types.FirmwareImage, error) {
+// GetFirmwareImageByModelVersionSource returns the first cached image for the
+// given model+version+source, or ErrNotFound - the firmware-selector fetch
+// endpoint uses it to refuse a redundant re-fetch of an already-cached official
+// release (a custom upload with the same model+version must not block it).
+func (s *DefaultFirmwareImageStore) GetFirmwareImageByModelVersionSource(model, version, source string) (types.FirmwareImage, error) {
 	var img types.FirmwareImage
-	if err := s.DB.Where("model = ? AND version = ?", model, version).First(&img).Error; err != nil {
+	if err := s.DB.Where("model = ? AND version = ? AND source = ?", model, version, source).First(&img).Error; err != nil {
 		return img, translateNotFound(err)
 	}
 	return img, nil

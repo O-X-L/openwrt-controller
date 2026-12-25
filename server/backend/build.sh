@@ -16,6 +16,9 @@ set -u
 echo 'Building OpenWRT-controller binary..'
 
 export CGO_ENABLED=0
-VERSION_OVERRIDE="controller/internal/version.Version=$(cat VERSION)"
+# The version is normally read from the VERSION file (kept in sync with
+# CHANGELOG.md); the release workflow sets the VERSION env var to the release
+# tag so the built binary always matches the release it is attached to.
+VERSION_OVERRIDE="controller/internal/version.Version=${VERSION:-$(cat VERSION)}"
 go build -trimpath -ldflags "-s -w -X ${VERSION_OVERRIDE}" -o "$PATH_OUT" ./cmd/controller
 echo "Built to: ${PATH_OUT}"
