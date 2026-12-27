@@ -8,8 +8,7 @@
 
 	let { deviceId, value, onSaved }: { deviceId: number; value: string; onSaved?: (d: Device) => void } = $props();
 
-	// The page re-reads the device every second: what is being typed must not be overwritten, so the
-	// draft only follows the server's value while it has not been edited.
+	// The page re-reads the device every second; the draft only follows the server's value while unedited.
 	let draft = $state('');
 	let baseline = $state<string | null>(null);
 	let saving = $state(false);

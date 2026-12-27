@@ -1,15 +1,8 @@
-// Package apkpin keeps devices' apk version constraint (their /etc/apk/world
-// entry) pinned to the controller's compatibility line (internal/agent.
-// ExpectedVersion). A periodic reconciliation job dispatches an apk-pin task
-// to any connected device whose stored pin (types.Device.ApkPinVersion,
-// recorded by mqttservice when an apk-pin task finishes) differs from
-// ExpectedVersion - so a device that was offline when the line changed is
-// caught once it reconnects, without re-pinning the whole fleet every tick.
-//
-// The task changes *only* the pin - it never runs an apk upgrade. Package
-// management/upgrades are a separate, planned Roadmap step; this just makes
-// sure that whenever that step eventually runs, it installs the controller's
-// current compatibility line.
+// Package apkpin keeps devices' apk pin (their /etc/apk/world entry) on the controller's
+// compatibility line (agent.ExpectedVersion). A periodic job re-pins only connected devices whose
+// stored pin differs, so one that was offline when the line changed is caught on reconnect without
+// re-pinning the fleet. It changes only the pin - upgrades are a separate planned Roadmap step; this
+// ensures that step installs the current line.
 package apkpin
 
 import (
@@ -26,14 +19,11 @@ import (
 	"controller/internal/util"
 )
 
-// reconcileInterval is how often the reconciliation job checks for devices
-// whose pin is stale. The job also runs once immediately at startup. Each pass
-// is one indexed query plus a publish to the stale *connected* devices only
-// (normally none), so it can be frequent without fleet-scale cost.
+// reconcileInterval - each pass is one indexed query plus publishes to stale *connected* devices only
+// (normally none), so it can be frequent cheaply.
 const reconcileInterval = 10 * time.Minute
 
-// NewJob returns the periodic cleanup.Job that reconciles devices' apk pin
-// against agent.ExpectedVersion.
+// NewJob returns the cleanup.Job that reconciles devices' apk pin against agent.ExpectedVersion.
 func NewJob(store *db.DataStore, publisher mqttservice.Publisher) cleanup.Job {
 	return cleanup.Job{
 		Name:     "apk-pin-reconcile",
@@ -42,10 +32,8 @@ func NewJob(store *db.DataStore, publisher mqttservice.Publisher) cleanup.Job {
 	}
 }
 
-// reconcile dispatches an apk-pin task to every connected device whose stored
-// pin differs from agent.ExpectedVersion. Idempotent: the agent's
-// handle_apk_pin rewrites the same /etc/apk/world entry, so a redundant
-// dispatch is a no-op.
+// reconcile dispatches apk-pin to connected devices whose stored pin differs. Idempotent:
+// handle_apk_pin rewrites the same world entry.
 func reconcile(store *db.DataStore, publisher mqttservice.Publisher) error {
 	devices, err := store.Device.ListDevicesWithStaleApkPin(agent.ExpectedVersion)
 	if err != nil {
@@ -53,15 +41,13 @@ func reconcile(store *db.DataStore, publisher mqttservice.Publisher) error {
 	}
 
 	for _, d := range devices {
-		// The embedded broker publishes fire-and-forget (QoS 0, no queuing for
-		// an offline client) - skip devices that aren't connected; they'll be
-		// caught on a later tick once they reconnect.
+		// The broker publishes fire-and-forget (QoS 0, no queueing) - skip offline devices; they'll
+		// be caught on reconnect.
 		if !publisher.IsDeviceConnected(d.ConnectID) {
 			continue
 		}
-		// Only agents that implement handle_apk_pin can act on the task; an
-		// older one (or one too old to report a version) would silently drop
-		// the `compat` payload and the task would time out.
+		// Only agents implementing handle_apk_pin can act on it; an older one would silently drop the
+		// payload and time out.
 		if !agent.SupportsApkPin(d.AgentVersion) {
 			continue
 		}

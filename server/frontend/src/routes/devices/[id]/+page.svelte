@@ -9,7 +9,7 @@
 	import { Badge, type BadgeVariant } from '$shadcn/components/ui/badge';
 	import ApplyConfigButton from '$lib/components/ApplyConfigButton.svelte';
 	import Timestamp from '$lib/components/Timestamp.svelte';
-	import { applyBlockedReason, deviceAddresses, isOnline, rebootBlockedReason, upgradeBlockedReason } from '$lib/device';
+	import { applyBlockedReason, agentUpgradeBlockedReason, bootstrapUpgradeBlockedReason, deviceAddresses, isOnline, packageUpgradeBlockedReason, rebootBlockedReason, upgradeBlockedReason } from '$lib/device';
 	import { formatUptime } from '$lib/format';
 	import { firmwareStatusText } from '$lib/firmware';
 	import { agentStatusText } from '$lib/agent';
@@ -17,11 +17,14 @@
 	import CopyText from '$lib/components/CopyText.svelte';
 	import DeviceComment from '$lib/components/DeviceComment.svelte';
 	import DeviceGroup from '$lib/components/DeviceGroup.svelte';
+	import DeviceName from '$lib/components/DeviceName.svelte';
 	import RebootButton from '$lib/components/RebootButton.svelte';
 	import FirmwareUpgradeButton from '$lib/components/FirmwareUpgradeButton.svelte';
+	import PackageUpgradeButton from '$lib/components/PackageUpgradeButton.svelte';
 	import ConfigStatusBadge from '$lib/components/ConfigStatusBadge.svelte';
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
+	import BootstrapStatusIcon from '$lib/components/BootstrapStatusIcon.svelte';
 	import OnlineBadge from '$lib/components/OnlineBadge.svelte';
 	import { clock } from '$lib/clock.svelte';
 	import DeviceStats from '$lib/components/DeviceStats.svelte';
@@ -43,7 +46,7 @@
 		type TaskCategory
 	} from '$lib/taskList';
 	import { api, ApiError } from '$lib/api';
-	import type { Device, EffectiveNetworkSettings, NetworkMAC, StaticIP, TaskListItem, TaskPage } from '$lib/types';
+	import type { Device, DevicePackage, EffectiveNetworkSettings, NetworkMAC, StaticIP, TaskListItem, TaskPage } from '$lib/types';
 	import { ALL_TASK_STATUSES, UNTAGGED_VLAN_UID } from '$lib/types';
 	import { authState } from '$lib/auth.svelte';
 
@@ -52,12 +55,17 @@
 	let device = $state<Device | null>(null);
 	let latestStable = $state('');
 	let expectedAgentVersion = $state('');
+	let latestAgentVersion = $state('');
+	let latestBootstrapVersion = $state('');
+	let packages = $state<DevicePackage[]>([]);
+	let packagesError = $state('');
 	let taskPage = $state<TaskPage | null>(null);
 	let loadError = $state('');
 	let deviceError = $state('');
 	let tasksError = $state('');
 	let statsOpen = $state(false);
 	let networkOpen = $state(false);
+	let packagesOpen = $state(false);
 
 	// The task history: one tab per category, filters, and the cursors of the pages walked so far.
 	let category = $state<TaskCategory>(DEFAULT_TASK_CATEGORY);
@@ -72,9 +80,8 @@
 	let dispatching = $state(false);
 	let dispatchError = $state('');
 
-	// One row per network the device has: untagged + every
-	// effective VLAN, plus any leftover static IP whose VLAN no longer
-	// exists (so it can still be removed).
+	// One row per network: untagged + every effective VLAN, plus orphaned
+	// static IPs whose VLAN is gone (so they can still be removed).
 	interface IpRow {
 		uid: string; // the VLAN's uid, or UNTAGGED_VLAN_UID
 		label: string;
@@ -173,11 +180,7 @@
 		else expandedTasks.add(id);
 	}
 
-	// What kind of generic-task this actually is: a scheduled monitoring
-	// task shows what it's monitoring (e.g. "cpu-load"), a config-update
-	// shows as such, and a manually-dispatched ad-hoc generic task (no
-	// monitor_type - the WebUI has no way to send one yet, but the API
-	// does) just shows "generic".
+	// Display type: monitor_type for scheduled monitoring, else the task kind.
 	function taskType(t: TaskListItem): string {
 		if (t.monitor_type) return t.monitor_type;
 		return t.kind;
@@ -192,8 +195,7 @@
 		}
 	}
 
-	// The latest stable OpenWrt release (fetched once - the backend refreshes
-	// it hourly, and it's only used for the "should-be" version in the text).
+	// Latest stable OpenWrt release (fetched once; used only for the "should-be" version).
 	async function loadFirmware() {
 		try {
 			latestStable = (await api.get<{ latest_stable: string }>('/api/firmware')).latest_stable;
@@ -202,18 +204,45 @@
 		}
 	}
 
-	// The controller-agent version this controller expects (a build constant,
-	// fetched once - only used for the "should-be" version in the text).
+	// Agent version this controller expects (fetched once; "should-be" text).
+	// latest_version = newest patch confirmed in the apk repo (empty until first
+	// discovery); latest_bootstrap_version likewise for the installer package.
 	async function loadAgent() {
 		try {
-			expectedAgentVersion = (await api.get<{ expected_version: string }>('/api/agent')).expected_version;
+			const info = await api.get<{ expected_version: string; latest_version: string; latest_bootstrap_version: string }>('/api/agent');
+			expectedAgentVersion = info.expected_version;
+			latestAgentVersion = info.latest_version;
+			latestBootstrapVersion = info.latest_bootstrap_version;
 		} catch {
 			expectedAgentVersion = '';
+			latestAgentVersion = '';
+			latestBootstrapVersion = '';
 		}
 	}
 
-	// One page of the history for the current tab, filters and cursor. The server does the filtering and
-	// paging (50 tasks a page), so every poll reads one page - not the device's whole history.
+	// The device's installed apk packages (recorded hourly by the backend's
+	// installed-packages monitor task), for the per-package upgrade list.
+	async function loadPackages() {
+		try {
+			packages = (await api.get<{ packages: DevicePackage[] }>(`/api/devices/${deviceId}/packages`)).packages;
+			packagesError = '';
+		} catch {
+			packagesError = 'Failed to load installed packages';
+		}
+	}
+
+	// Why a package's "Upgrade" button is disabled: the two controller packages
+	// use their status-aware gates (an up-to-date agent/core must not offer an
+	// upgrade the server will only 409), everything else just the shared
+	// lock + connection gate.
+	function packageRowBlockedReason(p: DevicePackage, d: Device, now: number): string {
+		if (p.name === 'controller-agent') return agentUpgradeBlockedReason(d, now);
+		if (p.name === 'controller-agent-bootstrap') return bootstrapUpgradeBlockedReason(d, now);
+		return packageUpgradeBlockedReason(d, now);
+	}
+
+	// One page of the history for the current tab/filters/cursor. The server
+	// filters and pages (50/page), so each poll reads a page, not the whole history.
 	async function loadTasks() {
 		const mine = ++taskRequestSeq;
 		const query = taskListQuery({
@@ -286,31 +315,14 @@
 		statusFilter = [];
 	}
 
-	/*
-	async function dispatch(e: SubmitEvent) {
-		e.preventDefault();
-		dispatchError = '';
-		dispatching = true;
-		try {
-			await api.post(`/api/devices/${deviceId}/tasks`, { task: taskCmd });
-			taskCmd = '';
-			await loadTasks();
-		} catch (err) {
-			dispatchError = err instanceof ApiError ? err.body || 'Failed to dispatch task' : 'Failed to dispatch task';
-		} finally {
-			dispatching = false;
-		}
-	}
-	*/
-
 	onMount(() => {
 		loadDevice();
 		loadFirmware();
 		loadAgent();
+		loadPackages();
 		loadNetworkSettings();
-		// No push mechanism yet (Roadmap.md's C10) - poll every second. The
-		// static-IP form is deliberately not part of this: reloading it would
-		// overwrite what is being typed.
+		// No push mechanism yet (Roadmap.md C10) - poll every second. The static-IP
+		// form is excluded: reloading it would clobber what's being typed.
 		return startPolling(() => Promise.all([loadDevice(), loadTasks()]), 1000);
 	});
 </script>
@@ -332,7 +344,12 @@
 		<Card.Root>
 			<Card.Header>
 				<div class="flex items-start justify-between gap-3">
-					<Card.Title>{device.name}</Card.Title>
+					<div class="flex items-center gap-2">
+						<Card.Title>{device.name}</Card.Title>
+						{#if authState.canWrite}
+							<DeviceName {device} onSaved={(d) => (device = d)} />
+						{/if}
+					</div>
 					<div class="flex items-start gap-2">
 						{#if authState.canWrite}
 							<RebootButton
@@ -352,6 +369,15 @@
 								{device}
 								disabled={!!upgradeBlockedReason(device, clock.now)}
 								disabledReason={upgradeBlockedReason(device, clock.now)}
+								onUpgraded={loadTasks}
+							/>
+							<PackageUpgradeButton
+								device={device}
+								package="controller-agent"
+								label="Agent Upgrade"
+								confirmText={`Upgrade ${device.name}'s agent to the latest version?\n\nThe device will be briefly unreachable while its agent restarts.`}
+								disabled={!!agentUpgradeBlockedReason(device, clock.now)}
+								disabledReason={agentUpgradeBlockedReason(device, clock.now)}
 								onUpgraded={loadTasks}
 							/>
 						{/if}
@@ -378,7 +404,7 @@
 						{/if}
 					</dd>
 
-					<dt class="text-muted-foreground">Model</dt><!-- left -->
+					<dt class="text-muted-foreground">Model</dt>
 					<dd>{device.model ?? 'unmanaged'}</dd>
 
 					<dt class="text-muted-foreground">Firmware Version</dt>
@@ -387,28 +413,37 @@
 						<FirmwareStatusIcon status={device.firmware_status} {latestStable} />
 					</dd>
 
-					<dt class="text-muted-foreground">Status</dt><!-- left -->
+					<dt class="text-muted-foreground">Status</dt>
 					<dd><OnlineBadge {device} /></dd>
 
 					<dt class="text-muted-foreground">Agent Version</dt>
-					<dd class="font-mono text-xs">
-						{device.agent_version || '-'}
-						<AgentStatusIcon status={device.agent_status} expectedVersion={expectedAgentVersion} />
+					<dd class="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs">
+						<span class="flex items-center gap-1">
+							{device.agent_version || '-'}
+							<AgentStatusIcon status={device.agent_status} expectedVersion={expectedAgentVersion} latestVersion={latestAgentVersion} />
+						</span>
+						{#if device.bootstrap_version}
+							<span class="text-muted-foreground">|</span>
+							<span class="flex items-center gap-1">
+								{device.bootstrap_version}
+								<BootstrapStatusIcon status={device.bootstrap_status} latestVersion={latestBootstrapVersion} />
+							</span>
+						{/if}
 					</dd>
 
-					<dt class="text-muted-foreground">Config</dt><!-- left -->
+					<dt class="text-muted-foreground">Config</dt>
 					<dd><ConfigStatusBadge status={device.config_status} /></dd>
 
 					<dt class="text-muted-foreground">Last heartbeat</dt>
 					<dd><Timestamp value={device.last_heartbeat_at} /></dd>
 
-					<dt class="text-muted-foreground">Wireless clients</dt><!-- left -->
+					<dt class="text-muted-foreground">Wireless clients</dt>
 					<dd>{device.wifi_client_count ?? '-'}</dd>
 
 					<dt class="text-muted-foreground">Last config update</dt>
 					<dd><Timestamp value={device.last_config_update_at} /></dd>
 
-					<dt class="text-muted-foreground">MAC</dt><!-- left -->
+					<dt class="text-muted-foreground">MAC</dt>
 					<dd>{#if device.mac_address}<CopyText value={device.mac_address} />{:else}-{/if}</dd>
 
 					<dt class="text-muted-foreground">IP addresses</dt>
@@ -420,7 +455,7 @@
 						{/each}
 					</dd>
 
-					<dt class="text-muted-foreground">Wireless</dt><!-- left -->
+					<dt class="text-muted-foreground">Wireless</dt>
 					<dd class="font-mono text-xs">
 						<ul class="flex flex-col gap-1">
 							{#each device.ssids ?? [] as s (s.ssid)}
@@ -528,6 +563,63 @@
 		{/if}
 	</Card.Root>
 
+	{#if device}
+		<Card.Root>
+			<Card.Header>
+				<div class="flex items-center justify-between gap-3">
+					<Card.Title>Packages</Card.Title>
+					<Button id="packages-toggle" variant="outline" size="sm" onclick={() => (packagesOpen = !packagesOpen)}>
+						{packagesOpen ? 'Hide' : 'Show'}
+					</Button>
+				</div>
+				<Card.Description>
+					Installed apk packages the device reported.
+				</Card.Description>
+			</Card.Header>
+			{#if packagesOpen}
+				<Card.Content>
+					{#if packagesError}
+						<p class="text-sm text-destructive">{packagesError}</p>
+					{:else if packages.length === 0}
+						<p class="text-sm text-muted-foreground">No installed packages reported yet.</p>
+					{:else}
+						<Table.Root>
+							<Table.Header>
+								<Table.Row>
+									<Table.Head>Package</Table.Head>
+									<Table.Head>Version</Table.Head>
+									<Table.Head></Table.Head>
+								</Table.Row>
+							</Table.Header>
+							<Table.Body>
+								{#each packages as p (p.name)}
+									<Table.Row>
+										<Table.Cell class="font-mono text-xs">{p.name}</Table.Cell>
+										<Table.Cell class="font-mono text-xs">{p.version}</Table.Cell>
+										<Table.Cell class="text-right">
+											{#if authState.canWrite}
+												<PackageUpgradeButton
+													device={device}
+													package={p.name}
+													label="Upgrade"
+													confirmText={`Upgrade ${p.name} on ${device.name}?`}
+													size="xs"
+													disabled={!!packageRowBlockedReason(p, device, clock.now)}
+													disabledReason={packageRowBlockedReason(p, device, clock.now)}
+													onUpgraded={loadTasks}
+												/>
+											{/if}
+										</Table.Cell>
+									</Table.Row>
+								{/each}
+							</Table.Body>
+						</Table.Root>
+					{/if}
+				</Card.Content>
+			{/if}
+		</Card.Root>
+	{/if}
+
 	<Card.Root>
 		<Card.Header>
 			<div class="flex items-center justify-between gap-3">
@@ -610,7 +702,7 @@
 								<Table.Cell>
 									<div class="flex flex-col items-start gap-1">
 										<Badge variant="secondary">
-											{#if taskType(t) == "generic" && t.command}
+											{#if (t.kind === "generic" || t.kind === "package_upgrade") && t.command}
 												{t.command}
 											{:else}
 												{taskType(t)}

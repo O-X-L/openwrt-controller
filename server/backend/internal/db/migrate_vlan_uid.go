@@ -8,12 +8,12 @@ import (
 	"controller/internal/types"
 )
 
-// VLANs used to be referenced by VID (device static IPs, wifi entries);
-// they are referenced by uid now, so changing a VLAN's ID can't orphan the
-// references. These two steps convert rows written before that, resolving
-// each VID through the VLAN list that was effective for the referencing
-// device's / group's group at migration time. A VID that matches no VLAN
-// can't be converted and is dropped (logged).
+// VLANs used to be referenced by VID (device static IPs, wifi entries); they
+// are referenced by uid now, so changing a VLAN's ID can't orphan references.
+// These two steps convert rows written before that, resolving each VID
+// through the VLAN list effective for the referencing device's/group's group
+// at migration time. A VID matching no VLAN can't be converted and is
+// dropped (logged).
 
 type legacyStaticIP struct {
 	DeviceID int      `gorm:"column:device_id"`

@@ -18,8 +18,8 @@ type commentRequest struct {
 	Comment string `json:"comment"`
 }
 
-// HandleSetComment serves PUT /api/devices/{id}/comment: replaces the
-// device's free-text comment (empty clears it) and answers with the device.
+// HandleSetComment serves PUT /api/devices/{id}/comment: replaces the device's
+// free-text comment (empty clears it) and answers with the device.
 func HandleSetComment(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

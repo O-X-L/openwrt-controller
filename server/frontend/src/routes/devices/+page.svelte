@@ -8,6 +8,7 @@
 	import { Badge } from '$shadcn/components/ui/badge';
 	import ApplyConfigButton from '$lib/components/ApplyConfigButton.svelte';
 	import FirmwareUpgradeButton from '$lib/components/FirmwareUpgradeButton.svelte';
+	import PackageUpgradeButton from '$lib/components/PackageUpgradeButton.svelte';
 	import CopyText from '$lib/components/CopyText.svelte';
 	import Timestamp from '$lib/components/Timestamp.svelte';
 	import OnlineBadge from '$lib/components/OnlineBadge.svelte';
@@ -18,7 +19,7 @@
 	import { downloadText } from '$lib/csv';
 	import { deviceCsv } from '$lib/deviceCsv';
 	import type { GroupDeviceRow } from '$lib/groupDevices';
-	import { actionLockReason, applyBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp, upgradeBlockedReason } from '$lib/device';
+	import { actionLockReason, applyBlockedReason, agentUpgradeBlockedReason, describeIps, deviceAddresses, isOnline, primaryIp, sortDevicesByName, upgradeBlockedReason } from '$lib/device';
 	import ConfigStatusBadge from '$lib/components/ConfigStatusBadge.svelte';
 	import FirmwareStatusIcon from '$lib/components/FirmwareStatusIcon.svelte';
 	import AgentStatusIcon from '$lib/components/AgentStatusIcon.svelte';
@@ -35,6 +36,7 @@
 	let loadError = $state('');
 	let latestStable = $state('');
 	let expectedAgentVersion = $state('');
+	let latestAgentVersion = $state('');
 
 	let newName = $state('');
 	let newGroupId = $state('');
@@ -51,8 +53,7 @@
 		}
 	}
 
-	// The latest stable OpenWrt release, for the firmware-status tooltip (the
-	// backend refreshes it hourly; fetched once here, not polled).
+	// Latest stable OpenWrt release, for the firmware-status tooltip (fetched once).
 	async function loadFirmware() {
 		try {
 			latestStable = (await api.get<{ latest_stable: string }>('/api/firmware')).latest_stable;
@@ -61,18 +62,20 @@
 		}
 	}
 
-	// The controller-agent version this controller expects, for the
-	// agent-status tooltip (a build constant; fetched once here, not polled).
+	// Agent version this controller expects, for the agent-status tooltip
+	// (fetched once). latest_version = newest patch confirmed in the apk repo.
 	async function loadAgent() {
 		try {
-			expectedAgentVersion = (await api.get<{ expected_version: string }>('/api/agent')).expected_version;
+			const info = await api.get<{ expected_version: string; latest_version: string }>('/api/agent');
+			expectedAgentVersion = info.expected_version;
+			latestAgentVersion = info.latest_version;
 		} catch {
 			expectedAgentVersion = '';
+			latestAgentVersion = '';
 		}
 	}
 
-	// Polled every second (no push mechanism yet, Roadmap.md's C10): only
-	// the devices - groups rarely change and are reloaded by load().
+	// Polled every second (no push yet, Roadmap.md C10): devices only - groups are reloaded by load().
 	async function refresh() {
 		try {
 			devices = await api.get<Device[]>('/api/devices');
@@ -88,8 +91,7 @@
 	let groupFilter = $state<string[]>([]);
 	let modelFilter = $state<string[]>([]);
 
-	// Groups sorted for display: the "Default" group (is_default) first, then
-	// alphabetical - used by both the add-device dropdown and the group filter.
+	// Display order: the "Default" group first, then alphabetical.
 	const sortedGroups = $derived(
 		[...groups].sort((a, b) => {
 			if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;
@@ -102,11 +104,13 @@
 		return [...models.map((m) => ({ value: m, label: m })), { value: UNMANAGED, label: 'unmanaged' }];
 	});
 	const filteredDevices = $derived(
-		devices.filter(
-			(d) =>
-				matchesSearch(search, [d.name, d.connect_id, d.mac_address, ...deviceAddresses(d).map((a) => a.address), ...(d.ssids ?? []).map((s) => s.ssid), d.comment, d.model ?? 'unmanaged', groupName(d.group_id), STATE_LABELS[connectionState(d, clock.now)]]) &&
-				matchesSelection(groupFilter, String(d.group_id)) &&
-				matchesSelection(modelFilter, d.model ?? UNMANAGED)
+		sortDevicesByName(
+			devices.filter(
+				(d) =>
+					matchesSearch(search, [d.name, d.connect_id, d.mac_address, ...deviceAddresses(d).map((a) => a.address), ...(d.ssids ?? []).map((s) => s.ssid), d.comment, d.model ?? 'unmanaged', groupName(d.group_id), STATE_LABELS[connectionState(d, clock.now)]]) &&
+					matchesSelection(groupFilter, String(d.group_id)) &&
+					matchesSelection(modelFilter, d.model ?? UNMANAGED)
+			)
 		)
 	);
 	const filtersActive = $derived(search !== '' || groupFilter.length > 0 || modelFilter.length > 0);
@@ -180,8 +184,8 @@
 
 	let exporting = $state(false);
 
-	// Flat export of what the list currently shows (filters applied): the devices' own fields plus
-	// their latest monitoring values, read per group (a group's answer includes its sub-groups).
+	// Flat export of the currently shown (filtered) list: device fields plus their
+	// latest monitoring values, read per group (a group's answer includes sub-groups).
 	async function downloadCsv() {
 		exporting = true;
 		try {
@@ -349,7 +353,7 @@
 									</div>
 									<div class="flex items-center gap-1.5">
 										<span>PKG: {d.agent_version || '?'}</span>
-										<AgentStatusIcon status={d.agent_status} expectedVersion={expectedAgentVersion} />
+										<AgentStatusIcon status={d.agent_status} expectedVersion={expectedAgentVersion} latestVersion={latestAgentVersion} />
 									</div>
 								</Table.Cell>
 								<Table.Cell class="text-muted-foreground">{isOnline(d, clock.now) ? formatUptime(d.last_heartbeat_uptime) : '-'}</Table.Cell>
@@ -367,6 +371,15 @@
 												device={d}
 												disabled={!!upgradeBlockedReason(d, clock.now)}
 												disabledReason={upgradeBlockedReason(d, clock.now)}
+												size="xs"
+											/>
+											<PackageUpgradeButton
+												device={d}
+												package="controller-agent"
+												label="Agent Upgrade"
+												confirmText={`Upgrade ${d.name}'s agent to the latest version?\n\nThe device will be briefly unreachable while its agent restarts.`}
+												disabled={!!agentUpgradeBlockedReason(d, clock.now)}
+												disabledReason={agentUpgradeBlockedReason(d, clock.now)}
 												size="xs"
 											/>
 											<Button

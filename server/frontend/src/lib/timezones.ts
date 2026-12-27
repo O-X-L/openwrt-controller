@@ -1,6 +1,4 @@
-// Common time zones with the POSIX TZ string OpenWrt wants next to the
-// zone's name (system.@system[0].timezone / .zonename). Anything not in the
-// list can still be entered by hand.
+// Common zones with the POSIX TZ string OpenWrt wants (name + .zonename). Anything else can be entered by hand.
 
 export interface TimeZone {
 	name: string;

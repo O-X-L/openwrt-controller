@@ -1,11 +1,10 @@
 // Package reqctx carries the authenticated user (resolved by
-// apiserver.AuthMiddleware, either from a bearer APIToken or a session
-// cookie) through the request context to handlers that need it - the
-// token-management and user-management endpoints in internal/apiserver/auth,
-// and any handler that needs to know the caller's role. Kept as its own tiny
-// package (rather than living in apiserver or apiserver/auth directly) purely
-// to avoid an import cycle: apiserver imports auth to register its routes, so
-// auth can't import apiserver back.
+// apiserver.AuthMiddleware, from a bearer APIToken or a session cookie) through
+// the request context to handlers that need it - token/user management in
+// internal/apiserver/auth, and any handler that needs the caller's role. Its
+// own tiny package (rather than living in apiserver or apiserver/auth) purely to
+// avoid an import cycle: apiserver imports auth to register routes, so auth
+// can't import apiserver back.
 package reqctx
 
 import (

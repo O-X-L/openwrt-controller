@@ -138,8 +138,8 @@ func TestHandleHeartbeatThrottlesCurrentUptimeUpdates(t *testing.T) {
 	}
 }
 
-// agentMemoryStore wires a heartbeat store whose last agent-memory row is
-// last (nil: none yet) and records every AddStat into added.
+// agentMemoryStore wires a heartbeat store whose last agent-memory row is last
+// (nil: none) and records every AddStat into added.
 func agentMemoryStore(last *types.Stat, added *[]types.Stat) *db.DataStore {
 	return &db.DataStore{
 		Device: &db.TestMockDeviceStore{
@@ -231,7 +231,7 @@ func TestHandleHeartbeatRejectsMalformedTopic(t *testing.T) {
 }
 
 // versionStore wires a heartbeat store whose device carries agentVersion and
-// records any UpdateDeviceAgentVersion call into gotConnectID/gotVersion.
+// records UpdateDeviceAgentVersion into gotConnectID/gotVersion.
 func versionStore(agentVersion string, gotConnectID, gotVersion *string) *db.DataStore {
 	return &db.DataStore{
 		Device: &db.TestMockDeviceStore{
@@ -289,6 +289,67 @@ func TestHandleHeartbeatSkipsAgentVersionFromOldAgents(t *testing.T) {
 	}
 	if gotConnectID != "" || gotVersion != "" {
 		t.Errorf("a heartbeat without a version must not write one, got %q/%q", gotConnectID, gotVersion)
+	}
+}
+
+func TestRecordBootstrapVersionStoresOnChange(t *testing.T) {
+	var gotConnectID, gotVersion string
+	store := &db.DataStore{Device: &db.TestMockDeviceStore{
+		GetDeviceByConnectIDFunc: func(connectID string) (types.Device, error) {
+			return types.Device{ConnectID: connectID, BootstrapVersion: "1.0.0"}, nil
+		},
+		UpdateDeviceBootstrapVersionFunc: func(connectID, version string) error {
+			gotConnectID, gotVersion = connectID, version
+			return nil
+		},
+	}}
+	recordBootstrapVersion(store, "abc123", "1.0.1")
+	if gotConnectID != "abc123" || gotVersion != "1.0.1" {
+		t.Errorf("expected the changed version to be stored, got %q/%q", gotConnectID, gotVersion)
+	}
+}
+
+func TestRecordBootstrapVersionSkipsEmptyAndUnchanged(t *testing.T) {
+	store := &db.DataStore{Device: &db.TestMockDeviceStore{
+		GetDeviceByConnectIDFunc: func(connectID string) (types.Device, error) {
+			return types.Device{ConnectID: connectID, BootstrapVersion: "1.0.0"}, nil
+		},
+		UpdateDeviceBootstrapVersionFunc: func(connectID, version string) error {
+			t.Errorf("must not write version %q", version)
+			return nil
+		},
+	}}
+	recordBootstrapVersion(store, "abc123", "")    // empty -> skip
+	recordBootstrapVersion(store, "abc123", "1.0.0") // unchanged -> skip
+}
+
+func TestRecordInstalledPackagesStoresInventory(t *testing.T) {
+	var gotDeviceID int
+	var got []types.DevicePackage
+	store := &db.DataStore{Packages: &db.TestMockDevicePackageStore{
+		ReplaceDevicePackagesFunc: func(deviceID int, pkgs []types.DevicePackage) error {
+			gotDeviceID = deviceID
+			got = pkgs
+			return nil
+		},
+	}}
+	recordInstalledPackages(store, 42, "controller-agent-1.3.6-r1\nbase-files-1573-r0\n")
+	if gotDeviceID != 42 {
+		t.Errorf("expected device id 42, got %d", gotDeviceID)
+	}
+	if len(got) != 2 || got[0].Name != "controller-agent" || got[1].Name != "base-files" {
+		t.Errorf("expected the parsed packages, got %+v", got)
+	}
+}
+
+func TestRecordInstalledPackagesSkipsGarbage(t *testing.T) {
+	called := false
+	store := &db.DataStore{Packages: &db.TestMockDevicePackageStore{
+		ReplaceDevicePackagesFunc: func(int, []types.DevicePackage) error { called = true; return nil },
+	}}
+	recordInstalledPackages(store, 42, "apk: not found\n")
+	if called {
+		t.Error("garbage output must not overwrite the stored inventory")
 	}
 }
 
@@ -443,8 +504,8 @@ func TestHandleTaskResponseRecordsNetworkLoadGauge(t *testing.T) {
 	if err := json.Unmarshal([]byte(gotValueJSON), &v); err != nil {
 		t.Fatalf("stored value is not JSON: %v (%s)", err, gotValueJSON)
 	}
-	// 6000/3000 bytes over ~60s: ~100/50 B/s, but the exact elapsed time is
-	// measured at ingest, so check a range rather than an exact value.
+	// 6000/3000 bytes over ~60s: ~100/50 B/s, but elapsed time is measured at
+	// ingest, so check a range rather than an exact value.
 	if v["rx_bytes_per_sec"] < 90 || v["rx_bytes_per_sec"] > 110 {
 		t.Errorf("expected rx ~100 B/s, got %v", v["rx_bytes_per_sec"])
 	}
@@ -908,7 +969,7 @@ func TestHandleTaskResponseIgnoresAnInvalidOrFailedMACRead(t *testing.T) {
 
 func TestHandleTaskResponseSurvivesStoreFailuresWhileRecordingTheMAC(t *testing.T) {
 	// A failing device lookup or update is only logged: the task_response
-	// itself was already stored, and must not be reported as failed.
+	// was already stored and must not be reported as failed.
 	updateCalled := false
 	lookupFails := macStore("", new(string), new(bool))
 	lookupFails.Device = &db.TestMockDeviceStore{

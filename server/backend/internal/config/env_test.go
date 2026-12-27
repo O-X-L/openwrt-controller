@@ -55,6 +55,31 @@ func TestGetMonitorWirelessIntervalSecondsInvalidFallsBackToDefault(t *testing.T
 	}
 }
 
+func TestGetInstalledPackagesIntervalSecondsDefault(t *testing.T) {
+	os.Unsetenv(ENV_INSTALLED_PACKAGES_INTERVAL_SECONDS)
+	if got := GetInstalledPackagesIntervalSeconds(); got != 3600 {
+		t.Errorf("expected default 3600, got %d", got)
+	}
+}
+
+func TestGetInstalledPackagesIntervalSecondsOverride(t *testing.T) {
+	t.Setenv(ENV_INSTALLED_PACKAGES_INTERVAL_SECONDS, "5")
+	if got := GetInstalledPackagesIntervalSeconds(); got != 5 {
+		t.Errorf("expected overridden 5, got %d", got)
+	}
+}
+
+func TestGetInstalledPackagesIntervalSecondsInvalidFallsBackToDefault(t *testing.T) {
+	for _, v := range []string{"not-a-number", "0", "-5"} {
+		t.Run(v, func(t *testing.T) {
+			t.Setenv(ENV_INSTALLED_PACKAGES_INTERVAL_SECONDS, v)
+			if got := GetInstalledPackagesIntervalSeconds(); got != 3600 {
+				t.Errorf("expected fallback to default 3600 for %q, got %d", v, got)
+			}
+		})
+	}
+}
+
 func TestGetMonitorStaggerMsDefault(t *testing.T) {
 	os.Unsetenv(ENV_MONITOR_STAGGER_MS)
 	if got := GetMonitorStaggerMs(); got != 500 {
@@ -184,9 +209,7 @@ func TestGetOnlineHistoryRetentionHoursInvalidFallsBackToDefault(t *testing.T) {
 	}
 }
 
-// TestGetRepoListenerAndDirDefaults checks the repo listener address and the
-// repo directory resolve to their defaults when unset, and to the env vars
-// when set.
+// TestGetRepoListenerAndDirDefaults checks the repo listener/dir defaults and their env overrides.
 func TestGetRepoListenerAndDirDefaults(t *testing.T) {
 	os.Unsetenv(ENV_REPO_LISTENER)
 	os.Unsetenv(ENV_PATH_APKREPO)
@@ -207,12 +230,9 @@ func TestGetRepoListenerAndDirDefaults(t *testing.T) {
 	}
 }
 
-// TestIsDeviceControllerEndpointSetViaEnv guards the distinction
-// IsDeviceControllerEndpointSetViaEnv exists for: GetDeviceControllerEndpoint
-// has no hardcoded default anymore (it returns "" when unset, and
-// cmd/controller's validateRequiredEnv requires it), so callers that need
-// "did the operator actually configure this" (the WebUI's read-only-when-env-set
-// guard) must use IsDeviceControllerEndpointSetViaEnv.
+// TestIsDeviceControllerEndpointSetViaEnv guards the distinction that function exists
+// for: GetDeviceControllerEndpoint has no default (returns "" when unset), so callers
+// needing "did the operator actually configure this" must use IsDeviceControllerEndpointSetViaEnv.
 func TestIsDeviceControllerEndpointSetViaEnv(t *testing.T) {
 	os.Unsetenv(ENV_DEVICE_CONTROLLER_ENDPOINT)
 	if IsDeviceControllerEndpointSetViaEnv() {

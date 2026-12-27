@@ -1,5 +1,4 @@
-// The device list's CSV export: one flat row per device, the device's own
-// fields plus the latest monitoring values. Pure - unit-tested.
+// CSV export: one flat row per device (own fields + latest monitoring values). Pure - unit-tested.
 
 import { connectionState, describeIps } from './device.ts';
 import { describeSsid } from './ssid.ts';

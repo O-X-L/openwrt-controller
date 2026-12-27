@@ -19,10 +19,10 @@ type statAggregateResponse struct {
 	Fields      map[string]monitor.FieldAggregate `json:"fields"`
 }
 
-// aggregateLatest combines every device's latest value. cpu-load goes
-// device by device so each one's load averages can also be expressed as a
-// percentage of its own capacity (monitor.WithCPUPercent) before they are
-// combined; every other type accumulates all values at once.
+// aggregateLatest combines every device's latest value. cpu-load goes device
+// by device so each one's load averages can be expressed as a percentage of its
+// own capacity (monitor.WithCPUPercent) before combining; every other type
+// accumulates all values at once.
 func aggregateLatest(stats []types.Stat, monitorType string, cores map[int]int) (map[string]monitor.FieldAcc, error) {
 	if monitorType != monitor.TypeCPULoad {
 		values := make([]string, len(stats))
@@ -42,12 +42,11 @@ func aggregateLatest(stats []types.Stat, monitorType string, cores map[int]int) 
 	return monitor.CombineFieldAccs(perDevice), nil
 }
 
-// HandleGetAggregate serves GET /api/stats_group/{id}/aggregate/{task}: avg/min/
-// max/count per numeric field of one monitoring type, computed from every
-// device's single most recent raw value across group {id} and every one of
-// its sub-groups. Zero staleness (unlike HandleGetTimeseries's rollup-based
-// history, this always reads the live stats table) - meant for a "right
-// now" dashboard tile, not a graph over time.
+// HandleGetAggregate serves GET /api/stats_group/{id}/aggregate/{task}: avg/
+// min/max/count per numeric field of one monitoring type, from every device's
+// single most recent raw value across group {id} and its sub-groups. Zero
+// staleness (unlike HandleGetTimeseries's rollup-based history, this reads the
+// live stats table) - meant for a "right now" dashboard tile, not a graph.
 func HandleGetAggregate(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		monitorType := r.PathValue("task")

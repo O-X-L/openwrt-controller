@@ -7,20 +7,11 @@ import (
 	"controller/internal/monitor"
 )
 
-// ResolveWindow resolves [from, to) for the given device set + monitor
-// type into a single combined accumulator map, starting at
-// Tiers[tierIndex] and recursing to finer tiers (then raw data) for
-// whatever part of the window that tier's own rollups don't cover yet -
-// the current, still-open bucket at any tier is never rolled up, since the
-// rollup job only ever processes fully-closed buckets. tierIndex ranges
-// from len(Tiers)-1 down to 0; a tierIndex of -1 is the recursion's base
-// case (read raw stats directly).
-//
-// This is the timeseries endpoint's tail-fill (see
-// internal/apiserver/stat.HandleGetTimeseries): the bulk of a requested
-// range is read directly from the requested tier in one call, and
-// ResolveWindow is only ever invoked for the small remaining gap between
-// that tier's last closed bucket and "now".
+// ResolveWindow resolves [from, to) into one combined accumulator map, reading Tiers[tierIndex] and
+// recursing to finer tiers (then raw data) for the part its rollups don't cover - a tier's current
+// bucket is never rolled up. tierIndex -1 reads raw stats directly. This is the timeseries endpoint's
+// tail-fill (see internal/apiserver/stat.HandleGetTimeseries): the bulk of a range comes from the
+// requested tier, and this fills the gap to "now".
 func ResolveWindow(store *db.DataStore, deviceIDs []int, monitorType string, tierIndex int, from, to time.Time) (map[string]monitor.FieldAcc, error) {
 	perDevice, err := ResolveWindowPerDevice(store, deviceIDs, monitorType, tierIndex, from, to)
 	if err != nil {
@@ -33,11 +24,9 @@ func ResolveWindow(store *db.DataStore, deviceIDs []int, monitorType string, tie
 	return monitor.CombineFieldAccs(accs), nil
 }
 
-// ResolveWindowPerDevice is ResolveWindow without the final cross-device
-// combine: it resolves [from, to) into one accumulator map per device that
-// reported data in the window (device id -> accumulator). The timeseries
-// endpoint uses it to derive the group total of a gauge
-// (monitor.SumAcrossDevices), which a combined map alone cannot express.
+// ResolveWindowPerDevice is ResolveWindow without the cross-device combine: one accumulator per
+// device. The timeseries endpoint uses it for a gauge's group total (monitor.SumAcrossDevices),
+// which a combined map can't express.
 func ResolveWindowPerDevice(store *db.DataStore, deviceIDs []int, monitorType string, tierIndex int, from, to time.Time) (map[int]map[string]monitor.FieldAcc, error) {
 	if !from.Before(to) {
 		return map[int]map[string]monitor.FieldAcc{}, nil
@@ -64,10 +53,8 @@ func ResolveWindowPerDevice(store *db.DataStore, deviceIDs []int, monitorType st
 	}
 
 	tier := Tiers[tierIndex]
-	// closedBoundary is real wall-clock "now" truncated to this tier's
-	// bucket size - buckets before it have fully closed and are safe to
-	// read from stat_rollups; the tier's current bucket (closedBoundary
-	// onward) hasn't been rolled up yet and needs the recursive fallback.
+	// closedBoundary is "now" truncated to this tier's bucket size: buckets before it are closed and
+	// rollup-backed; the current bucket isn't and needs the recursive fallback.
 	closedBoundary := time.Now().UTC().Truncate(tier.Duration)
 
 	perDevice := map[int][]map[string]monitor.FieldAcc{}
@@ -109,4 +96,95 @@ func ResolveWindowPerDevice(store *db.DataStore, deviceIDs []int, monitorType st
 		out[id] = monitor.CombineFieldAccs(accs)
 	}
 	return out, nil
+}
+
+// ResolveWindowPerDeviceForTypes is ResolveWindowPerDevice for several monitor types at once (one
+// batched read per tier). The dashboard uses it to fill every chart's open bucket.
+func ResolveWindowPerDeviceForTypes(store *db.DataStore, deviceIDs []int, monitorTypes []string, tierIndex int, from, to time.Time) (map[string]map[int]map[string]monitor.FieldAcc, error) {
+	result := make(map[string]map[int]map[string]monitor.FieldAcc, len(monitorTypes))
+	for _, t := range monitorTypes {
+		result[t] = map[int]map[string]monitor.FieldAcc{}
+	}
+	if len(monitorTypes) == 0 || !from.Before(to) {
+		return result, nil
+	}
+
+	if tierIndex < 0 {
+		stats, err := store.Stat.GetStatsInRangeForDevicesForTypes(deviceIDs, monitorTypes, from, to)
+		if err != nil {
+			return nil, err
+		}
+		byTypeDevice := map[string]map[int][]string{}
+		for _, s := range stats {
+			if byTypeDevice[s.MonitorType] == nil {
+				byTypeDevice[s.MonitorType] = map[int][]string{}
+			}
+			byTypeDevice[s.MonitorType][s.DeviceID] = append(byTypeDevice[s.MonitorType][s.DeviceID], s.ValueJSON)
+		}
+		for t, byDevice := range byTypeDevice {
+			for id, values := range byDevice {
+				acc, err := monitor.AccumulateRawValues(values)
+				if err != nil {
+					return nil, err
+				}
+				result[t][id] = acc
+			}
+		}
+		return result, nil
+	}
+
+	tier := Tiers[tierIndex]
+	closedBoundary := time.Now().UTC().Truncate(tier.Duration)
+
+	perTypeDevice := map[string]map[int][]map[string]monitor.FieldAcc{}
+
+	closedEnd := to
+	if closedBoundary.Before(closedEnd) {
+		closedEnd = closedBoundary
+	}
+	if from.Before(closedEnd) {
+		rows, err := store.StatRollup.GetRollupsForDevicesInRangeForTypes(deviceIDs, monitorTypes, tier.Granularity, from, closedEnd)
+		if err != nil {
+			return nil, err
+		}
+		for _, r := range rows {
+			acc, err := monitor.ParseFieldAccs(r.ValueJSON)
+			if err != nil {
+				return nil, err
+			}
+			if perTypeDevice[r.MonitorType] == nil {
+				perTypeDevice[r.MonitorType] = map[int][]map[string]monitor.FieldAcc{}
+			}
+			perTypeDevice[r.MonitorType][r.DeviceID] = append(perTypeDevice[r.MonitorType][r.DeviceID], acc)
+		}
+	}
+
+	tailStart := from
+	if closedBoundary.After(tailStart) {
+		tailStart = closedBoundary
+	}
+	var tail map[string]map[int]map[string]monitor.FieldAcc
+	if tailStart.Before(to) {
+		var err error
+		tail, err = ResolveWindowPerDeviceForTypes(store, deviceIDs, monitorTypes, tierIndex-1, tailStart, to)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	for _, t := range monitorTypes {
+		merged := map[int][]map[string]monitor.FieldAcc{}
+		for id, accs := range perTypeDevice[t] {
+			merged[id] = append(merged[id], accs...)
+		}
+		if tail != nil {
+			for id, acc := range tail[t] {
+				merged[id] = append(merged[id], acc)
+			}
+		}
+		for id, accs := range merged {
+			result[t][id] = monitor.CombineFieldAccs(accs)
+		}
+	}
+	return result, nil
 }

@@ -1,11 +1,9 @@
 #!/usr/bin/env bash
-# Runs `npm run check` (svelte-check: types + template errors) for the WebUI
-# inside a throwaway node container - no local Node needed, only a container
-# engine. Same image as dev/docker-compose.yml's `frontend` service.
+# Runs `npm run check` (svelte-check: types + template errors) for the WebUI in a
+# throwaway node container - no local Node needed. Same image as the `frontend` service.
 #
-# Unlike scripts/dev/test_unit_frontend.sh (whose tests import nothing but Node
-# built-ins), svelte-check needs node_modules/ installed - run
-# scripts/dev/init_dev.sh (make ct_init) once first so
+# Unlike test_unit_frontend.sh (tests import only Node built-ins), svelte-check
+# needs node_modules/ - run scripts/dev/init_dev.sh (make ct_init) once first so
 # server/frontend/node_modules exists on the host; it is bind-mounted here.
 
 set -euo pipefail

@@ -1,18 +1,18 @@
 #!/usr/bin/env bash
 # Runs the device-side integration suites against every OpenWrt release in the matrix
-# (Roadmap A7), so a regression that only shows up on one release's userland or feed
-# contents (e.g. lua-eco 3.x on 25.12.x vs 4.x on the snapshot) is caught, and prints one
-# summary table.
+# (Roadmap A7), so a regression that only shows on one release's userland or feed
+# contents (e.g. lua-eco 3.x on 25.12.x vs 4.x on the snapshot) is caught, and prints
+# one summary table.
 #
-# Suites that exercise one rootfs run once per release via OPENWRT_RELEASE (the same variable
-# client/test/build_openwrt_rootfs_image.sh reads): setup, cleanup, update_repo, upgrade, config_templates, e2e_device.
-# The unit_client, network, tls and decrypt suites loop over releases themselves (OPENWRT_RELEASES), so they run once.
+# Suites exercising one rootfs run once per release via OPENWRT_RELEASE (the variable
+# client/test/build_openwrt_rootfs_image.sh reads): setup, cleanup, update_repo, upgrade,
+# config_templates, e2e_device. The unit_client, network, tls and decrypt suites loop over
+# releases themselves (OPENWRT_RELEASES), so they run once.
 #
 # Usage: scripts/dev/test_device_release_matrix.sh
 # Env:   OPENWRT_RELEASES  releases to test (default "25.12.6 snapshot")
 #        SUITES            subset/order of: unit_client config_templates network tls decrypt e2e_device setup cleanup update_repo upgrade
-#                          (default: all - setup, cleanup, update_repo and upgrade build the apk package first and
-#                          take several minutes each)
+#                          (default: all - setup, cleanup, update_repo and upgrade build the apk package first and take minutes each)
 #        -v                show each suite's full output instead of just the verdict
 
 set -uo pipefail
@@ -22,6 +22,10 @@ cd "$(dirname "$0")"
 RELEASES="${OPENWRT_RELEASES:-25.12.6 snapshot}"
 SUITES="${SUITES:-unit_client config_templates network tls decrypt e2e_device setup cleanup update_repo upgrade}"
 VERBOSE=0; [ "${1:-}" = "-v" ] && VERBOSE=1
+# LOG_FILE, when set, receives each suite's full output in quiet mode (instead of
+# /dev/null) so scripts/dev/test_all.sh can capture the device-test detail in the
+# same log it writes its own verdicts to - see its `tee` of this script.
+LOG_FILE="${LOG_FILE:-}"
 
 declare -A RESULT
 OVERALL=0
@@ -82,7 +86,13 @@ function log_test_result() {
 run_matrix_test() { # <label> <script> [env assignments...]
   local title="$1" script="$2"; shift 2
   log_test_title "$title"
-  if [ "$VERBOSE" = 1 ]; then env "$@" bash "./${script}"; else env "$@" bash "./${script}" >/dev/null 2>&1; fi
+  if [ "$VERBOSE" = 1 ]; then
+    env "$@" bash "./${script}"
+  elif [ -n "$LOG_FILE" ]; then
+    env "$@" bash "./${script}" >>"$LOG_FILE" 2>&1
+  else
+    env "$@" bash "./${script}" >/dev/null 2>&1
+  fi
   local rc=$?
   RESULT["$title"]=$rc
   [ "$rc" -eq 0 ] || OVERALL=1

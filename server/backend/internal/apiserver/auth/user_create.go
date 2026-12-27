@@ -20,9 +20,9 @@ type UserCreateRequest struct {
 
 // HandleUserCreate serves POST /api/users (admin-only) - creates a user with
 // the given role. The plaintext password is hashed here (util.Argon2HashSecret)
-// and only the hash is ever persisted; this is the one place a plaintext
-// password legitimately enters the system (OWC_INITIAL_ADMIN_PWD_HASH comes
-// in pre-hashed instead).
+// and only the hash is persisted - the one place a plaintext password
+// legitimately enters the system (OWC_INITIAL_ADMIN_PWD_HASH arrives pre-hashed
+// instead).
 func HandleUserCreate(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req UserCreateRequest

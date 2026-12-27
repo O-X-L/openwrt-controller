@@ -1,14 +1,11 @@
 #!/bin/sh
-# Translates this container's env-var interface (the same one
-# scripts/dev/test_e2e.sh already provisions) into the real agent's actual
-# on-device config format - a UCI file, not env vars - then starts the
-# minimal ubus daemon the agent requires at startup and execs it.
+# Translates this container's env-var interface (the same one scripts/dev/test_e2e.sh
+# provisions) into the real agent's on-device config format - a UCI file, not env
+# vars - then starts the minimal ubus daemon the agent requires and execs it.
 #
-# controller-agent.lua only hard-requires a *live* ubusd to connect to
-# (ubus.connect() failing is fatal); the "system" object it queries for
-# heartbeats/reboot-detection is optional - both call sites handle a nil
-# result gracefully - so no need to register one for this container to be
-# a faithful run of the real agent.
+# controller-agent.lua only hard-requires a *live* ubusd (ubus.connect() failing is
+# fatal); the "system" object it queries for heartbeats/reboot-detection is optional
+# (both call sites handle a nil result), so none needs registering here.
 
 set -eu
 
@@ -26,9 +23,8 @@ config agent 'main'
 	option connect_key '${AGENT_CONNECT_KEY}'
 EOF
 
-# The MAC address file the dummy test models name
-# (openwrt_models.DummyMACAddressFile): this container's own eth0 address,
-# or a fixed one if it has none.
+# The MAC address file the dummy test models name (openwrt_models.DummyMACAddressFile):
+# this container's own eth0 address, or a fixed one if it has none.
 if [ -r /sys/class/net/eth0/address ]; then
 	cat /sys/class/net/eth0/address > /etc/owrt-controller-test-mac
 else

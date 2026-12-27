@@ -16,8 +16,8 @@
 	local_test_backend ct_test_backend local_test_frontend ct_test_frontend \
 	test_backend_integration test_e2e_webui test_e2e_device test_device_matrix \
 	test_device_network test_device_tls test_device_setup test_device_decrypt \
-	test_device_cleanup test_device_config_templates test_client_service \
-	test_client_mqtt local_test_client_cleanup test_all \
+	test_device_cleanup test_device_config_templates test_device_package_upgrade \
+	test_client_service test_client_mqtt local_test_client_cleanup test_all \
 	local_lint_backend ct_lint_backend local_lint_frontend ct_lint_frontend \
 	hash_password admin_password_reset \
 	build_local_apk_repo build_device_package \
@@ -115,6 +115,9 @@ test_device_cleanup: ## Device cleanup-script integration suite
 
 test_device_config_templates: ## Config-template rendering/validation suite
 	bash scripts/dev/test_integration_device_config_templates.sh
+
+test_device_package_upgrade: ## Device package-upgrade suite (apk upgrade + conditional restart)
+	bash scripts/dev/test_integration_device_package_upgrade.sh
 
 test_all: ## Run the full test suite
 	bash scripts/dev/test_all.sh

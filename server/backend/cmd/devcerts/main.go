@@ -1,14 +1,7 @@
-// Command devcerts generates the development PKI (root CA, sub-CA and server
-// certificate) into a directory - the replacement for the old easyrsa-based
-// dev/certs/easyrsa/build.sh, reusing the exact same internal/pki.Bootstrap the
-// controller runs at startup (OWC_PKI_AUTO_INIT). It produces the files
-// dev/docker-compose.yml and the test scripts expect under dev/certs/: ca.crt,
-// subca.crt, subca.key, api.crt, api.key (plus the clients/ directory the
-// controller writes issued device certs into).
-//
-// Idempotent: existing files are left untouched, so re-running it does not
-// invalidate already-onboarded dev devices (unlike the old easyrsa script, which
-// wiped and regenerated everything). To force a fresh PKI, delete the files first.
+// Command devcerts generates the dev PKI (root CA, sub-CA, server cert) into a directory - the
+// replacement for dev/certs/easyrsa/build.sh, reusing internal/pki.Bootstrap (OWC_PKI_AUTO_INIT).
+// Idempotent: existing files are left untouched, so re-running doesn't invalidate onboarded dev
+// devices (unlike the old script). To force a fresh PKI, delete the files first.
 //
 // Usage: go run ./cmd/devcerts [-dir dev/certs]
 package main
@@ -26,9 +19,8 @@ func main() {
 	dir := flag.String("dir", "../../dev/certs", "directory to write the PKI into")
 	flag.Parse()
 
-	// The names/IPs the dev server certificate must be valid for: the
-	// docker-compose service name (api), the default device endpoint, and the
-	// loopback names the browser/dev-server reach the API by.
+	// Names/IPs the dev server cert must be valid for: the compose service name, default device
+	// endpoint, and loopback names.
 	hosts := []string{"api", "openwrt.internal", "localhost", "127.0.0.1"}
 	paths := pki.BootstrapPathsFor(
 		filepath.Join(*dir, "ca.crt"),

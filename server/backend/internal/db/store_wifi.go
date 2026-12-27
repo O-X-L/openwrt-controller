@@ -13,11 +13,10 @@ type DefaultWifiClientStore struct {
 	DB *gorm.DB
 }
 
-// AddWifiClients bulk-inserts one sample's per-client rows in one call -
-// written together by mqttservice.recordWifiClients so all clients of one
-// sample share one recorded_at (what internal/wifistats uses to count
-// per-sample clients). Normalizes recordedAt to UTC for the same SQLite
-// TEXT-comparison caveat as DefaultStatStore.AddStat.
+// AddWifiClients bulk-inserts one sample's per-client rows in one call - all
+// clients of one sample share one recorded_at (what internal/wifistats uses
+// to count per-sample clients). Normalizes recordedAt to UTC for the same
+// SQLite TEXT-comparison caveat as DefaultStatStore.AddStat.
 func (s *DefaultWifiClientStore) AddWifiClients(rows []types.WifiClient) error {
 	if len(rows) == 0 {
 		return nil

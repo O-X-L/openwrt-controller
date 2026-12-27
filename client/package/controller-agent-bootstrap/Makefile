@@ -1,7 +1,7 @@
 include $(TOPDIR)/rules.mk
 
 PKG_NAME:=controller-agent-bootstrap
-PKG_VERSION:=1.0.0
+PKG_VERSION:=1.0.1
 PKG_RELEASE:=1
 
 include $(INCLUDE_DIR)/package.mk
@@ -33,14 +33,18 @@ endef
 define Package/controller-agent-bootstrap/install
 	$(INSTALL_DIR) $(1)/etc/init.d
 	$(INSTALL_DIR) $(1)/usr/sbin
+	$(INSTALL_DIR) $(1)/usr/lib/controller-agent-bootstrap
 	$(INSTALL_DIR) $(1)/lib/upgrade/keep.d
 
 	$(INSTALL_BIN) ./files/etc/init.d/controller-agent-bootstrap $(1)/etc/init.d/controller-agent-bootstrap
 	$(INSTALL_BIN) ./files/usr/sbin/controller-agent-bootstrap.sh $(1)/usr/sbin/controller-agent-bootstrap.sh
 	$(INSTALL_DATA) ./files/lib/upgrade/keep.d/controller-agent-bootstrap $(1)/lib/upgrade/keep.d/controller-agent-bootstrap
 
+	echo "$(PKG_VERSION)" > $(1)/usr/lib/controller-agent-bootstrap/version
+
 	chmod 755 $(1)/etc/init.d/controller-agent-bootstrap
 	chmod 755 $(1)/usr/sbin/controller-agent-bootstrap.sh
+	chmod 644 $(1)/usr/lib/controller-agent-bootstrap/version
 endef
 
 # Enable the init script (create its /etc/rc.d/ enabled-state symlink) but do NOT

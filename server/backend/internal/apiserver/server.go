@@ -26,11 +26,11 @@ type Server struct {
 
 // NewServer wires up the validator and every route. clientCertDir is where
 // issued device client-certs are persisted (see pki.WriteClientCert) -
-// typically the directory the sub-CA itself lives in. rootCACertPEM is
-// embedded in each onboarded device's config as its trust anchor - not the
-// sub-CA ca holds, since a device only ever verifies the *server's* TLS
-// cert (the embedded broker's, signed directly by the root), never another
-// device's - see internal/onboarding.IssueDeviceConfig.
+// typically the directory the sub-CA itself lives in. rootCACertPEM is embedded
+// in each onboarded device's config as its trust anchor - not the sub-CA ca
+// holds, since a device only ever verifies the *server's* TLS cert (the
+// embedded broker's, signed directly by the root), never another device's - see
+// internal/onboarding.IssueDeviceConfig.
 func NewServer(store *db.DataStore, ca *pki.CA, clientCertDir, rootCACertPEM string, publisher mqttservice.Publisher) *Server {
 	srv := &Server{
 		DataStore:     store,
@@ -45,14 +45,13 @@ func NewServer(store *db.DataStore, ca *pki.CA, clientCertDir, rootCACertPEM str
 	return srv
 }
 
-// Serve starts the HTTP server in the background and returns immediately -
-// the caller owns the process's overall lifecycle (signal handling,
-// graceful shutdown via the returned *http.Server's own Shutdown method),
-// since this server normally runs alongside the embedded MQTT broker in the
-// same process (see cmd/controller) and both need to shut down together
-// under one signal handler, not two independent ones. If both tlsCertPath
-// and tlsKeyPath are set, it serves TLS; otherwise plain HTTP (e.g. the
-// local `go run ./cmd/controller` dev workflow).
+// Serve starts the HTTP server in the background and returns immediately - the
+// caller owns the process's overall lifecycle (signal handling, graceful
+// shutdown via the returned *http.Server's Shutdown method), since this server
+// normally runs alongside the embedded MQTT broker in the same process (see
+// cmd/controller) and both need to shut down together under one signal handler.
+// If both tlsCertPath and tlsKeyPath are set it serves TLS; otherwise plain
+// HTTP (e.g. the local `go run ./cmd/controller` dev workflow).
 func (s *Server) Serve(addr, tlsCertPath, tlsKeyPath string) *http.Server {
 	httpSrv := &http.Server{
 		Addr:    addr,

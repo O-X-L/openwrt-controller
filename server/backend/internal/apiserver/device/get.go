@@ -44,6 +44,7 @@ func HandleGet(store *db.DataStore) http.HandlerFunc {
 		e.SSIDs = renderer.SSIDs(e)
 		e.FirmwareStatus = string(firmware.ClassifyDevice(e.FirmwareVersion))
 		e.AgentStatus = string(agent.Classify(e.AgentVersion))
+		e.BootstrapStatus = string(agent.ClassifyBootstrap(e.BootstrapVersion))
 
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(e)

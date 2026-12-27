@@ -73,10 +73,9 @@ func (s *DefaultTaskStore) taskScope(deviceID int, f types.TaskListFilter, withF
 }
 
 // ListTasksByDevicePage returns one page of a device's tasks, newest first.
-// Paging is by keyset (f.BeforeID, the id of the last task of the previous page)
-// rather than by offset: new tasks arrive all the time, and an offset would
-// shift every later page under the reader. One extra row is read to know
-// whether an older page exists.
+// Paging is by keyset (f.BeforeID), not offset: new tasks keep arriving, and
+// an offset would shift later pages under the reader. One extra row is read
+// to know whether an older page exists.
 func (s *DefaultTaskStore) ListTasksByDevicePage(deviceID int, f types.TaskListFilter) (types.TaskPage, error) {
 	page := types.TaskPage{Tasks: []types.Task{}, Types: []string{}}
 
@@ -126,14 +125,10 @@ func (s *DefaultTaskStore) SetTaskStatus(taskID, status string) error {
 }
 
 // AppendTaskEvent appends a single response-event to a task's event log and
-// updates its status. It reads-modifies-writes inside a transaction since a
-// task's events always arrive serially for a given task_id (the agent
-// processes one task at a time per triggers-sequence), so no extra locking
-// is required beyond the transaction boundary - the row lock below is
-// belt-and-suspenders on Postgres; on SQLite (which doesn't support
-// row-level locking) it's a documented no-op (the clause is silently
-// dropped by the SQLite dialector), which doesn't change real behavior
-// given the same single-writer-per-task_id invariant.
+// updates its status, read-modify-write inside a transaction. A task's
+// events arrive serially per task_id, so the transaction is all the locking
+// needed; the row lock below is belt-and-suspenders on Postgres and a
+// documented no-op on SQLite (the clause is silently dropped).
 func (s *DefaultTaskStore) AppendTaskEvent(taskID string, eventJSON string, status string) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		var t types.Task
@@ -163,11 +158,9 @@ func (s *DefaultTaskStore) AppendTaskEvent(taskID string, eventJSON string, stat
 }
 
 // DeleteTasksOlderThan deletes every task of category created before cutoff.
-// category is types.TaskCategoryMonitoring (rows with a monitor_type set -
-// the backend's own scheduled tasks) or types.TaskCategoryManagement
-// (everything else: config updates, ad-hoc commands, reboots). The two are
-// purged on different schedules (internal/cleanup.NewTaskRetentionJob), so
-// the retention job needs to address each category separately.
+// The two categories are purged on different schedules
+// (internal/cleanup.NewTaskRetentionJob), so the job addresses each
+// separately.
 func (s *DefaultTaskStore) DeleteTasksOlderThan(category string, cutoff time.Time) (int64, error) {
 	q := s.DB.Where("created_at < ?", cutoff)
 	switch category {
@@ -185,16 +178,12 @@ func (s *DefaultTaskStore) DeleteTasksOlderThan(category string, cutoff time.Tim
 	return res.RowsAffected, nil
 }
 
-// MarkStuckTasksTimedOut bulk-updates every non-upgrade task currently in one
-// of statuses (expected: config.TASK_STATUSES_IN_PROGRESS) that hasn't been
-// updated since before cutoff to config.TASK_STATUS_TIMED_OUT. Filtered on
-// updated_at, not created_at - a task still genuinely making progress
-// (fresh events keep bumping updated_at) shouldn't be killed just because
-// its total age crosses the cutoff; only one that hasn't budged in that
-// long is actually stuck. system_upgrade tasks are excluded: they have their
-// own, longer timeout (see MarkStuckUpgradeTasksTimedOut), since a firmware
-// flash + reboot + firstboot reinstall legitimately takes far longer than a
-// config update.
+// MarkStuckTasksTimedOut marks every non-upgrade task in statuses that hasn't
+// been updated since cutoff as timed_out. Filtered on updated_at, not
+// created_at - a task still making progress (fresh events bump updated_at)
+// isn't stuck just because its total age crosses the cutoff. system_upgrade
+// tasks are excluded: they have their own longer timeout (see
+// MarkStuckUpgradeTasksTimedOut).
 func (s *DefaultTaskStore) MarkStuckTasksTimedOut(statuses []string, cutoff time.Time) (int64, error) {
 	res := s.DB.Model(&types.Task{}).
 		Where("status IN ? AND updated_at < ? AND kind <> ?", statuses, cutoff, config.TASK_KIND_SYSTEM_UPGRADE).
@@ -206,10 +195,8 @@ func (s *DefaultTaskStore) MarkStuckTasksTimedOut(statuses []string, cutoff time
 }
 
 // MarkStuckUpgradeTasksTimedOut is the system_upgrade-only counterpart of
-// MarkStuckTasksTimedOut: it marks a firmware-upgrade task still sitting in
-// an in-progress status with no new event for at least cutoff as timed_out.
-// The device reconnects on its own after the flash, so only an upgrade that
-// has gone silent for the full (longer) upgrade timeout is considered stuck.
+// MarkStuckTasksTimedOut. The device reconnects on its own after the flash,
+// so only an upgrade silent for the full (longer) upgrade timeout is stuck.
 func (s *DefaultTaskStore) MarkStuckUpgradeTasksTimedOut(statuses []string, cutoff time.Time) (int64, error) {
 	res := s.DB.Model(&types.Task{}).
 		Where("status IN ? AND updated_at < ? AND kind = ?", statuses, cutoff, config.TASK_KIND_SYSTEM_UPGRADE).
@@ -220,10 +207,9 @@ func (s *DefaultTaskStore) MarkStuckUpgradeTasksTimedOut(statuses []string, cuto
 	return res.RowsAffected, nil
 }
 
-// GetOpenUpgradeTask returns the device's most recent system_upgrade task that
-// is currently "upgrading" (the agent reported it is flashing), or ErrNotFound.
-// The newest by id: only one upgrade runs per device at a time in practice, but
-// "most recent" is the safe read if a stale one ever lingers.
+// GetOpenUpgradeTask returns the device's most recent system_upgrade task
+// currently "upgrading", or ErrNotFound. Newest by id: only one runs at a
+// time in practice, but "most recent" is the safe read if a stale one lingers.
 func (s *DefaultTaskStore) GetOpenUpgradeTask(deviceID int) (types.Task, error) {
 	var t types.Task
 	if err := s.DB.Where("device_id = ? AND kind = ? AND status = ?",
@@ -235,10 +221,8 @@ func (s *DefaultTaskStore) GetOpenUpgradeTask(deviceID int) (types.Task, error) 
 }
 
 // ListActiveTasks returns every task for the given devices still in an
-// in-progress status (config.TASK_STATUSES_IN_PROGRESS) - a small set, since a
-// device runs at most a few tasks at once. Backs apiserver/device's
-// attachActiveTasks, which locks a device's action buttons while a
-// reboot/upgrade is running.
+// in-progress status. Backs apiserver/device's attachActiveTasks, which
+// locks a device's action buttons while a reboot/upgrade runs.
 func (s *DefaultTaskStore) ListActiveTasks(deviceIDs []int) ([]types.Task, error) {
 	if len(deviceIDs) == 0 {
 		return []types.Task{}, nil

@@ -1,6 +1,5 @@
-// Applies the theme choice (see theme.ts) to <html class="dark">, remembers
-// it in localStorage and, while "system" is chosen, follows OS changes live.
-// app.html applies the saved choice before the first paint.
+// Applies the theme choice to <html class="dark">, remembers it in localStorage,
+// and follows OS changes while "system" is chosen. app.html applies it pre-paint.
 
 import { parseChoice, resolveTheme, nextChoice, THEME_STORAGE_KEY, type ThemeChoice } from './theme.ts';
 

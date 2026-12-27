@@ -17,18 +17,14 @@
 
 	let loadError = $state('');
 
-	// Endpoint/port mirror groups/[id]/settings' pattern: blank means
-	// "inherit" (here: fall back to the env var), sent as an explicit null.
-	// The passphrase is the one exception - see clearPassphrase below.
+	// Blank = "inherit" (fall back to the env var), sent as explicit null. The
+	// passphrase is the exception - see clearPassphrase below.
 	let endpoint = $state('');
 	let port = $state('');
 
-	// The passphrase is never pre-filled (GET never returns it - it's a
-	// secret) and is genuinely write-only: left blank, it's omitted from
-	// the PUT entirely so HandleGlobalSystemPut leaves whatever's already
-	// stored untouched, rather than clearing it just because this form
-	// didn't happen to touch it. Only a non-blank value here, or explicitly
-	// ticking clearPassphrase, changes it.
+	// Write-only secret: GET never returns it, and left blank it's omitted from
+	// the PUT so the stored value is untouched. Only a non-blank value or
+	// ticking clearPassphrase changes it.
 	let passphrase = $state('');
 	let clearPassphrase = $state(false);
 
@@ -36,8 +32,7 @@
 	let saveError = $state('');
 	let saveOk = $state(false);
 
-	// The "general" tab is admin-only; send a non-admin to the API-keys tab
-	// (the one every user can access).
+	// "general" is admin-only; send non-admins to the API-keys tab.
 	$effect(() => {
 		if (authState.user && !authState.isAdmin) {
 			goto('/settings/api-keys');
@@ -52,13 +47,9 @@
 			loadError = 'Failed to load settings - is the controller reachable?';
 			return;
 		}
-		// A field the operator already configured via env var is locked
-		// read-only below - display its actual (effective) value instead of
-		// the raw DB override. The env var always wins over a DB override now
-		// (db.GlobalSystemSettingsStore.ResolveEffectiveGlobalSystemSettings,
-		// the reverse of every other settings kind's own precedence), so the
-		// effective value is guaranteed to be the env var's own value here -
-		// not just "usually" the case.
+		// Env-var-configured fields are locked read-only; show the effective
+		// value. The env var always wins over a DB override here (the reverse of
+		// other settings kinds), so the effective value is the env var's own.
 		endpoint = current.device_controller_endpoint_env_set
 			? current.effective_device_controller_endpoint
 			: (current.device_controller_endpoint ?? '');
@@ -77,12 +68,9 @@
 		try {
 			const current = globalSystemSettingsState.response;
 			const payload: Record<string, unknown> = {};
-			// A field locked read-only by its env var is never written back.
-			// Resending it as a DB override wouldn't even take effect today
-			// (the env var always wins over a DB override, not the other way
-			// around) - but it would sit there dormant and go stale, silently
-			// becoming live with an old value the moment that env var is ever
-			// removed. Simplest to just never write it in the first place.
+			// Env-var-locked fields are never written back: a DB override wouldn't
+			// take effect (env var wins) but would go stale and revive if the env
+			// var were later removed.
 			if (!current?.device_controller_endpoint_env_set) {
 				payload.device_controller_endpoint = endpoint.trim() ? endpoint.trim() : null;
 			}

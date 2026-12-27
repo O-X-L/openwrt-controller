@@ -11,11 +11,10 @@ import (
 )
 
 // handleFirmwareInfo serves GET /api/firmware: the latest stable OpenWrt
-// release the backend currently knows about - the "should-be" version the
-// WebUI shows when describing a device's firmware status - plus the full list
-// of available releases (newest first) the firmware registry offers when
-// fetching an image. Latest is empty ("") and versions nil when no release has
-// been fetched yet (e.g. the controller has no internet access).
+// release the backend knows about - the "should-be" version the WebUI shows for
+// a device's firmware status - plus the full release list (newest first) the
+// firmware registry offers when fetching. Latest is "" and versions nil until a
+// release has been fetched (e.g. no internet access).
 func handleFirmwareInfo(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "application/json")
 	json.NewEncoder(w).Encode(map[string]any{
@@ -24,13 +23,13 @@ func handleFirmwareInfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handleFirmwareModels serves GET /api/firmware-models: the models that have
-// at least one onboarded device - what the WebUI's firmware-image registry
-// offers when fetching/uploading an image. Deliberately not every supported
-// model: the operator never needs to download firmware for a model they don't
-// run. A device's model is only ever set to a supported one, but a model
-// removed from the supported list since a device linked to it is filtered out
-// here rather than offered (fetching it would fail anyway).
+// handleFirmwareModels serves GET /api/firmware-models: the models with at
+// least one onboarded device - what the WebUI's firmware-image registry offers
+// when fetching/uploading. Deliberately not every supported model: the operator
+// never needs firmware for a model they don't run. A device's model is only
+// ever set to a supported one, but a model removed from the supported list since
+// a device linked to it is filtered out here rather than offered (fetching it
+// would fail anyway).
 func handleFirmwareModels(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		models, err := store.Device.ListDeviceModels()

@@ -18,27 +18,25 @@ import (
 
 // GlobalSystemGetResponse is HandleGlobalSystemGet's response: the raw
 // per-field overrides (types.GlobalSystemSettings - DeviceOnboardingPassphrase
-// itself stays excluded from JSON there, same as every other secret in this
-// codebase) plus computed fields the WebUI needs to warn an operator before
-// they hit a failed onboarding attempt, without ever exposing the
-// passphrase's actual value:
+// itself stays excluded from JSON there, like every other secret) plus computed
+// fields the WebUI needs to warn an operator before a failed onboarding attempt,
+// without ever exposing the passphrase's value:
 //
 //   - DeviceOnboardingPassphraseSet: whether the effective passphrase (DB
 //     override or its env var fallback) is non-empty.
-//   - EffectiveDeviceControllerEndpoint/Port: the resolved values actually
-//     used (neither is secret) - lets the WebUI show what a device would be
-//     told to connect to even when no DB override exists (e.g. still on the
-//     hardcoded dev default).
+//   - EffectiveDeviceControllerEndpoint/Port: the resolved values actually used
+//     (neither is secret) - lets the WebUI show what a device would connect to
+//     even when no DB override exists.
 //   - OnboardingBlocked: mirrors onboarding.RequiredSettingsMissing exactly -
 //     true means the next onboarding attempt will fail outright.
 //   - DeviceControllerEndpointEnvSet/PortEnvSet/PassphraseEnvSet: whether the
 //     operator actually configured the corresponding env var (as opposed to
-//     GetDeviceControllerEndpoint/Port's hardcoded default) - the WebUI locks
-//     a field read-only once one of these is true, since the env var always
-//     wins over a DB override for that field now (db.
+//     GetDeviceControllerEndpoint/Port's hardcoded default) - the WebUI locks a
+//     field read-only once one of these is true, since the env var always wins
+//     over a DB override for that field now (db.
 //     GlobalSystemSettingsStore.ResolveEffectiveGlobalSystemSettings) - a DB
-//     override created on top of it would just have no effect at all while
-//     looking like it did.
+//     override created on top of it would just have no effect while looking like
+//     it did.
 type GlobalSystemGetResponse struct {
 	types.GlobalSystemSettings
 	DeviceOnboardingPassphraseSet     bool   `json:"device_onboarding_passphrase_set"`
@@ -50,9 +48,9 @@ type GlobalSystemGetResponse struct {
 	DeviceOnboardingPassphraseEnvSet  bool   `json:"device_onboarding_passphrase_env_set"`
 
 	// The apk-repository settings (see types.GlobalSystemSettings' repo_*
-	// fields): effective values the onboarding command actually uses, the
-	// env-set flags the WebUI uses to lock a field read-only, and the list of
-	// public-mirror options its dropdown renders.
+	// fields): effective values the onboarding command actually uses, the env-set
+	// flags the WebUI uses to lock a field read-only, and the public-mirror
+	// options its dropdown renders.
 	EffectiveRepoMirror           string   `json:"effective_repo_mirror"`
 	EffectiveRepoURL              string   `json:"effective_repo_url"`
 	EffectiveRepoCAFile           string   `json:"effective_repo_ca_file"`
@@ -69,14 +67,14 @@ type GlobalSystemPutRequest struct {
 	// present value overrides it, an explicit null clears it, an omitted key
 	// leaves whatever's stored untouched.
 	DeviceOnboardingPassphrase *string `json:"device_onboarding_passphrase" validate:"omitempty,min=1"`
-	// DeviceControllerEndpoint/Port: a present value overrides, null clears,
-	// omitted leaves unchanged (see HandleGlobalSystemPut's doc comment).
+	// DeviceControllerEndpoint/Port: present overrides, null clears, omitted
+	// leaves unchanged (see HandleGlobalSystemPut's doc comment).
 	DeviceControllerEndpoint *string `json:"device_controller_endpoint" validate:"omitempty,min=1"`
 	DeviceControllerPort     *int    `json:"device_controller_port" validate:"omitempty,min=1,max=65535"`
 
-	// Apk-repository settings (OWC_REPO_MIRROR / OWC_REPO_URL /
-	// OWC_REPO_CA_FILE / OWC_REPO_SIGNING_PUBKEY as DB overrides) - same
-	// present/null/omitted contract as the fields above.
+	// Apk-repository settings (OWC_REPO_MIRROR / OWC_REPO_URL / OWC_REPO_CA_FILE /
+	// OWC_REPO_SIGNING_PUBKEY as DB overrides) - same present/null/omitted
+	// contract as the fields above.
 	RepoMirror           *string `json:"repo_mirror" validate:"omitempty,oneof=github codeberg"`
 	RepoURL              *string `json:"repo_url" validate:"omitempty,min=1"`
 	RepoCAFile           *string `json:"repo_ca_file" validate:"omitempty,min=1"`
@@ -84,10 +82,10 @@ type GlobalSystemPutRequest struct {
 }
 
 // HandleGlobalSystemGet returns the controller's own raw global-system
-// overrides - never a 404 for "no overrides set" (an expected steady state,
-// not a missing resource - see types.GlobalSystemSettings' doc comment on
-// what a nil field falls back to): no row yet gets a synthesized all-nil
-// object back instead, matching settings.HandleGeneralGet's convention.
+// overrides - never a 404 for "no overrides set" (an expected steady state, not
+// a missing resource - see types.GlobalSystemSettings' doc comment on what a nil
+// field falls back to): no row yet gets a synthesized all-nil object back,
+// matching settings.HandleGeneralGet's convention.
 func HandleGlobalSystemGet(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		gs, err := store.GlobalSystemSettings.GetGlobalSystemSettings()
@@ -129,17 +127,15 @@ func HandleGlobalSystemGet(store *db.DataStore) http.HandlerFunc {
 	}
 }
 
-// HandleGlobalSystemPut persists the controller's global-system settings. The
-// contract per field: a present key with a value overrides, a present key with
-// an explicit null clears (falls back to the env var), and an omitted key
-// leaves whatever's already stored untouched. This "omit = preserve" rule is
-// deliberate - unlike settings.HandleGeneralPut's full-replace convention -
-// because the GET response and the PUT body serve two different pages (General
-// and APK Repository) that each only touch their own fields; full-replace here
+// HandleGlobalSystemPut persists the controller's global-system settings. Per
+// field: a present value overrides, an explicit null clears (falls back to the
+// env var), and an omitted key leaves whatever's stored untouched. This "omit =
+// preserve" rule is deliberate - unlike settings.HandleGeneralPut's full-replace
+// convention - because the GET response and PUT body serve two different pages
+// (General and APK Repository) that each only touch their own fields; full-replace
 // would let one page silently null out the other's overrides. The one secret
-// field, DeviceOnboardingPassphrase, is a natural fit for the same rule (GET
-// never echoes it, so the WebUI has no value to resend when it means to leave
-// it alone).
+// field, DeviceOnboardingPassphrase, fits the same rule (GET never echoes it, so
+// the WebUI has no value to resend when it means to leave it alone).
 func HandleGlobalSystemPut(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		body, err := io.ReadAll(r.Body)
@@ -208,8 +204,8 @@ func pickField[T any](raw map[string]json.RawMessage, key string, decoded, exist
 }
 
 // normalizeRepoMirror lowercases/trims a repo-mirror value so the DB stores a
-// canonical form ("github"/"codeberg"/"oxl.app") regardless of how it arrived. Nil stays
-// nil (an explicit null = clear must survive).
+// canonical form regardless of how it arrived. Nil stays nil (an explicit null
+// = clear must survive).
 func normalizeRepoMirror(v *string) *string {
 	if v == nil {
 		return nil
@@ -219,8 +215,8 @@ func normalizeRepoMirror(v *string) *string {
 }
 
 // HandleGlobalSystemDelete clears every override - idempotent, see
-// settings.HandleGeneralDelete's doc comment for why. Every field falls
-// back to its env var afterwards.
+// settings.HandleGeneralDelete's doc comment for why. Every field falls back to
+// its env var afterwards.
 func HandleGlobalSystemDelete(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if err := store.GlobalSystemSettings.DeleteGlobalSystemSettings(); err != nil {

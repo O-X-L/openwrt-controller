@@ -1,17 +1,12 @@
 #!/usr/bin/env bash
-# Builds or syncs a local agent apk-repository for self-sustained / offline
-# setups (see docs/source/usage/local_apk_repo.rst). Two modes:
+# Builds or syncs a local agent apk-repository for offline setups (see
+# docs/source/usage/local_apk_repo.rst):
+#   sync   download the pre-built, project-signed packages from the public mirror (no build tooling)
+#   build  build the packages yourself (needs docker/podman + OpenWrt SDK)
 #
-#   scripts/build_local_apk_repo.sh sync    download the pre-built,
-#                                            project-signed packages from the
-#                                            public mirror (no build tooling)
-#   scripts/build_local_apk_repo.sh build   build the packages yourself
-#                                            (needs docker/podman + OpenWrt SDK)
-#
-# Both publish into the directory the controller serves (OWC_PATH_APKREPO,
-# default /var/www/openwrt_controller_repo/), ready to be served over HTTPS by
-# the controller's own repo listener (OWC_REPO_LISTENER) or an external web
-# server. The repo URL then has to be configured as OWC_REPO_URL.
+# Both publish into the controller-served dir (OWC_PATH_APKREPO, default
+# /var/www/openwrt_controller_repo/), served over HTTPS by the repo listener
+# (OWC_REPO_LISTENER) or an external server; then set OWC_REPO_URL.
 #
 # Usage: [sudo] scripts/build_local_apk_repo.sh [sync|build]
 
@@ -24,7 +19,7 @@ MODE="${1:-sync}"
 OUT_DIR="${OWC_PATH_APKREPO:-/var/www/openwrt_controller_repo}"
 KEY_DIR="/etc/openwrt-controller"
 
-# Public mirror tarballs (the whole repo, from which only apk/ is extracted).
+# Public mirror tarballs (the whole repo; only apk/ is extracted).
 GITHUB_ARCHIVE="https://codeload.github.com/O-X-L/openwrt-controller/tar.gz/refs/heads/latest"
 CODEBERG_ARCHIVE="https://codeberg.org/OXL/openwrt-controller/archive/latest.tar.gz"
 
@@ -39,10 +34,10 @@ read_env_from_config() {
   printf '%s\n' "$v"
 }
 
-# The CA cert that signs the repo's TLS server cert, published as ca.crt so
-# devices/operators can fetch it (e.g. for a self-signed HTTPS mirror). Env
-# override first, then the controller config file's OWC_REPO_CA_FILE /
-# OWC_ROOT_CA_CERT, then the controller's own auto-generated root CA.
+# CA cert that signs the repo's TLS server cert, published as ca.crt so
+# devices/operators can fetch it (e.g. a self-signed HTTPS mirror). Env override
+# first, then the config file's OWC_REPO_CA_FILE / OWC_ROOT_CA_CERT, then the
+# controller's auto-generated root CA.
 REPO_CA_FILE="${OWC_REPO_CA_FILE:-}"
 if [ -z "$REPO_CA_FILE" ] && [ -f "$CONTROLLER_ENV_FILE" ]; then
   REPO_CA_FILE="$(read_env_from_config OWC_REPO_CA_FILE "$CONTROLLER_ENV_FILE")"
@@ -78,7 +73,7 @@ sync_repo() {
   mkdir -p "$OUT_DIR"
   rm -f "$OUT_DIR"/controller-agent*.apk "$OUT_DIR"/packages.adb \
     "$OUT_DIR"/setup.sh "$OUT_DIR"/update_repo.sh \
-    "$OUT_DIR"/signing.crt
+    "$OUT_DIR"/signing.crt "$OUT_DIR"/packages.txt
   cp -r "$APK_DIR/." "$OUT_DIR/"
 }
 
@@ -114,6 +109,8 @@ build_repo() {
   cp "$REPO_ROOT"/build/pkg/controller-agent*.apk "$OUT_DIR"/ 2>/dev/null || true
   cp "$REPO_ROOT"/build/pkg/packages.adb "$REPO_ROOT"/build/pkg/signing.crt \
     "$REPO_ROOT"/build/pkg/setup.sh "$REPO_ROOT"/build/pkg/update_repo.sh "$OUT_DIR"/
+  # Plaintext package list the controller reads to discover the newest versions.
+  find "$OUT_DIR" -maxdepth 1 -name '*.apk' -printf '%f\n' | sed 's/\.apk$//' | sort > "$OUT_DIR/packages.txt"
 }
 
 case "$MODE" in
@@ -125,7 +122,7 @@ case "$MODE" in
     ;;
 esac
 
-# Publish the repo's CA certificate (ca.crt) alongside the repo files, so
+# Publish the repo's CA cert (ca.crt) alongside the repo files, so
 # devices/operators can fetch it from the same HTTPS root when needed.
 if [ -f "$REPO_CA_FILE" ]; then
   cp "$REPO_CA_FILE" "$OUT_DIR/ca.crt"

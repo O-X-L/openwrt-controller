@@ -2,12 +2,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	actionLockReason,
+	agentUpgradeBlockedReason,
 	applyBlockedReason,
+	bootstrapUpgradeBlockedReason,
 	connectionBlockedReason,
 	connectionState,
 	CONTACT_LOST_AFTER_MS,
 	isOnline,
 	OFFLINE_AFTER_MS,
+	packageUpgradeBlockedReason,
 	rebootBlockedReason,
 	upgradeBlockedReason
 } from './device.ts';
@@ -71,18 +74,68 @@ test('upgrade is blocked for unmanaged and offline devices, with a reason', () =
 	assert.equal(upgradeBlockedReason({ model: 'm', online: true }, NOW), '');
 });
 
-test('an active reboot/upgrade task locks every action, whatever the connection state', () => {
+test('an active reboot/upgrade/package-upgrade task locks every action, whatever the connection state', () => {
 	assert.equal(actionLockReason({}), '');
 	assert.match(actionLockReason({ active_task: 'reboot' }), /Reboot in progress/);
 	assert.match(actionLockReason({ active_task: 'upgrade' }), /upgrade in progress/);
+	assert.match(actionLockReason({ active_task: 'package-upgrade' }), /Package upgrade in progress/);
 
 	const managed = { model: 'm', mac_address: 'aa:bb:cc:dd:ee:ff' };
-	for (const active of [{ active_task: 'reboot' }, { active_task: 'upgrade' }] as const) {
+	for (const active of [{ active_task: 'reboot' }, { active_task: 'upgrade' }, { active_task: 'package-upgrade' }] as const) {
 		// even an online device is locked, and the lock reason wins over "offline"
 		assert.equal(rebootBlockedReason({ ...active, online: true }, NOW), actionLockReason(active), 'reboot');
 		assert.equal(applyBlockedReason({ ...managed, ...active, online: true }, NOW), actionLockReason(active), 'apply');
 		assert.equal(upgradeBlockedReason({ ...managed, ...active, online: true }, NOW), actionLockReason(active), 'upgrade');
+		assert.equal(packageUpgradeBlockedReason({ ...active, online: true }, NOW), actionLockReason(active), 'package upgrade');
 	}
+});
+
+test('package upgrades are blocked only by an in-flight task or a lost connection (no model gate)', () => {
+	assert.equal(packageUpgradeBlockedReason({ online: true }, NOW), '');
+	assert.equal(packageUpgradeBlockedReason({ online: false }, NOW), 'Device is offline');
+	assert.equal(packageUpgradeBlockedReason({ active_task: 'reboot', online: true }, NOW), actionLockReason({ active_task: 'reboot' }));
+});
+
+test('an agent upgrade is blocked without a reported version, when up-to-date or unsupported, and offline', () => {
+	assert.match(agentUpgradeBlockedReason({ online: true }, NOW), /No agent version/);
+	assert.equal(
+		agentUpgradeBlockedReason({ agent_version: '1.3.6', agent_status: 'up-to-date', online: true }, NOW),
+		'Agent is up-to-date'
+	);
+	assert.match(agentUpgradeBlockedReason({ agent_version: '1.2.0', agent_status: 'unsupported', online: true }, NOW), /not supported/);
+	assert.match(agentUpgradeBlockedReason({ agent_version: '1.3.4', online: true }, NOW), /status unknown/);
+	assert.equal(
+		agentUpgradeBlockedReason({ agent_version: '1.3.4', agent_status: 'update-available', online: true }, NOW),
+		''
+	);
+	assert.equal(
+		agentUpgradeBlockedReason({ agent_version: '1.3.4', agent_status: 'outdated', online: false }, NOW),
+		'Device is offline'
+	);
+	assert.equal(
+		agentUpgradeBlockedReason({ agent_version: '1.3.6', agent_status: 'up-to-date', active_task: 'reboot', online: true }, NOW),
+		actionLockReason({ active_task: 'reboot' })
+	);
+});
+
+test('a core update is blocked only when up-to-date, status unknown, or offline', () => {
+	// no reported version (initial migration) is not a blocker - online means allowed
+	assert.equal(bootstrapUpgradeBlockedReason({ online: true }, NOW), '');
+	assert.equal(
+		bootstrapUpgradeBlockedReason({ bootstrap_version: '1.3.6', bootstrap_status: 'up-to-date', online: true }, NOW),
+		'Core is up-to-date'
+	);
+	assert.match(bootstrapUpgradeBlockedReason({ bootstrap_version: '1.3.4', online: true }, NOW), /status unknown/);
+	assert.equal(
+		bootstrapUpgradeBlockedReason({ bootstrap_version: '1.3.4', bootstrap_status: 'update-available', online: true }, NOW),
+		''
+	);
+	assert.equal(
+		bootstrapUpgradeBlockedReason({ bootstrap_version: '1.3.4', bootstrap_status: 'update-available', online: false }, NOW),
+		'Device is offline'
+	);
+	// offline still blocks even without a reported version
+	assert.equal(bootstrapUpgradeBlockedReason({ online: false }, NOW), 'Device is offline');
 });
 
 // The badge (connectionState), the uptime display (isOnline) and the action
@@ -147,4 +200,11 @@ test('primaryIp prefers IPv4, then a non-VLAN interface, and is empty without ad
 	// configured but not reported (yet)
 	assert.deepEqual(describeIps({ static_ips: ['10.0.0.2'] }), ['10.0.0.2 (static, inactive)']);
 	assert.equal(primaryIp({ static_ips: ['10.0.0.2'] }), '10.0.0.2');
+});
+
+test('sortDevicesByName orders by name case-insensitively without mutating the input', async () => {
+	const { sortDevicesByName } = await import('./device.ts');
+	const rows = [{ name: 'zeta' }, { name: 'Alpha' }, { name: 'mike' }];
+	assert.deepEqual(sortDevicesByName(rows).map((r) => r.name), ['Alpha', 'mike', 'zeta']);
+	assert.deepEqual(rows.map((r) => r.name), ['zeta', 'Alpha', 'mike'], 'the input is not modified');
 });

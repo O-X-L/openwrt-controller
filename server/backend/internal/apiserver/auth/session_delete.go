@@ -10,8 +10,8 @@ import (
 	"controller/internal/types"
 )
 
-// HandleSessionDelete logs out - idempotent, always clears cookies and
-// returns 200 even with no/invalid session cookie to begin with.
+// HandleSessionDelete logs out - idempotent: always clears cookies and
+// returns 200 even with no/invalid session cookie.
 func HandleSessionDelete(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if cookie, err := r.Cookie(config.COOKIE_SESSION); err == nil {

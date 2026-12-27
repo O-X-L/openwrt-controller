@@ -303,3 +303,22 @@ func TestHandleListByDeviceShowsTheCommandOfAdHocGenericTasksOnly(t *testing.T) 
 		t.Errorf("a reboot task shows just 'reboot', got %q", got)
 	}
 }
+
+func TestCommandOfPackageUpgrade(t *testing.T) {
+	agentCmd := tasks_mgmt.PackageUpgradeCommandAgentUpgrade()
+	cases := []struct {
+		payload string
+		want    string
+	}{
+		{`{"task":"` + agentCmd + `"}`, tasks_mgmt.TASK_LABEL_PACKAGE_UPGRADE + ": " + tasks_mgmt.PACKAGE_CONTROLLER_AGENT},
+		{`{"task":"` + tasks_mgmt.PackageUpgradeCommand("some-lib") + `"}`, tasks_mgmt.TASK_LABEL_PACKAGE_UPGRADE + ": some-lib"},
+		{`{"task":"echo hi"}`, tasks_mgmt.TASK_LABEL_PACKAGE_UPGRADE},
+		{`not json`, tasks_mgmt.TASK_LABEL_PACKAGE_UPGRADE},
+	}
+	for _, c := range cases {
+		got := commandOf(types.Task{Kind: "package_upgrade", PayloadJSON: c.payload})
+		if got != c.want {
+			t.Errorf("commandOf(%q) = %q, want %q", c.payload, got, c.want)
+		}
+	}
+}

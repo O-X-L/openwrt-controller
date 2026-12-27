@@ -2,8 +2,8 @@
 	import { onMount } from 'svelte';
 	import { Button } from '$shadcn/components/ui/button';
 	import LineChart from '$lib/components/LineChart.svelte';
-	import { api } from '$lib/api';
 	import { startPolling } from '$lib/poll';
+	import { dashboard, loadDashboard } from '$lib/dashboard.svelte';
 	import {
 		GROUP_RANGES,
 		MIN_CPU_LOAD_SCALE,
@@ -28,77 +28,33 @@
 
 	let { groupId }: { groupId: number } = $props();
 
-	// Stats arrive once a minute by default; the open bucket is the only thing that moves.
-	const REFRESH_MS = 30_000;
+	// Stats arrive once a minute; the open bucket is the only thing that moves.
+	const REFRESH_MS = 60_000;
 
 	let rangeId = $state<RangeId>('1h');
 	const range = $derived(GROUP_RANGES.find((r) => r.id === rangeId) ?? GROUP_RANGES[0]);
 
 	let domain = $state<[number, number]>([Date.now() - 3600_000, Date.now()]);
-	let loading = $state(false);
-	let error = $state('');
 
-	let cpuPoints = $state<RollupPoint[]>([]);
-	let memoryPoints = $state<RollupPoint[]>([]);
-	let agentMemoryPoints = $state<RollupPoint[]>([]);
-	let rootPoints = $state<RollupPoint[]>([]);
-	let tmpPoints = $state<RollupPoint[]>([]);
-	let wifiBuckets = $state<WifiSSIDBucket[]>([]);
-	let wifiSSIDs = $state<Series[]>([]);
-
-	let requestSeq = 0; // only the newest request may update the charts
-
-	const rollup = async (task: string, granularity: string, from: number, to: number): Promise<RollupPoint[]> => {
-		const query = `granularity=${granularity}&from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(to).toISOString())}`;
-		return (await api.get<{ points: RollupPoint[] }>(`/api/stats_group/${groupId}/timeseries/${task}?${query}`)).points;
-	};
-
-	const wifiSSID = async (granularity: string, from: number, to: number): Promise<WifiSSIDBucket[]> => {
-		const query = `granularity=${granularity}&from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(to).toISOString())}`;
-		return (await api.get<{ points: WifiSSIDBucket[] }>(`/api/stats_group/${groupId}/wifi_ssid?${query}`)).points;
-	};
+	// Use the shared dashboard data only if it belongs to this group - the store
+	// lingers across group switches.
+	const data = $derived(dashboard.data?.group_id === groupId ? dashboard.data : null);
+	const series = $derived(data?.series ?? {});
+	const cpuPoints = $derived<RollupPoint[]>(series['cpu-load']?.points ?? []);
+	const memoryPoints = $derived<RollupPoint[]>(series['ram-usage']?.points ?? []);
+	const agentMemoryPoints = $derived<RollupPoint[]>(series['agent-memory']?.points ?? []);
+	const rootPoints = $derived<RollupPoint[]>(series['diskspace-usage-main']?.points ?? []);
+	const tmpPoints = $derived<RollupPoint[]>(series['diskspace-usage-tmp']?.points ?? []);
+	const wifiBuckets = $derived<WifiSSIDBucket[]>(data?.wifi_ssid?.points ?? []);
+	const wifiSSIDs = $derived<Series[]>(wifiSSIDSeries(wifiBuckets));
 
 	async function load() {
-		const mine = ++requestSeq;
 		const r = range;
 		const g = r.granularity ?? '5m';
 		const to = Date.now();
 		const from = to - r.ms;
-		loading = true;
-
-		// One failing request must not blank the other charts.
-		let failed = 0;
-		const safe = (task: string) =>
-			rollup(task, g, from, to).catch((): RollupPoint[] => {
-				failed++;
-				return [];
-			});
-
-		try {
-			const [cpu, memory, agentMemory, root, tmp, ssid] = await Promise.all([
-				safe('cpu-load'),
-				safe('ram-usage'),
-				safe('agent-memory'),
-				safe('diskspace-usage-main'),
-				safe('diskspace-usage-tmp'),
-				wifiSSID(g, from, to).catch((): WifiSSIDBucket[] => {
-					failed++;
-					return [];
-				})
-			]);
-			if (mine !== requestSeq) return;
-			domain = [from, to];
-			cpuPoints = cpu;
-			memoryPoints = memory;
-			agentMemoryPoints = agentMemory;
-			rootPoints = root;
-			tmpPoints = tmp;
-			wifiBuckets = ssid;
-			wifiSSIDs = wifiSSIDSeries(ssid);
-			error = failed > 0 ? 'Some statistics could not be loaded.' : '';
-		} finally {
-			if (mine === requestSeq) loading = false;
-		}
+		domain = [from, to];
+		await loadDashboard(groupId, g, from, to);
 	}
 
 	// The CPU percentage needs the core count of the devices; until some report it, the raw load average is shown.
@@ -120,14 +76,24 @@
 		})()
 	);
 
-	// The group's client count: average/maximum per device, plus the total
-	// across all devices.
+	// Client count: average/maximum per device, plus the total across devices.
 	const wifiClientsSeries: Series[] = $derived(wifiGroupClientsSeries(wifiBuckets));
 
-	// The group's agent memory: the average RSS and Lua heap across devices.
+	// The group's disk usage: the two mounts, each as average and maximum
+	// used percentage across devices (labelled like the device-details chart).
+	const diskSeries: Series[] = $derived([
+		{ id: 'root-avg', label: '/ (Flash) avg', slot: 1, points: rollupSeries(rootPoints, 'used_percent', 'avg') },
+		{ id: 'root-max', label: '/ (Flash) max', slot: 2, points: rollupSeries(rootPoints, 'used_percent', 'max') },
+		{ id: 'tmp-avg', label: '/tmp (RAM disk) avg', slot: 3, points: rollupSeries(tmpPoints, 'used_percent', 'avg') },
+		{ id: 'tmp-max', label: '/tmp (RAM disk) max', slot: 4, points: rollupSeries(tmpPoints, 'used_percent', 'max') }
+	]);
+
+	// The group's agent memory: RSS and Lua heap, each as average and maximum across devices.
 	const agentMemorySeries: Series[] = $derived([
-		{ id: 'rss', label: 'RSS (anon)', slot: 1, points: rollupSeries(agentMemoryPoints, 'rss_anon_kb', 'avg') },
-		{ id: 'lua', label: 'Lua heap', slot: 2, points: rollupSeries(agentMemoryPoints, 'lua_kb', 'avg') }
+		{ id: 'rss-avg', label: 'RSS (anon) avg', slot: 1, points: rollupSeries(agentMemoryPoints, 'rss_anon_kb', 'avg') },
+		{ id: 'rss-max', label: 'RSS (anon) max', slot: 2, points: rollupSeries(agentMemoryPoints, 'rss_anon_kb', 'max') },
+		{ id: 'lua-avg', label: 'Lua heap avg', slot: 3, points: rollupSeries(agentMemoryPoints, 'lua_kb', 'avg') },
+		{ id: 'lua-max', label: 'Lua heap max', slot: 4, points: rollupSeries(agentMemoryPoints, 'lua_kb', 'max') }
 	]);
 	const agentMemoryTop = $derived(axisTop(Math.max(0, ...agentMemorySeries.flatMap((s) => s.points.map((p) => p.v)))));
 	const formatAgentMemoryTick = (v: number) => formatKbTick(v, agentMemoryTop);
@@ -162,8 +128,8 @@
 		</div>
 	</div>
 
-	{#if error}
-		<p class="text-sm text-destructive">{error}</p>
+	{#if dashboard.error}
+		<p class="text-sm text-destructive">{dashboard.error}</p>
 	{/if}
 
 	<div class="grid grid-cols-1 gap-4 lg:grid-cols-2">
@@ -176,7 +142,7 @@
 				yMax={cpuIsPercent ? 100 : undefined}
 				formatValue={cpuIsPercent ? formatPercent : formatLoad}
 				formatTick={cpuIsPercent ? formatPercentTick : undefined}
-				{loading}
+				loading={dashboard.loading}
 			/>
 		</div>
 		<div class="rounded-lg border border-border p-4">
@@ -187,40 +153,7 @@
 				yMax={100}
 				formatValue={formatPercent}
 				formatTick={formatPercentTick}
-				{loading}
-			/>
-		</div>
-		<div class="rounded-lg border border-border p-4">
-			<LineChart
-				title="Agent memory (average)"
-				series={agentMemorySeries}
-				{domain}
-				formatValue={formatKb}
-				formatTick={formatAgentMemoryTick}
-				{loading}
-				emptyText="No agent memory samples in this range yet."
-			/>
-		</div>
-		<div class="rounded-lg border border-border p-4">
-			<LineChart
-				title="Flash used (/)"
-				series={aggregateSeries(rootPoints, 'used_percent')}
-				{domain}
-				yMax={100}
-				formatValue={formatPercent}
-				formatTick={formatPercentTick}
-				{loading}
-			/>
-		</div>
-		<div class="rounded-lg border border-border p-4">
-			<LineChart
-				title="RAM disk used (/tmp)"
-				series={aggregateSeries(tmpPoints, 'used_percent')}
-				{domain}
-				yMax={100}
-				formatValue={formatPercent}
-				formatTick={formatPercentTick}
-				{loading}
+				loading={dashboard.loading}
 			/>
 		</div>
 		<div class="rounded-lg border border-border p-4">
@@ -229,8 +162,18 @@
 				series={wifiClientsSeries}
 				{domain}
 				formatValue={(v) => String(Math.round(v))}
-				{loading}
+				loading={dashboard.loading}
 				emptyText="No connected Wi-Fi clients were reported in this range."
+			/>
+		</div>
+		<div class="rounded-lg border border-border p-4">
+			<LineChart
+				title="Wireless-Clients per SSID"
+				series={wifiSSIDs}
+				{domain}
+				formatValue={(v) => String(Math.round(v))}
+				loading={dashboard.loading}
+				emptyText="No per-SSID client data in this range yet."
 			/>
 		</div>
 		<div class="rounded-lg border border-border p-4">
@@ -241,18 +184,30 @@
 				minTop={0}
 				formatValue={formatDbm}
 				formatTick={formatDbm}
-				{loading}
+				loading={dashboard.loading}
 				emptyText="No connected Wi-Fi clients were reported in this range."
 			/>
 		</div>
 		<div class="rounded-lg border border-border p-4">
 			<LineChart
-				title="Wireless-Clients per SSID"
-				series={wifiSSIDs}
+				title="Disk usage"
+				series={diskSeries}
 				{domain}
-				formatValue={(v) => String(Math.round(v))}
-				{loading}
-				emptyText="No per-SSID client data in this range yet."
+				yMax={100}
+				formatValue={formatPercent}
+				formatTick={formatPercentTick}
+				loading={dashboard.loading}
+			/>
+		</div>
+		<div class="rounded-lg border border-border p-4">
+			<LineChart
+				title="Agent memory"
+				series={agentMemorySeries}
+				{domain}
+				formatValue={formatKb}
+				formatTick={formatAgentMemoryTick}
+				loading={dashboard.loading}
+				emptyText="No agent memory samples in this range yet."
 			/>
 		</div>
 	</div>

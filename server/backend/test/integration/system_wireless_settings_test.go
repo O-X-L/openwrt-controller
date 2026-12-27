@@ -13,9 +13,9 @@ import (
 const nullSystem = `{"timezone":null,"timezone_name":null,"urandom_seed_file":null,"require_console_login":null,"syslog_forwarding":null,"syslog_protocol":null,"syslog_server_ip":null,"syslog_server_port":null,"syslog_prefix":null,"syslog_tcp_trailer_null":null,"log_level_kernel":null,"log_level_cron":null,"timeservers":null}`
 
 // TestEndToEndSystemAndWirelessPutAsSentByWebUI sends the bodies the group
-// System and Wireless pages produce (every inherited setting null, an
-// overridden one with its value) against the real API and DB, reads them back
-// raw and resolved, and checks that what the pages must reject is rejected.
+// System and Wireless pages produce (inherited settings null, overridden ones
+// with their value) against the real API and DB, reads them back raw and
+// resolved, and checks that what the pages must reject is rejected.
 func TestEndToEndSystemAndWirelessPutAsSentByWebUI(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {

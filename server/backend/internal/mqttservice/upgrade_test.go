@@ -125,10 +125,9 @@ func TestCloseUpgradeTaskNoOpWithoutOpenTask(t *testing.T) {
 	}
 }
 
-// A heartbeat that keeps reporting the pre-upgrade version while the device is
-// still flashing (the agent reads `fw` once at startup, so it only changes
-// after the reboot) must not resolve the open upgrade task - otherwise the
-// still-flashing device is wrongly marked "failed".
+// A heartbeat still reporting the pre-upgrade version while the device is
+// flashing (the agent reads `fw` once at startup, so it only changes after
+// the reboot) must not resolve the open upgrade task.
 func TestRecordFirmwareVersionIgnoresUnchangedVersionWhileFlashing(t *testing.T) {
 	task, _ := json.Marshal(types.AgentSystemUpgradePayload{ID: "t1", TargetVersion: "25.12.6"})
 	statusSet := false

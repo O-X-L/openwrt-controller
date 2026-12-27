@@ -1,8 +1,6 @@
-// gen renders internal/configtemplate.Cases' network/system/wireless/usteer/dropbear
-// config files to disk, one subdirectory per case - dev/test tooling for
-// scripts/dev/test_integration_device_config_templates.sh, which feeds each case's
-// files into a real OpenWRT container for `uci`-level validation. Not part
-// of the production binary (see cmd/controller).
+// gen renders internal/configtemplate.Cases' config files to disk, one dir per
+// case, for scripts/dev/test_integration_device_config_templates.sh's OpenWRT
+// `uci`-level validation. Not part of the production binary (see cmd/controller).
 //
 // Usage: go run ./test/configtemplates/gen <output-dir>
 package main

@@ -12,9 +12,8 @@ import (
 )
 
 // HandleUserDelete serves DELETE /api/users/{id} (admin-only) - removes a
-// user (their API tokens and sessions go with them via the ON DELETE CASCADE
-// constraints). The built-in admin user can never be deleted - it is the one
-// guaranteed way back in.
+// user (their API tokens and sessions go via ON DELETE CASCADE). The built-in
+// admin user can never be deleted - it's the guaranteed way back in.
 func HandleUserDelete(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

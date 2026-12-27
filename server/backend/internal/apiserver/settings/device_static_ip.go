@@ -72,8 +72,8 @@ func deviceExists(store *db.DataStore, w http.ResponseWriter, id int, what strin
 	return true
 }
 
-// HandleDeviceStaticIPsGet returns the device's own static IPs (never
-// inherited - they are device-specific).
+// HandleDeviceStaticIPsGet returns the device's own static IPs (never inherited
+// - they are device-specific).
 func HandleDeviceStaticIPsGet(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

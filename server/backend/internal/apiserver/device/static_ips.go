@@ -9,8 +9,8 @@ import (
 )
 
 // attachStaticIPs fills StaticIPs (the configured addresses, without prefix
-// length) of the given devices - one query for all of them. A failure only
-// leaves the field empty: the device itself is still worth returning.
+// length) of the given devices - one query for all. A failure only leaves the
+// field empty: the device is still worth returning.
 func attachStaticIPs(store *db.DataStore, devices []types.Device) {
 	if store.StaticIPs == nil || len(devices) == 0 {
 		return

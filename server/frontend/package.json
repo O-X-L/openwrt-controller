@@ -7,12 +7,12 @@
     "build": "vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "init-shadcn": "npx --yes shadcn-svelte@latest add -y -o button input label card badge alert table select",
+    "init-shadcn": "npx --yes shadcn-svelte@latest add -y -o button input label card badge alert table select dialog",
     "test": "node --test 'src/lib/**/*.test.ts'"
   },
   "devDependencies": {
     "@internationalized/date": "^3.12.4",
-    "@lucide/svelte": "^1.95.0",
+    "@lucide/svelte": "^1.96.0",
     "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.58.0",
     "@sveltejs/vite-plugin-svelte": "^7.0.0",

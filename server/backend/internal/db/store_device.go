@@ -72,10 +72,9 @@ func (s *DefaultDeviceStore) ListDeviceModels() ([]string, error) {
 }
 
 // ListDevicesByGroups returns every device belonging to any of groupIDs -
-// callers resolve which group IDs they mean first (a single direct group, or
-// a whole subtree via GroupStore.ListDescendantGroupIDs) - this method
-// itself stays ignorant of group-tree structure, same separation of
-// concerns as groupChainToRoot living in store_group.go rather than here.
+// callers resolve which IDs they mean first (a direct group, or a whole
+// subtree via ListDescendantGroupIDs); this method stays ignorant of the
+// group-tree structure.
 func (s *DefaultDeviceStore) ListDevicesByGroups(groupIDs []int) ([]types.Device, error) {
 	devices := []types.Device{}
 	if err := s.DB.Where("group_id IN ?", groupIDs).Order("id ASC").Find(&devices).Error; err != nil {
@@ -84,13 +83,10 @@ func (s *DefaultDeviceStore) ListDevicesByGroups(groupIDs []int) ([]types.Device
 	return devices, nil
 }
 
-// DeleteDevice removes an device and permanently revokes its
-// client-certificate in the same transaction: the revocation record
-// (types.RevokedCertificate, keyed by connect_id, checked at the TLS
-// handshake level by internal/mqttservice's VerifyPeerCertificate hook)
-// must never be written without the device actually being deleted, or vice
-// versa - a device that fails to get deleted must keep working, and a
-// device that does get deleted must never keep a live cert.
+// DeleteDevice deletes a device and permanently revokes its client-certificate
+// in the same transaction: the revocation record (types.RevokedCertificate,
+// checked at the TLS handshake by internal/mqttservice's VerifyPeerCertificate
+// hook) must never be written without the device being deleted, or vice versa.
 func (s *DefaultDeviceStore) DeleteDevice(id int) error {
 	return s.DB.Transaction(func(tx *gorm.DB) error {
 		var e types.Device
@@ -123,11 +119,9 @@ func (s *DefaultDeviceStore) IsCertRevoked(connectID string) (bool, error) {
 	return count > 0, nil
 }
 
-// UpdateDeviceHeartbeat normalizes at to UTC before storing, same reasoning
-// (and same requirement, for the exact same SQLite TEXT-comparison caveat)
-// as DefaultStatStore.AddStat's own doc comment - required here too since
-// internal/db.DefaultDeviceStore.ListStaleOnlineDevices compares this
-// column against a UTC-zoned cutoff.
+// UpdateDeviceHeartbeat normalizes at to UTC before storing - same SQLite
+// TEXT-comparison caveat as DefaultStatStore.AddStat's doc comment, needed
+// because ListStaleOnlineDevices compares this column against a UTC cutoff.
 func (s *DefaultDeviceStore) UpdateDeviceHeartbeat(connectID string, uptime int64, memRaw string, at time.Time) error {
 	res := s.DB.Model(&types.Device{}).Where("connect_id = ?", connectID).Updates(map[string]any{
 		"last_heartbeat_at":     at.UTC(),
@@ -171,11 +165,9 @@ func (s *DefaultDeviceStore) UpdateDeviceMACAddress(connectID, mac string) error
 }
 
 // UpdateDeviceModel links deviceID to a hardware model - see
-// types.Device.Model's doc comment. Keyed by the int primary key rather
-// than connect_id like UpdateDeviceHeartbeat/UpdateDeviceMACAddress: unlike
-// those (called directly off an incoming MQTT topic, which only carries
-// connect_id), this is called from mqttservice.recordHardwareModel, which
-// already has the device's int ID off the dispatching Task row.
+// types.Device.Model's doc comment. Keyed by int primary key rather than
+// connect_id: called from mqttservice.recordHardwareModel, which already has
+// the device's int ID off the dispatching Task row.
 func (s *DefaultDeviceStore) UpdateDeviceModel(deviceID int, model string) error {
 	res := s.DB.Model(&types.Device{}).Where("id = ?", deviceID).Update("model", model)
 	if res.Error != nil {
@@ -185,9 +177,8 @@ func (s *DefaultDeviceStore) UpdateDeviceModel(deviceID int, model string) error
 }
 
 // UpdateDeviceFirmwareVersion stores the OpenWrt release version deviceID
-// just reported - a non-empty value replaces the stored one (a firmware
-// upgrade changes it, so a differing value is expected and simply taken
-// over, unlike UpdateDeviceModel's single-shot link).
+// just reported - a firmware upgrade changes it, so a differing value is
+// simply taken over (unlike UpdateDeviceModel's single-shot link).
 func (s *DefaultDeviceStore) UpdateDeviceFirmwareVersion(deviceID int, version string) error {
 	res := s.DB.Model(&types.Device{}).Where("id = ?", deviceID).Update("firmware_version", version)
 	if res.Error != nil {
@@ -197,11 +188,21 @@ func (s *DefaultDeviceStore) UpdateDeviceFirmwareVersion(deviceID int, version s
 }
 
 // UpdateDeviceAgentVersion stores the controller-agent package version
-// connectID just reported via its heartbeat (the `v` field). Keyed by
-// connect_id like UpdateDeviceHeartbeat: called from mqttservice.
-// recordAgentVersion, which only writes when the value changed.
+// connectID just reported via its heartbeat (the `v` field) - keyed by
+// connect_id, called from mqttservice.recordAgentVersion.
 func (s *DefaultDeviceStore) UpdateDeviceAgentVersion(connectID, version string) error {
 	res := s.DB.Model(&types.Device{}).Where("connect_id = ?", connectID).Update("agent_version", version)
+	if res.Error != nil {
+		return res.Error
+	}
+	return checkAffected(res.RowsAffected)
+}
+
+// UpdateDeviceBootstrapVersion stores the controller-agent-bootstrap package
+// version connectID just reported via its heartbeat (the `bv` field) - keyed by
+// connect_id, called from mqttservice.recordBootstrapVersion.
+func (s *DefaultDeviceStore) UpdateDeviceBootstrapVersion(connectID, version string) error {
+	res := s.DB.Model(&types.Device{}).Where("connect_id = ?", connectID).Update("bootstrap_version", version)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -231,6 +232,20 @@ func (s *DefaultDeviceStore) ListDevicesWithStaleApkPin(expected string) ([]type
 	return devices, nil
 }
 
+// ListAgentVersions returns every non-empty controller-agent version a
+// device has reported (unordered). internal/agent's discovery job seeds its
+// repo probing from the highest, rather than walking up from the
+// ExpectedVersion floor.
+func (s *DefaultDeviceStore) ListAgentVersions() ([]string, error) {
+	versions := []string{}
+	if err := s.DB.Model(&types.Device{}).
+		Where("agent_version <> ''").
+		Pluck("agent_version", &versions).Error; err != nil {
+		return nil, err
+	}
+	return versions, nil
+}
+
 // UpdateDeviceIPAddresses replaces the addresses a device reported. Select
 // makes GORM write the column even when the list is empty.
 func (s *DefaultDeviceStore) UpdateDeviceIPAddresses(deviceID int, ips []types.DeviceIP) error {
@@ -241,8 +256,8 @@ func (s *DefaultDeviceStore) UpdateDeviceIPAddresses(deviceID int, ips []types.D
 	return checkAffected(res.RowsAffected)
 }
 
-// UpdateDeviceComment replaces the user-written comment of a device
-// (ErrNotFound if there is no such device).
+// UpdateDeviceComment replaces the user-written comment (ErrNotFound if no
+// such device).
 func (s *DefaultDeviceStore) UpdateDeviceComment(deviceID int, comment string) error {
 	res := s.DB.Model(&types.Device{}).Where("id = ?", deviceID).Update("comment", comment)
 	if res.Error != nil {
@@ -251,11 +266,21 @@ func (s *DefaultDeviceStore) UpdateDeviceComment(deviceID int, comment string) e
 	return checkAffected(res.RowsAffected)
 }
 
-// UpdateDeviceGroup moves a device into another group (ErrNotFound if
-// there is no such device). The caller checks that the group exists. The
-// device's per-device overrides stay as they are: one whose VLAN the new
-// group doesn't have is ignored by the renderer and shown as "Deleted VLAN"
-// on the device page, where it can be removed.
+// UpdateDeviceName replaces the user-facing name (ErrNotFound if no such
+// device). The name also derives the device's hostname (configtemplate), so a
+// rename turns the device's config status "outdated" until its next apply.
+func (s *DefaultDeviceStore) UpdateDeviceName(deviceID int, name string) error {
+	res := s.DB.Model(&types.Device{}).Where("id = ?", deviceID).Update("name", name)
+	if res.Error != nil {
+		return res.Error
+	}
+	return checkAffected(res.RowsAffected)
+}
+
+// UpdateDeviceGroup moves a device into another group (ErrNotFound if no
+// such device). The caller checks the group exists. Per-device overrides
+// stay as they are: one whose VLAN the new group lacks is shown as
+// "Deleted VLAN" on the device page, where it can be removed.
 func (s *DefaultDeviceStore) UpdateDeviceGroup(deviceID, groupID int) error {
 	res := s.DB.Model(&types.Device{}).Where("id = ?", deviceID).Update("group_id", groupID)
 	if res.Error != nil {
@@ -264,18 +289,14 @@ func (s *DefaultDeviceStore) UpdateDeviceGroup(deviceID, groupID int) error {
 	return checkAffected(res.RowsAffected)
 }
 
-// SetDeviceOnline marks connectID online at "at" - a no-op (nil error) if
-// it's already online. See db.DeviceStore's doc comment for the full
-// contract; the transaction here is what keeps the Device row and its
-// OnlineTransition history consistent (never one without the other). at is
-// normalized to UTC before being stored - same SQLite TEXT-comparison
-// caveat as DefaultStatStore.AddStat's own doc comment: db.OnlineTransitionStore.
-// ListOnlineTransitions and stat.HandleGetOnlineHistory both compare
-// went_offline_at/came_back_online_at against UTC-zoned from/to bounds, so
-// a value stored with a non-UTC offset (e.g. a caller passing a bare
-// time.Now() on a non-UTC host) would silently never match - exactly the
-// gap that let a real end-to-end takeover/reconnect test pass on a UTC
-// host while failing on a non-UTC one.
+// SetDeviceOnline marks connectID online at at - a no-op (nil error) if
+// already online. See db.DeviceStore's doc comment for the full contract;
+// the transaction keeps the Device row and its OnlineTransition history
+// consistent (never one without the other). at is normalized to UTC before
+// storing - same SQLite TEXT-comparison caveat as DefaultStatStore.AddStat:
+// ListOnlineTransitions/stat.HandleGetOnlineHistory compare against
+// UTC-zoned bounds, so a non-UTC offset (e.g. a bare time.Now() on a
+// non-UTC host) would silently never match.
 func (s *DefaultDeviceStore) SetDeviceOnline(connectID string, at time.Time) error {
 	at = at.UTC()
 	return s.DB.Transaction(func(tx *gorm.DB) error {
@@ -305,12 +326,10 @@ func (s *DefaultDeviceStore) SetDeviceOnline(connectID string, at time.Time) err
 }
 
 // SetDeviceOffline marks connectID offline, opening a new OnlineTransition
-// row dated wentOfflineAt - a no-op (nil error) if it's already offline.
-// wentOfflineAt is caller-supplied (not time.Now() here) so
-// internal/cleanup's heartbeat-fallback job can backdate it to the
-// device's own last-known-good timestamp instead of the moment the sweep
-// noticed - see that job's doc comment. Normalized to UTC before storing -
-// see SetDeviceOnline's doc comment for why.
+// row dated wentOfflineAt - a no-op (nil error) if already offline.
+// wentOfflineAt is caller-supplied so internal/cleanup's heartbeat-fallback
+// job can backdate it to the device's last-known-good timestamp. Normalized
+// to UTC before storing - see SetDeviceOnline's doc comment for why.
 func (s *DefaultDeviceStore) SetDeviceOffline(connectID string, wentOfflineAt time.Time) error {
 	wentOfflineAt = wentOfflineAt.UTC()
 	return s.DB.Transaction(func(tx *gorm.DB) error {
@@ -333,10 +352,9 @@ func (s *DefaultDeviceStore) SetDeviceOffline(connectID string, wentOfflineAt ti
 	})
 }
 
-// ListStaleOnlineDevices returns every device still marked Online whose
-// LastHeartbeatAt predates cutoff - or, for a device that connected but has
-// never sent one yet (a real but narrow window right after connect, well
-// within any sane fallback timeout), its LastOnlineChangeAt instead.
+// ListStaleOnlineDevices returns every device still Online whose
+// LastHeartbeatAt predates cutoff - or, for one that connected but never
+// sent a heartbeat yet, its LastOnlineChangeAt instead.
 func (s *DefaultDeviceStore) ListStaleOnlineDevices(cutoff time.Time) ([]types.Device, error) {
 	devices := []types.Device{}
 	if err := s.DB.Where(

@@ -16,8 +16,8 @@ type groupRequest struct {
 
 // HandleSetGroup serves PUT /api/devices/{id}/group: moves the device into
 // another group and answers with the device. Only the server-side record
-// changes - the device gets the new group's settings with its next apply
-// (its config status turns "outdated" if they differ).
+// changes - the device gets the new group's settings on its next apply (its
+// config status turns "outdated" if they differ).
 func HandleSetGroup(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

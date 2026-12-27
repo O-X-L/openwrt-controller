@@ -2,8 +2,7 @@
 	import type { Snippet } from 'svelte';
 	import { Label } from '$shadcn/components/ui/label';
 
-	// One inheritable setting: not overridden it shows what it resolves to,
-	// overridden it shows the editor (the children).
+	// One inheritable setting: inherited shows the resolved value, overridden shows the editor.
 	let {
 		id,
 		label,

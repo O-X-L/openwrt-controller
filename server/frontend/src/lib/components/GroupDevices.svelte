@@ -1,45 +1,25 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { TriangleAlert } from '@lucide/svelte';
 	import * as Table from '$shadcn/components/ui/table';
 	import { Input } from '$shadcn/components/ui/input';
 	import MeterBar from '$lib/components/MeterBar.svelte';
 	import OnlineBadge from '$lib/components/OnlineBadge.svelte';
-	import { api } from '$lib/api';
-	import { describeFailure } from '$lib/http';
+	import { dashboard } from '$lib/dashboard.svelte';
 	import { clock } from '$lib/clock.svelte';
 	import { matchesSearch } from '$lib/filter';
 	import { formatTimestamp } from '$lib/format';
-	import { deviceMetric, severity, sortRows, type GroupDeviceRow, type MetricKey, type SortDir, type SortKey } from '$lib/groupDevices';
-	import { startPolling } from '$lib/poll';
+	import { deviceMetric, severity, sortRows, type MetricKey, type SortDir, type SortKey } from '$lib/groupDevices';
 	import { formatPercent } from '$lib/stats';
 	import type { Group } from '$lib/types';
 
-	let { groupId }: { groupId: number } = $props();
+	let { groupId, groups }: { groupId: number; groups: Group[] } = $props();
 
-	const REFRESH_MS = 30_000;
-
-	let rows = $state<GroupDeviceRow[]>([]);
-	let groups = $state<Group[]>([]);
-	let loaded = $state(false);
-	let error = $state('');
+	// The shared dashboard data (fetched by GroupStats), guarded to this group.
+	const rows = $derived(dashboard.data?.group_id === groupId ? dashboard.data.devices : []);
 
 	let search = $state('');
 	let sortKey = $state<SortKey>('name');
 	let sortDir = $state<SortDir>('asc');
-
-	async function load() {
-		try {
-			const res = await api.get<{ devices: GroupDeviceRow[] }>(`/api/stats_group/${groupId}/devices`);
-			rows = res.devices;
-			error = '';
-			if (groups.length === 0) groups = await api.get<Group[]>('/api/groups').catch(() => []);
-		} catch (err) {
-			error = `Failed to load the devices: ${describeFailure(err)}`;
-		} finally {
-			loaded = true;
-		}
-	}
 
 	const groupName = (id: number) => groups.find((g) => g.id === id)?.pretty_name ?? `#${id}`;
 	// the sub-groups' devices are included, so say where each one lives - but only when there is more than one group
@@ -70,11 +50,6 @@
 		{ key: 'flash', label: 'Flash' },
 		{ key: 'tmp', label: '/tmp' }
 	];
-
-	onMount(() => {
-		load();
-		return startPolling(load, REFRESH_MS);
-	});
 </script>
 
 {#snippet sortHead(key: SortKey, label: string)}
@@ -89,13 +64,15 @@
 <div class="flex flex-col gap-3">
 	<Input class="w-64" type="search" bind:value={search} placeholder="Search name, model, group…" aria-label="Search devices" />
 
-	{#if error}
-		<p class="text-sm text-destructive">{error}</p>
-	{:else if loaded && rows.length === 0}
+	{#if dashboard.error}
+		<p class="text-sm text-destructive">{dashboard.error}</p>
+	{:else if dashboard.data?.group_id !== groupId}
+		<!-- not loaded for this group yet; the charts show their own loading state -->
+	{:else if rows.length === 0}
 		<p class="text-sm text-muted-foreground">No devices in this group yet.</p>
-	{:else if loaded && visible.length === 0}
+	{:else if visible.length === 0}
 		<p class="text-sm text-muted-foreground">No devices match the search.</p>
-	{:else if loaded}
+	{:else}
 		<Table.Root>
 			<Table.Header>
 				<Table.Row>

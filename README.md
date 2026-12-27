@@ -20,6 +20,7 @@
 [![Device TLS integration tests](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-tls.yml/badge.svg?branch=latest)](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-tls.yml)
 [![Device APK-Repository-Update integration tests](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-update-repo.yml/badge.svg?branch=latest)](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-update-repo.yml)
 [![Device Firmware-Upgrade integration tests](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-upgrade.yml/badge.svg?branch=latest)](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-upgrade.yml)
+[![Device Package-Upgrade integration tests](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-package-upgrade.yml/badge.svg?branch=latest)](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-device-package-upgrade.yml)
 [![Frontend E2E integration tests](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-frontend-e2e.yml/badge.svg?branch=latest)](https://github.com/O-X-L/openwrt-controller/actions/workflows/test-integration-frontend-e2e.yml)
 
 ## Intro
@@ -66,6 +67,7 @@ See: [openwrt-controller.oxl.app](https://openwrt-controller.oxl.app)
 - [x] Support for OpenWRT network-config formats: default, DSA, swconfig
   - [x] Support to configure devices as Wireless-AccessPoints
   - [ ] Support to configure devices as Switches and Routers/Network-Firewalls
+  - [ ] Support to configure devices with Wireless-Bridge/-Uplink aka as "Mesh"
 - [ ] Actively detecting config-drift of devices
 - [ ] Ability to configure the device firewall ruleset
 - [ ] Ability to control services running on devices

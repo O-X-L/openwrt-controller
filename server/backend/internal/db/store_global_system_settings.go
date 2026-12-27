@@ -27,25 +27,20 @@ func (s *DefaultGlobalSystemSettingsStore) GetGlobalSystemSettings() (types.Glob
 	return gs, nil
 }
 
-// globalSystemSettingsIsEmpty reports whether fields overrides nothing at
-// all - mirrors systemSettingsIsEmpty (DeviceSystemSettings): the "delete
-// the row outright" case in UpsertGlobalSystemSettings, since a row with
-// every field nil carries no information a missing row doesn't already.
+// globalSystemSettingsIsEmpty reports whether fields overrides nothing -
+// the "delete the row outright" case in UpsertGlobalSystemSettings.
 func globalSystemSettingsIsEmpty(f types.GlobalSystemSettings) bool {
 	return f.DeviceOnboardingPassphrase == nil && f.DeviceControllerEndpoint == nil && f.DeviceControllerPort == nil &&
 		f.RepoMirror == nil && f.RepoURL == nil && f.RepoCAFile == nil && f.RepoSigningPubkeyB64 == nil
 }
 
-// UpsertGlobalSystemSettings is a full-replace, not a partial patch - an
-// omitted field reverts to nil (fall back to the env var), never keeps
-// whatever it was before - matching every other settings kind's
-// UpsertXSettings. id is always globalSystemSettingsID, never taken from
-// fields.
+// UpsertGlobalSystemSettings is a full-replace, not a partial patch: an
+// omitted field reverts to nil (fall back to the env var), never its
+// previous value. id is always globalSystemSettingsID.
 //
-// Explicitly branches Create/Update (rather than a single gorm.Save) since
-// Save on a struct with a non-zero primary key always issues an UPDATE,
-// never an INSERT - it would silently affect zero rows instead of creating
-// one the first time this is called before any row exists.
+// Branches Create/Update rather than a single gorm.Save, since Save on a
+// struct with a non-zero primary key always issues an UPDATE, never an
+// INSERT - it would silently affect zero rows the first time.
 func (s *DefaultGlobalSystemSettingsStore) UpsertGlobalSystemSettings(fields types.GlobalSystemSettings) (types.GlobalSystemSettings, error) {
 	if globalSystemSettingsIsEmpty(fields) {
 		if err := s.DeleteGlobalSystemSettings(); err != nil {
@@ -81,22 +76,14 @@ func (s *DefaultGlobalSystemSettingsStore) DeleteGlobalSystemSettings() error {
 }
 
 // ResolveEffectiveGlobalSystemSettings resolves every field: the env var
-// wins whenever the operator actually configured it (config.
-// IsDeviceControllerEndpointSetViaEnv/PortSetViaEnv/
-// IsDeviceOnboardingPassphraseSetViaEnv - deliberately distinct from
-// "GetDeviceControllerEndpoint/Port returned a non-empty value", since
-// those always return *something*, a hardcoded default included); only
-// when the env var isn't actually set does a DB override apply
-// (GetGlobalSystemSettings returning ErrNotFound is treated exactly like an
-// all-nil row, not an error - there need not be a row at all); failing
-// both, the hardcoded default (config.GetDeviceControllerEndpoint/Port's
-// own fallback) applies. This is the reverse of every other settings
-// kind's own env-var fallback (env overrides DB here, not the other way
-// around) - deliberate: an env var is deployment-level configuration the
-// operator controls directly, so it should never be silently shadowed by a
+// wins whenever the operator actually set it (config.Is*SetViaEnv - distinct
+// from the Get* value, which always returns a hardcoded default too); only
+// when the env var isn't set does a DB override apply (ErrNotFound treated
+// as an all-nil row); failing both, the hardcoded default. Deliberately the
+// reverse of other settings kinds' env fallback - an env var is deployment
+// config the operator controls directly, so it's never shadowed by a
 // leftover WebUI-set DB override (see settings.HandleGlobalSystemGet's
-// `*_env_set` fields, which lock the WebUI's own inputs read-only for
-// exactly this reason).
+// `*_env_set` fields).
 func (s *DefaultGlobalSystemSettingsStore) ResolveEffectiveGlobalSystemSettings() (types.EffectiveGlobalSystemSettings, error) {
 	gs, err := s.GetGlobalSystemSettings()
 	if err != nil && !errors.Is(err, ErrNotFound) {

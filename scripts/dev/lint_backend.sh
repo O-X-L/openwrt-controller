@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # Runs `go vet ./...` for the backend inside a throwaway golang container - no
-# local Go toolchain needed, only a container engine. Same image tag as
-# server/backend/Dockerfile's own build stage, for consistency.
+# local Go toolchain needed. Same image tag as server/backend/Dockerfile's build stage.
 #
-# GOCACHE/GOMODCACHE are redirected into a bind-mounted, gitignored directory
-# under server/backend/ so the build/module cache persists across runs (a
-# `--user`-run container's default HOME has no writable cache location of its
-# own otherwise) - mirroring scripts/dev/test_unit_backend.sh.
+# GOCACHE/GOMODCACHE are redirected into a bind-mounted, gitignored dir under
+# server/backend/ so the cache persists across runs (a `--user`-run container's
+# default HOME has no writable cache location) - mirrors scripts/dev/test_unit_backend.sh.
 
 set -euo pipefail
 

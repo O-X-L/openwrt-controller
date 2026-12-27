@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Unit tests for client/.../controller-agent-mqtt.lua (CHANGELOG.md v0.0.43) under Lua 5.4 - the
-# interpreter lua-eco runs on (same as the agent itself, which runs under `eco` in
-# scripts/dev/test_unit_client_service.sh). lua-eco is replaced by a fake with virtual time, so this
-# needs nothing but plain Lua; the real lua-eco 3.x/4.x behavior is covered by
+# Unit tests for client/.../controller-agent-mqtt.lua (CHANGELOG.md v0.0.43) under Lua 5.4 -
+# the interpreter lua-eco runs on (same as the agent itself, which runs under `eco` in
+# scripts/dev/test_unit_client_service.sh). lua-eco is replaced by a fake with virtual time,
+# so this needs nothing but plain Lua; the real lua-eco 3.x/4.x behavior is covered by
 # scripts/dev/test_integration_device_network.sh and scripts/dev/test_integration_device_tls.sh.
 
 set -euo pipefail

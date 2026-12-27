@@ -185,10 +185,10 @@ net_prepare_release_image() { # <release>
 # Simulated agent
 # ---------------------------------------------------------------------------
 #
-# The container is started with an explicit file-based log driver (net_start_sim): podman's default,
-# journald, cannot be read on some hosts ("initial journal cursor: failed to get cursor"), and a
-# failing `logs` used to look like an agent that never connected. If it fails anyway, that is said once
-# (a flag file - this runs in $(...) subshells) and the error text is NOT returned as if it were log.
+# The container starts with an explicit file-based log driver (net_start_sim): podman's default
+# (journald) can't be read on some hosts ("initial journal cursor: failed to get cursor"), so a
+# failing `logs` looked like an agent that never connected. If it fails anyway, that's said once
+# (a flag file - this runs in $(...) subshells) and the error text is NOT returned as log.
 net_sim_log() {
   local out rc=0
   out="$("$CONTAINER_ENGINE" logs "$SIM_NAME" 2>&1)" || rc=$?
@@ -269,16 +269,14 @@ net_last_step() {
 
 # net_run_parallel <script> <needs-controller 0|1> <release>...
 #
-# Runs <script> once per release, all at the same time, each as its own process with its own temp
-# dir, ports (the base ports + 10 per release), controller, device and containers - releases never
-# share state, so they can overlap safely. The controller is compiled ONCE here and handed to every
-# run. Output is buffered per release and printed when that release finishes; meanwhile a status line
-# per unfinished release (its latest step) is printed every NET_PROGRESS_SECONDS (default 30) - a run
-# takes minutes, and that much silence is indistinguishable from a hang. The exit status is
-# non-zero if any release failed. Never returns.
+# Runs <script> once per release, in parallel - each as its own process with its own temp dir,
+# ports (base + 10/release), controller, device and containers (no shared state). The controller is
+# compiled ONCE and handed to every run. Output is buffered per release and printed when it finishes;
+# meanwhile a status line per unfinished release is printed every NET_PROGRESS_SECONDS (default 30) -
+# minutes of silence is indistinguishable from a hang. Non-zero exit if any release failed. Never returns.
 #
-# Call it from a script that was started without NET_CHILD set, when PARALLEL != 0 and there is more
-# than one release:   net_dispatch_parallel "$SELF" 1 $RELEASES
+# Call from a script started without NET_CHILD, when PARALLEL != 0 and >1 release:
+#   net_dispatch_parallel "$SELF" 1 $RELEASES
 # ---------------------------------------------------------------------------
 net_run_parallel() {
   local script="$1" needs_controller="$2"; shift 2

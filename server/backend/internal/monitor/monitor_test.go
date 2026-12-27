@@ -19,15 +19,21 @@ func TestBuildTasksUsesConfiguredInterval(t *testing.T) {
 		t.Fatalf("expected at least one task")
 	}
 	wifiInterval := time.Duration(config.GetMonitorWirelessIntervalSeconds()) * time.Second
+	pkgInterval := time.Duration(config.GetInstalledPackagesIntervalSeconds()) * time.Second
 	for _, task := range tasks {
-		if task.Type == TypeWifiClients {
+		switch task.Type {
+		case TypeWifiClients:
 			if task.Interval != wifiInterval {
 				t.Errorf("wifi-clients must use its own %v interval, got %v", wifiInterval, task.Interval)
 			}
-			continue
-		}
-		if task.Interval != 5*time.Second {
-			t.Errorf("expected task %q to use the configured 5s interval, got %v", task.Type, task.Interval)
+		case TypeInstalledPackages:
+			if task.Interval != pkgInterval {
+				t.Errorf("installed-packages must use its own %v interval, got %v", pkgInterval, task.Interval)
+			}
+		default:
+			if task.Interval != 5*time.Second {
+				t.Errorf("expected task %q to use the configured 5s interval, got %v", task.Type, task.Interval)
+			}
 		}
 	}
 }
@@ -35,15 +41,21 @@ func TestBuildTasksUsesConfiguredInterval(t *testing.T) {
 func TestBuildTasksDefaultsTo60Seconds(t *testing.T) {
 	tasks := buildTasks()
 	wifiInterval := time.Duration(config.GetMonitorWirelessIntervalSeconds()) * time.Second
+	pkgInterval := time.Duration(config.GetInstalledPackagesIntervalSeconds()) * time.Second
 	for _, task := range tasks {
-		if task.Type == TypeWifiClients {
+		switch task.Type {
+		case TypeWifiClients:
 			if task.Interval != wifiInterval {
 				t.Errorf("wifi-clients must default to %v, got %v", wifiInterval, task.Interval)
 			}
-			continue
-		}
-		if task.Interval != 60*time.Second {
-			t.Errorf("expected task %q to default to 60s, got %v", task.Type, task.Interval)
+		case TypeInstalledPackages:
+			if task.Interval != pkgInterval {
+				t.Errorf("installed-packages must default to %v, got %v", pkgInterval, task.Interval)
+			}
+		default:
+			if task.Interval != 60*time.Second {
+				t.Errorf("expected task %q to default to 60s, got %v", task.Type, task.Interval)
+			}
 		}
 	}
 }
@@ -56,11 +68,19 @@ func TestBuildTasksUsesConfiguredWirelessInterval(t *testing.T) {
 
 	tasks := buildTasks()
 	var wifiClients *MonitoringTask
+	pkgInterval := time.Duration(config.GetInstalledPackagesIntervalSeconds()) * time.Second
 	for i := range tasks {
-		if tasks[i].Type == TypeWifiClients {
+		switch tasks[i].Type {
+		case TypeWifiClients:
 			wifiClients = &tasks[i]
-		} else if tasks[i].Interval != 60*time.Second {
-			t.Errorf("expected task %q to keep the shared 60s interval, got %v", tasks[i].Type, tasks[i].Interval)
+		case TypeInstalledPackages:
+			if tasks[i].Interval != pkgInterval {
+				t.Errorf("expected installed-packages to use its own %v interval, got %v", pkgInterval, tasks[i].Interval)
+			}
+		default:
+			if tasks[i].Interval != 60*time.Second {
+				t.Errorf("expected task %q to keep the shared 60s interval, got %v", tasks[i].Type, tasks[i].Interval)
+			}
 		}
 	}
 	if wifiClients == nil {

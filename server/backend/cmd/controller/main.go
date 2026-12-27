@@ -12,28 +12,17 @@ import (
 	"controller/internal/version"
 )
 
-// main runs the whole OpenWRT Controller server-side stack - the public
-// HTTP API, the embedded MQTT broker and the background jobs - as a single
-// process/binary. There is no internal HTTP hop between them anymore (see
-// CHANGELOG): the API's task/config handlers hand a payload straight to the
-// broker in-process via mqttservice.LocalPublisher.
-//
-// main itself stays tiny: it installs the process-wide JSON log handler,
-// wires signal handling, and delegates to run. Every startup step lives in
-// the sibling files (database.go, pki.go, services.go), each returning an
-// error whose message is actionable enough to print and exit on - the
-// distinction between the specific "no user yet / bad hash" cases and a
-// generic failure is made where the failure is detected, not here.
+// main runs the whole server-side stack - HTTP API, embedded MQTT broker and background jobs - as
+// one process, with no internal HTTP hop (see CHANGELOG): the API hands payloads straight to the
+// broker via mqttservice.LocalPublisher. main stays tiny: install the JSON log handler, wire signals,
+// delegate to run; each startup step lives in a sibling file and returns an actionable error.
 func main() {
 	if hasVersionFlag(os.Args[1:]) {
 		fmt.Println(version.Version)
 		return
 	}
 
-	// Load an optional config env-file (-c/--config <path>) before any config
-	// is read, so its values become available to the whole stack. The controller
-	// reads all of its settings from the environment, so this is the CLI
-	// alternative to systemd's EnvironmentFile or shell-sourcing a file.
+	// Load an optional config env-file before any config is read, so its values reach the whole stack.
 	if err := loadEnvFileFromArgs(os.Args[1:]); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		os.Exit(1)
@@ -41,12 +30,8 @@ func main() {
 
 	printBanner()
 
-	// One JSON handler for the whole process, set as the slog default so
-	// every package's slog.Info/Warn/Error call (and the embedded MQTT
-	// broker's own internal logging, see mqttservice.NewEmbeddedBroker)
-	// emits the same structured, one-line-per-event format - a log
-	// pipeline downstream doesn't need to parse two different styles out
-	// of the same stdout stream.
+	// One JSON handler as the slog default so every package (and the broker's own logging) emits the
+	// same one-line-per-event format - downstream log pipelines parse one style.
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -58,9 +43,8 @@ func main() {
 	}
 }
 
-// printBanner writes the project banner to stdout on every normal startup -
-// a quick, human-readable identity line (name, version, license, repo) before
-// the JSON log stream takes over.
+// printBanner writes the identity banner (name, version, license, repo) before the JSON log stream
+// takes over.
 func printBanner() {
 	fmt.Println("OpenWRT Controller (Community Project)")
 	fmt.Printf(" > Version: %s\n", version.Version)
@@ -68,10 +52,7 @@ func printBanner() {
 	fmt.Println(" > Source Code: https://github.com/O-X-L/openwrt-controller, https://codeberg.org/OXL/openwrt-controller")
 }
 
-// hasVersionFlag reports whether the command line contains a -version or
-// --version flag, so starting the binary with either prints the baked-in
-// release version (controller/internal/version.Version) and exits before any
-// startup work happens.
+// hasVersionFlag reports whether args ask for the version (-v/-version/--version).
 func hasVersionFlag(args []string) bool {
 	for _, arg := range args {
 		if arg == "-v" || arg == "-version" || arg == "--version" {
@@ -81,10 +62,8 @@ func hasVersionFlag(args []string) bool {
 	return false
 }
 
-// run assembles the whole stack (store, PKI, broker, jobs, HTTP servers),
-// blocks until ctx is cancelled (SIGINT/SIGTERM), then shuts everything
-// down together under one signal - the API and repo listeners first, then
-// the scheduler, cleanup jobs and the embedded broker.
+// run assembles the whole stack, blocks until ctx is cancelled, then shuts down: API/repo listeners
+// first, then scheduler, cleanup jobs and broker.
 func run(ctx context.Context) error {
 	if err := validateRequiredEnv(); err != nil {
 		return err

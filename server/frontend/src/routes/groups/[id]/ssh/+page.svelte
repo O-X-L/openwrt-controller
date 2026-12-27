@@ -33,8 +33,7 @@
 			]);
 			group = g;
 			form = sshFormFrom(raw, eff);
-			// the effective list is this group's own while it overrides it; what it
-			// would inherit is then unknown here, so treat it as not managed
+			// While overridden, the effective list is this group's own; what it would inherit is unknown - treat as unmanaged.
 			inheritedKeys = raw.authorized_keys === null ? eff.authorized_keys : null;
 		} catch {
 			loadError = 'Failed to load settings - is the controller reachable?';

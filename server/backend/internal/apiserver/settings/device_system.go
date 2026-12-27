@@ -29,15 +29,15 @@ type SystemPutRequest struct {
 	LogLevelKernel *int `json:"log_level_kernel" validate:"omitempty,min=1,max=8"`
 	LogLevelCron   *int `json:"log_level_cron" validate:"omitempty,min=4,max=9"`
 
-	// Timeservers nil (the JSON key omitted) means "inherit"; a
-	// present-but-empty "timeservers": [] means "none here, don't inherit
-	// any either." See db.DeviceSystemSettingsStore.UpsertSystemSettings.
+	// Timeservers nil (the JSON key omitted) means "inherit"; a present-but-empty
+	// "timeservers": [] means "none here, don't inherit any either." See
+	// db.DeviceSystemSettingsStore.UpsertSystemSettings.
 	Timeservers []string `json:"timeservers" validate:"omitempty,dive,hostname_rfc1123"`
 }
 
 // HandleDeviceSystemGet returns a group's own raw system-settings overrides -
-// see settings.HandleGeneralGet's doc comment for why a group with none yet gets
-// a synthesized all-nil object instead of a 404.
+// see settings.HandleGeneralGet's doc comment for why a group with none gets a
+// synthesized all-nil object instead of a 404.
 func HandleDeviceSystemGet(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

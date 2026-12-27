@@ -5,10 +5,9 @@ import { ApiError, parseJsonBody } from './http';
 export { ApiError };
 
 /**
- * Every page's data-fetching goes through this - one place to change if
- * the auth scheme evolves. Always sends cookies (the "sid" session), and
- * adds the CSRF header on any non-GET request (required by
- * apiserver.AuthMiddleware for session-cookie auth - see its doc comment).
+ * Every page's data-fetching goes through this. Always sends cookies (the
+ * "sid" session) and adds the CSRF header on non-GET requests (required by
+ * apiserver.AuthMiddleware for session-cookie auth).
  */
 export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 	const method = (init.method ?? 'GET').toUpperCase();

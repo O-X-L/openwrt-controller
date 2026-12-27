@@ -18,9 +18,8 @@
 
 	let loadError = $state('');
 
-	// The repo fields follow the same "blank means fall back to the env var /
-	// default" convention as the general tab's endpoint/port: an explicit
-	// blank is sent as null so the backend clears any stored override.
+	// Same "blank = fall back to env var/default" convention as the general tab;
+	// an explicit blank is sent as null to clear any stored override.
 	let mirror = $state('');
 	let repoUrl = $state('');
 	let repoCaFile = $state('');
@@ -30,21 +29,17 @@
 	let saveError = $state('');
 	let saveOk = $state(false);
 
-	// The mirror dropdown's options come from the backend (single source of
-	// truth for which public mirrors exist).
+	// Mirror options come from the backend (source of truth for which mirrors exist).
 	const mirrorOptions = $derived(
 		(settings?.repo_mirror_options ?? ['github', 'codeberg', 'oxl.app']).map((value) => ({ value, label: value }))
 	);
 
-	// An internal repository (a configured OWC_REPO_URL - via env var or DB
-	// override) supersedes the public mirror entirely, so the mirror dropdown
-	// is greyed out while one is set.
+	// An internal repo (OWC_REPO_URL) supersedes the mirror, so the dropdown is greyed out while one is set.
 	const internalRepoConfigured = $derived(
 		Boolean(settings && (settings.repo_url_env_set || (settings.repo_url != null && settings.repo_url.trim() !== '')))
 	);
 
-	// The "apk-repository" tab is admin-only; send a non-admin to the API-keys
-	// tab (the one every user can access).
+	// Admin-only; send non-admins to the API-keys tab.
 	$effect(() => {
 		if (authState.user && !authState.isAdmin) {
 			goto('/settings/api-keys');
@@ -59,9 +54,7 @@
 			loadError = 'Failed to load settings - is the controller reachable?';
 			return;
 		}
-		// A field the operator already configured via env var is locked
-		// read-only below - display its actual (effective) value instead of
-		// the raw DB override, same as the general tab.
+		// Env-var-locked fields are read-only; show the effective value, as in the general tab.
 		mirror = current.repo_mirror_env_set ? current.effective_repo_mirror : (current.repo_mirror ?? current.effective_repo_mirror);
 		repoUrl = current.repo_url_env_set ? current.effective_repo_url : (current.repo_url ?? '');
 		repoCaFile = current.repo_ca_file_env_set ? current.effective_repo_ca_file : (current.repo_ca_file ?? '');
@@ -78,12 +71,9 @@
 		try {
 			const current = globalSystemSettingsState.response;
 			const payload: Record<string, unknown> = {};
-			// A field locked read-only by its env var is never written back
-			// (see the general tab's rationale). The mirror is likewise left
-			// untouched while an internal repository URL makes it irrelevant.
-			// Everything else is sent as a value, or null when blank (= clear
-			// the override and fall back to the env var / public-repository
-			// default).
+			// Env-var-locked fields are never written back (see the general tab).
+			// The mirror is left untouched while an internal repo makes it
+			// irrelevant. Everything else: a value, or null when blank (= clear).
 			if (!current?.repo_mirror_env_set && !internalRepoConfigured) {
 				payload.repo_mirror = mirror || null;
 			}

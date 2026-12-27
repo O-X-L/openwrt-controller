@@ -11,10 +11,10 @@ import (
 	"controller/internal/types"
 )
 
-// HandleGeneralGet returns a group's own raw settings overrides - never a 404 for
-// "no overrides set" (that's an expected steady state, not a missing
-// resource): a group that exists but has no GeneralSettings row gets a
-// synthesized all-nil object back instead.
+// HandleGeneralGet returns a group's own raw settings overrides - never a 404
+// for "no overrides set" (an expected steady state, not a missing resource): a
+// group that exists but has no GeneralSettings row gets a synthesized all-nil
+// object back instead.
 func HandleGeneralGet(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

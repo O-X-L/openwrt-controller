@@ -24,6 +24,8 @@
 	let error = $state('');
 	let sending = $state(false);
 	let root: HTMLDivElement | undefined = $state();
+	let popupTop = $state(0);
+	let popupRight = $state(0);
 
 	const tooltip = $derived(
 		disabled
@@ -39,6 +41,11 @@
 		error = '';
 		loading = true;
 		open = true;
+		// Position the popup in fixed coordinates so the device table's
+		// overflow-x-auto container doesn't clip it (absolute positioning would).
+		const rect = root?.getBoundingClientRect();
+		popupTop = rect ? rect.bottom + 4 : 0;
+		popupRight = rect ? window.innerWidth - rect.right : 0;
 		try {
 			const res = await api.get<{ latest_stable: string; images: FirmwareImage[] }>(
 				`/api/firmware-images/available/${encodeURIComponent(device.model ?? '')}`
@@ -82,17 +89,22 @@
 	function onKeydown(e: KeyboardEvent) {
 		if (e.key === 'Escape') open = false;
 	}
+
+	function onWindowScroll() {
+		if (open) open = false;
+	}
 </script>
 
-<svelte:window onclick={onWindowClick} onkeydown={onKeydown} />
+<svelte:window onclick={onWindowClick} onkeydown={onKeydown} onscroll={onWindowScroll} onresize={onWindowScroll} />
 
 <div class="relative" bind:this={root} title={tooltip}>
 	<Button variant="outline" {size} onclick={toggle} disabled={disabled || sending}>
-		{sending ? 'Sending…' : 'Upgrade'}
+		{sending ? 'Sending…' : 'FW Upgrade'}
 	</Button>
 	{#if open}
 		<div
-			class="absolute right-0 z-20 mt-1 flex max-h-64 min-w-64 flex-col gap-0.5 overflow-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+			class="fixed z-20 flex max-h-64 min-w-64 flex-col gap-0.5 overflow-auto rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md"
+			style="top: {popupTop}px; right: {popupRight}px"
 		>
 			{#if loading}
 				<span class="px-1 text-xs text-muted-foreground">Loading…</span>

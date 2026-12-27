@@ -22,6 +22,8 @@ local TASK_DIR = "/etc/controller-agent/tasks/"
 local BACKUP_DIR = "/etc/controller-agent/config_backup/"
 local STAGING_DIR = "/etc/controller-agent/staging/"
 local VERSION_FILE = "/usr/lib/controller-agent/version"
+local BOOTSTRAP_VERSION_FILE = "/usr/lib/controller-agent-bootstrap/version"
+local BOOTSTRAP_SCRIPT = "/usr/sbin/controller-agent-bootstrap.sh"
 local COMMAND_TIMEOUT_SEC = 1800
 local CONFIG_LOCK_DIR = "/tmp/agent_config_lock"
 local CONFIG_LOCK_TIMEOUT_MIN = 60
@@ -60,6 +62,7 @@ local command_timeout_sec = COMMAND_TIMEOUT_SEC
 local debug_logging = false
 local package_version
 local firmware_version
+local bootstrap_version
 
 local function configure_gc()
     collectgarbage("incremental", GC_PAUSE, GC_STEPMUL)
@@ -654,11 +657,11 @@ local function publish_upgrade_event(task_id, event, result, err)
 end
 
 local function stop_ram_heavy_services()
-    shell("/etc/init.d/uhttpd stop 2>/dev/null; wifi down 2>/dev/null")
+    shell(BOOTSTRAP_SCRIPT .. " free-ram")
 end
 
 local function restore_ram_heavy_services()
-    shell("wifi up 2>/dev/null; /etc/init.d/uhttpd start 2>/dev/null")
+    shell(BOOTSTRAP_SCRIPT .. " restore-ram")
 end
 
 local function parse_df_available_kb(out)
@@ -739,6 +742,8 @@ local function handle_system_upgrade(payload_str)
 
     stop_ram_heavy_services()
     services_stopped = true
+
+    shell("apk update >/dev/null 2>&1 && apk upgrade controller-agent-bootstrap >/dev/null 2>&1")
 
     local enough_ram, msg = has_enough_free_ram_for_firmware_image(data.size_bytes)
     if not enough_ram then
@@ -1023,6 +1028,7 @@ local function heartbeat_payload()
         uptime = sysinfo.uptime,
         mem = sysinfo.mem,
         v = package_version,
+        bv = bootstrap_version,
         fw = firmware_version,
         mem_rss_anon_kb = read_rss_anon_kb(),
         mem_lua_kb = math.floor(collectgarbage("count") + 0.5),
@@ -1086,6 +1092,7 @@ if select("#", ...) ~= 0 then
         _set_full_gc_for_testing = function(fn) full_gc = fn end,
         _set_debug_for_testing = function(on) debug_logging = on end,
         _set_version_for_testing = function(v) package_version = v end,
+        _set_bootstrap_version_for_testing = function(v) bootstrap_version = v end,
         MAX_CONCURRENT_GENERIC_TASKS = MAX_CONCURRENT_GENERIC_TASKS,
         LIMITS = LIMITS,
         read_mem_available_kb = read_mem_available_kb,
@@ -1123,6 +1130,7 @@ local function startup()
     local connect_key = x:get("controller-agent", "main", "connect_key")
     debug_logging = x:get("controller-agent", "main", "debug") == "1"
     package_version = read_package_version(VERSION_FILE)
+    bootstrap_version = read_package_version(BOOTSTRAP_VERSION_FILE)
     local configured_output_limit = tonumber((x:get("controller-agent", "main", "max_output_bytes")))
     if configured_output_limit and configured_output_limit > 0 then
         configured_max_output = math.tointeger(configured_output_limit)

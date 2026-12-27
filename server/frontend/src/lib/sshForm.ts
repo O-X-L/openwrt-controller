@@ -1,6 +1,4 @@
-// The group's SSH (dropbear) settings as a form, in systemForm's shape: every
-// setting is either inherited (shown as what it resolves to) or overridden
-// here. Pure - unit-tested.
+// SSH (dropbear) settings as a form: inherited (shown resolved) or overridden. Pure - unit-tested.
 
 import type { Ovr } from './systemForm.ts';
 import type { EffectiveSSHSettings, SSHSettings } from './types.ts';

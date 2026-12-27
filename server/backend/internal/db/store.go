@@ -26,15 +26,15 @@ type DataStore struct {
 	WifiClient           WifiClientStore
 	WifiSSIDStat         WifiSSIDStatStore
 	FirmwareImage        FirmwareImageStore
+	AgentRelease         AgentReleaseStore
+	Packages             DevicePackageStore
 }
 
 // AuthStore backs the DB-backed user + API-token + session auth system
 // (internal/apiserver/auth, apiserver.AuthMiddleware) - see Roadmap.md's
-// D12 and F2/F3. The user-* methods back the admin-only user-management API;
-// HasAnyUser/CreateUser exist for the startup seeding path (db's
-// seedInitialAdminPassword) - a fresh DB has no "admin" User row until that
-// runs, and startup fails fast rather than proceeding without one (see
-// seedInitialAdminPassword's own doc comment).
+// D12/F2-F3. HasAnyUser/CreateUser exist for the startup seeding path
+// (seedInitialAdminPassword): a fresh DB has no admin User row until that
+// runs, and startup fails fast rather than proceeding without one.
 type AuthStore interface {
 	CreateUser(username, passwordHash, role string) (types.User, error)
 	GetUser(id int) (types.User, error)
@@ -74,33 +74,31 @@ type DeviceStore interface {
 	UpdateDeviceModel(deviceID int, model string) error
 	UpdateDeviceFirmwareVersion(deviceID int, version string) error
 	UpdateDeviceAgentVersion(connectID, version string) error
+	UpdateDeviceBootstrapVersion(connectID, version string) error
 	UpdateDeviceApkPinVersion(deviceID int, compat string) error
 	ListDevicesWithStaleApkPin(expected string) ([]types.Device, error)
+	// ListAgentVersions returns every non-empty agent version a device has
+	// reported; internal/agent's discovery job seeds its probing from the highest.
+	ListAgentVersions() ([]string, error)
 	UpdateDeviceIPAddresses(deviceID int, ips []types.DeviceIP) error
 	UpdateDeviceComment(deviceID int, comment string) error
+	UpdateDeviceName(deviceID int, name string) error
 	UpdateDeviceGroup(deviceID, groupID int) error
 
-	// SetDeviceOnline/SetDeviceOffline back Roadmap.md's B11 - see
-	// types.Device's Online/LastOnlineChangeAt doc comment for the two
-	// callers (the MQTT connect/disconnect hooks, and the heartbeat-fallback
-	// sweep). Both are idempotent: a no-op (nil error, no OnlineTransition
-	// row touched) if the device is already in the target state, so a
-	// caller never needs to check current state first. at/wentOfflineAt is
-	// caller-supplied rather than time.Now() internally so the
-	// heartbeat-fallback sweep can backdate an offline transition to the
-	// device's own LastHeartbeatAt instead of the moment the sweep noticed.
+	// SetDeviceOnline/SetDeviceOffline back Roadmap.md's B11. Both are
+	// idempotent: a no-op (nil error, no OnlineTransition row touched) if
+	// the device is already in the target state. at/wentOfflineAt is
+	// caller-supplied (not time.Now()) so the heartbeat-fallback sweep can
+	// backdate an offline transition to the device's LastHeartbeatAt.
 	SetDeviceOnline(connectID string, at time.Time) error
 	SetDeviceOffline(connectID string, wentOfflineAt time.Time) error
 
 	// ListStaleOnlineDevices returns every device still marked Online whose
-	// LastHeartbeatAt (or, if it has never sent one, LastOnlineChangeAt) is
-	// older than cutoff - internal/cleanup's online-heartbeat-fallback job's
-	// only query. Comparing against these persisted, absolute timestamps
-	// (not any live/in-memory broker state) is what makes the fallback
-	// correct across a server restart with no special-cased startup logic:
-	// a device that reconnects within the fallback timeout is never touched,
-	// and one that was already stale before the restart is caught on the
-	// very first sweep pass after it.
+	// LastHeartbeatAt (or, if never sent, LastOnlineChangeAt) is older than
+	// cutoff - internal/cleanup's online-heartbeat-fallback job's only query.
+	// Comparing persisted absolute timestamps (not live broker state) is what
+	// makes the fallback correct across a restart with no special-cased
+	// startup logic.
 	ListStaleOnlineDevices(cutoff time.Time) ([]types.Device, error)
 }
 
@@ -140,8 +138,14 @@ type StatStore interface {
 	AddStat(deviceID int, monitorType, valueJSON string, recordedAt time.Time) error
 	GetLastStats(deviceID int, monitorType string, limit int) ([]types.Stat, error)
 	GetLastStatsForDevices(deviceIDs []int, monitorType string) ([]types.Stat, error)
+	// GetLastStatsForDevicesForTypes is GetLastStatsForDevices for several
+	// monitor types in one query.
+	GetLastStatsForDevicesForTypes(deviceIDs []int, monitorTypes []string) ([]types.Stat, error)
 	GetStatsInRange(monitorType string, from, to time.Time) ([]types.Stat, error)
 	GetStatsInRangeForDevices(deviceIDs []int, monitorType string, from, to time.Time) ([]types.Stat, error)
+	// GetStatsInRangeForDevicesForTypes is GetStatsInRangeForDevices for
+	// several monitor types in one query (monitor_type IN ...).
+	GetStatsInRangeForDevicesForTypes(deviceIDs []int, monitorTypes []string, from, to time.Time) ([]types.Stat, error)
 	GetEarliestStatTime(monitorType string) (*time.Time, error)
 	DeleteStatsOlderThanForGroup(groupID int, cutoff time.Time) (int64, error)
 }
@@ -152,6 +156,9 @@ type StatRollupStore interface {
 	GetEarliestRollupBucketStart(monitorType, granularity string) (*time.Time, error)
 	GetRollupsInRange(monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
 	GetRollupsForDevicesInRange(deviceIDs []int, monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
+	// GetRollupsForDevicesInRangeForTypes is GetRollupsForDevicesInRange for
+	// several monitor types in one query (monitor_type IN ...).
+	GetRollupsForDevicesInRangeForTypes(deviceIDs []int, monitorTypes []string, granularity string, from, to time.Time) ([]types.StatRollup, error)
 	DeleteRollupsOlderThan(granularity string, cutoff time.Time) (int64, error)
 }
 
@@ -196,11 +203,10 @@ type GeneralSettingsStore interface {
 	ResolveEffectiveSettingsForDevice(deviceID int) (types.EffectiveGeneralSettings, error)
 }
 
-// GlobalSystemSettingsStore backs types.GlobalSystemSettings - a true
-// singleton (see internal/db's globalSystemSettingsID), unlike every other
-// settings store here which is keyed by group ID. No row need exist at all
-// until an operator overrides something - GetGlobalSystemSettings returns
-// ErrNotFound exactly like a per-group settings Get does in that case.
+// GlobalSystemSettingsStore backs types.GlobalSystemSettings - a singleton
+// (globalSystemSettingsID), unlike every other settings store here which is
+// keyed by group ID. No row need exist until an operator overrides
+// something; GetGlobalSystemSettings then returns ErrNotFound.
 type GlobalSystemSettingsStore interface {
 	GetGlobalSystemSettings() (types.GlobalSystemSettings, error)
 	UpsertGlobalSystemSettings(fields types.GlobalSystemSettings) (types.GlobalSystemSettings, error)
@@ -209,6 +215,23 @@ type GlobalSystemSettingsStore interface {
 	// override if set, else the corresponding env var's own fallback - see
 	// types.EffectiveGlobalSystemSettings.
 	ResolveEffectiveGlobalSystemSettings() (types.EffectiveGlobalSystemSettings, error)
+}
+
+// AgentReleaseStore backs types.AgentRelease - a singleton caching the latest
+// confirmed agent + bootstrap versions, persisted so the discovery job resumes
+// across restarts.
+type AgentReleaseStore interface {
+	GetAgentRelease() (types.AgentRelease, error)
+	UpsertAgentVersion(version string) error
+	UpsertBootstrapVersion(version string) error
+}
+
+// DevicePackageStore backs types.DevicePackage - a device's current installed
+// apk-package inventory, replaced wholesale on each report (not an append-only
+// history).
+type DevicePackageStore interface {
+	ReplaceDevicePackages(deviceID int, pkgs []types.DevicePackage) error
+	ListDevicePackages(deviceID int) ([]types.DevicePackage, error)
 }
 
 type DeviceNetworkSettingsStore interface {
@@ -259,21 +282,18 @@ type DeviceWirelessSettingsStore interface {
 }
 
 // OnlineTransitionStore backs Roadmap.md's B11 history side - one row per
-// offline period (types.OnlineTransition), written by DeviceStore.
-// SetDeviceOnline/SetDeviceOffline, read back by the device online-history
-// API (GET /api/stats_device/{id}/timeseries/online), purged by internal/cleanup's
-// online-transition-retention job.
+// offline period (types.OnlineTransition), written by
+// SetDeviceOnline/SetDeviceOffline, read back by the online-history API,
+// purged by internal/cleanup's online-transition-retention job.
 type OnlineTransitionStore interface {
-	// ListOnlineTransitions returns every transition for deviceID that
-	// overlaps [from, to) - including a still-open one (CameBackOnlineAt
-	// nil, i.e. currently offline), which by definition has no upper bound
-	// yet and so always overlaps any to.
+	// ListOnlineTransitions returns every transition for deviceID overlapping
+	// [from, to) - including a still-open one (CameBackOnlineAt nil, i.e.
+	// currently offline), which has no upper bound yet and always overlaps any to.
 	ListOnlineTransitions(deviceID int, from, to time.Time) ([]types.OnlineTransition, error)
-	// DeleteOnlineTransitionsOlderThan purges only already-closed
-	// transitions (CameBackOnlineAt set) whose CameBackOnlineAt predates
-	// cutoff - an open (still-ongoing) transition is never purged
-	// regardless of how old WentOfflineAt is, so a long-dead device doesn't
-	// silently lose its "still offline since X" record.
+	// DeleteOnlineTransitionsOlderThan purges only already-closed transitions
+	// (CameBackOnlineAt set) whose CameBackOnlineAt predates cutoff - an open
+	// transition is never purged, so a long-dead device keeps its "still
+	// offline since X" record.
 	DeleteOnlineTransitionsOlderThan(cutoff time.Time) (int64, error)
 }
 

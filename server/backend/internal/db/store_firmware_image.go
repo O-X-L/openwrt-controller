@@ -9,11 +9,10 @@ import (
 	"controller/internal/types"
 )
 
-// minFirmwareDownloadTokenLen is the floor for an issued download token. The
-// token is a capability that lets a device download an image, so a weak/shorter
-// one (e.g. a placeholder) must be rejected at creation rather than shipped.
-// util.GenerateToken(32) produces 43 base64 characters, so this only ever trips
-// on a programmer mistake.
+// minFirmwareDownloadTokenLen is the floor for an issued download token - a
+// capability that lets a device download an image, so a weak/short one must
+// be rejected at creation. util.GenerateToken(32) yields 43 chars, so this
+// only ever trips on a programmer mistake.
 const minFirmwareDownloadTokenLen = 32
 
 // FirmwareImageStore backs types.FirmwareImage and types.FirmwareDownloadToken -
@@ -52,9 +51,8 @@ func (s *DefaultFirmwareImageStore) GetFirmwareImageByID(id int) (types.Firmware
 }
 
 // GetFirmwareImageByModelVersionSource returns the first cached image for the
-// given model+version+source, or ErrNotFound - the firmware-selector fetch
-// endpoint uses it to refuse a redundant re-fetch of an already-cached official
-// release (a custom upload with the same model+version must not block it).
+// given model+version+source, or ErrNotFound - lets the firmware-selector
+// refuse a redundant re-fetch of an already-cached official release.
 func (s *DefaultFirmwareImageStore) GetFirmwareImageByModelVersionSource(model, version, source string) (types.FirmwareImage, error) {
 	var img types.FirmwareImage
 	if err := s.DB.Where("model = ? AND version = ? AND source = ?", model, version, source).First(&img).Error; err != nil {
@@ -114,10 +112,8 @@ func (s *DefaultFirmwareImageStore) GetFirmwareDownloadToken(token string) (type
 	return t, nil
 }
 
-// DeleteFirmwareDownloadToken removes a token; it fails (ErrNotFound) if the
-// token was already deleted, so a second download with the same token is
-// refused. Deletion is the single-use claim - expiry is checked by the caller
-// (it also needs to serve the file).
+// DeleteFirmwareDownloadToken removes a token, failing (ErrNotFound) if it
+// was already deleted - the single-use claim. Expiry is checked by the caller.
 func (s *DefaultFirmwareImageStore) DeleteFirmwareDownloadToken(token string) error {
 	res := s.DB.Delete(&types.FirmwareDownloadToken{}, "token = ?", token)
 	if res.Error != nil {
@@ -126,10 +122,9 @@ func (s *DefaultFirmwareImageStore) DeleteFirmwareDownloadToken(token string) er
 	return checkAffected(res.RowsAffected)
 }
 
-// DeleteExpiredFirmwareDownloadTokens purges tokens whose expiry has passed -
-// tokens are normally deleted on use, so only abandoned ones (an upgrade
-// dispatched but never downloaded) accumulate. Backs internal/cleanup's
-// firmware-download-token job.
+// DeleteExpiredFirmwareDownloadTokens purges tokens whose expiry passed -
+// normally deleted on use, so only abandoned ones accumulate. Backs
+// internal/cleanup's firmware-download-token job.
 func (s *DefaultFirmwareImageStore) DeleteExpiredFirmwareDownloadTokens(cutoff time.Time) (int64, error) {
 	res := s.DB.Where("expires_at < ?", cutoff).Delete(&types.FirmwareDownloadToken{})
 	if res.Error != nil {

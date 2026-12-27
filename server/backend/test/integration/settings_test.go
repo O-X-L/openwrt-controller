@@ -16,8 +16,8 @@ import (
 
 func intPtr(v int) *int { return &v }
 
-// putGeneralSettings PUTs a full-replace override set for one group via
-// the real HTTP API - nil fields mean "inherit" (see settings.PutRequest).
+// putGeneralSettings PUTs a full-replace override set for one group via the
+// real HTTP API - nil fields mean "inherit" (see settings.PutRequest).
 func putGeneralSettings(t *testing.T, apiURL string, groupID int, monitorIntervalSeconds, statsRetentionHours *int) types.GeneralSettings {
 	t.Helper()
 	body, _ := json.Marshal(struct {
@@ -49,10 +49,9 @@ func getResolvedSettings(t *testing.T, apiURL, kind, target string, id int) (typ
 	return effective, resp.StatusCode
 }
 
-// TestEndToEndGeneralSettingsInheritanceAndOverride proves the actual
-// point of the feature against the real HTTP API + real DB: a descendant
-// group with no override of its own inherits an ancestor's, an override on
-// the descendant itself wins, and clearing that override reverts to
+// TestEndToEndGeneralSettingsInheritanceAndOverride proves the feature against
+// the real HTTP API + real DB: a descendant with no override inherits an
+// ancestor's, an override on the descendant wins, and clearing it reverts to
 // inheriting again.
 func TestEndToEndGeneralSettingsInheritanceAndOverride(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
@@ -136,8 +135,8 @@ func TestEndToEndGeneralSettingsResolvedUnknownKindAndTarget(t *testing.T) {
 }
 
 // TestEndToEndGroupScopedStatsRetention proves internal/cleanup's
-// stats-retention job purges each group independently, using that group's
-// own resolved retention - not one shared cutoff for the whole fleet.
+// stats-retention job purges each group independently, using that group's own
+// resolved retention - not one shared cutoff for the whole fleet.
 func TestEndToEndGroupScopedStatsRetention(t *testing.T) {
 	apiURL, _, _, _, store, _, cleanupStack := setupStack(t, "sqlite")
 	defer cleanupStack()

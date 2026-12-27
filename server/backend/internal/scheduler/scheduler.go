@@ -1,20 +1,14 @@
-// Package scheduler periodically dispatches the backend's own
-// monitoring-tasks (internal/monitor.Tasks) to every onboarded device, see
-// Vision.md's "Gathering device-stats": "Backend should publish
-// monitoring-tasks (shell commands) to MQTT" and "the user should be able
-// to send generic-tasks ... so they should not be restricted to be
-// broad-/multicasts" (each dispatch below is still one task per device,
-// just looped server-side - not a real MQTT broadcast).
+// Package scheduler periodically dispatches the backend's monitoring-tasks
+// (internal/monitor.Tasks) to every onboarded device - Vision.md's "Gathering
+// device-stats": the backend publishes monitoring shell commands to MQTT, and
+// generic tasks aren't restricted to broadcasts (each dispatch is still one task
+// per device, looped server-side - not a real MQTT broadcast).
 //
-// Dispatch is organized per-group (Roadmap.md's E13) - it loops every group
-// and dispatches to that group's own direct member devices - but this is
-// still every onboarded device overall (every device belongs to exactly one
-// group) and every monitoring-task still uses the same hardcoded interval
-// for every device. Per-group interval variance
-// (types.EffectiveGeneralSettings.MonitorIntervalSeconds already exists as a
-// resolvable per-group setting, see internal/db's GeneralSettingsStore) is a
-// separate, deliberately deferred piece of work - see CHANGELOG.md v0.0.22's
-// "Known gaps" - this package doesn't consume it.
+// Dispatch is per-group (Roadmap.md E13), but every device belongs to exactly one
+// group so this still covers all of them, and every task still shares one hardcoded
+// interval. Per-group interval variance (the resolvable
+// types.EffectiveGeneralSettings.MonitorIntervalSeconds) is deliberately deferred -
+// see CHANGELOG.md v0.0.22's "Known gaps" - this package doesn't consume it.
 package scheduler
 
 import (
@@ -48,19 +42,14 @@ func New(store *db.DataStore, publisher mqttservice.Publisher) *Scheduler {
 	return &Scheduler{Store: store, Publisher: publisher, Tasks: monitor.Tasks, stop: make(chan struct{})}
 }
 
-// Start launches one ticker goroutine per configured monitoring-task and
-// returns immediately. Each task's first dispatch is staggered by
-// config.GetMonitorStaggerMs() per task index, so all tasks don't hit every
-// device at the same instant (a CPU/RAM spike on low-end devices); each
-// task's ticker starts after its own stagger, so later ticks stay offset the
-// same way. In production (cmd/controller) callers never call Stop - the
-// process exits and takes these goroutines with it, same as the embedded
-// broker/API server. Stop exists for callers with a shorter lifetime than
-// the process itself (e.g. a test that spins up a fresh Scheduler per subtest
-// against its own throwaway DB) - without it, a scheduler from an earlier
-// subtest keeps ticking against that subtest's already-closed DB connection
-// for the rest of the test binary's run, logging "sql: database is closed"
-// on every tick indefinitely.
+// Start launches one ticker goroutine per configured monitoring-task and returns
+// immediately. Each task's first dispatch is staggered by config.GetMonitorStaggerMs()
+// per index, so all tasks don't hit every device at once (a CPU/RAM spike on low-end
+// devices); later ticks stay offset the same way. Production callers never call Stop -
+// the process exit takes the goroutines with it. Stop exists for shorter-lived
+// callers (e.g. a test spinning up a fresh Scheduler per subtest); without it, an
+// earlier subtest's scheduler keeps ticking against its closed DB connection, logging
+// "sql: database is closed" forever.
 func (s *Scheduler) Start() {
 	stagger := time.Duration(config.GetMonitorStaggerMs()) * time.Millisecond
 	for i, task := range s.Tasks {
@@ -69,25 +58,20 @@ func (s *Scheduler) Start() {
 	}
 }
 
-// Stop signals every running ticker goroutine to exit and blocks until
-// they actually have. Safe to call once; a Scheduler is not meant to be
-// restarted after stopping.
+// Stop signals every ticker goroutine to exit and blocks until they have. Safe to
+// call once; a Scheduler is not meant to be restarted.
 //
-// Blocking (via the WaitGroup, not just closing stop) matters: a caller
-// that immediately tears down the Store's DB connection right after Stop
-// returns - as a test does - would otherwise race a dispatch that was
-// already in flight when Stop was called (closing the channel only stops
-// the *next* iteration; it doesn't cancel a dispatchToAllDevices call
-// that's already running).
+// Blocking (WaitGroup, not just closing stop) matters: a caller that tears down the
+// Store's DB right after Stop returns (as a test does) would race a dispatch already
+// in flight - closing the channel only stops the next iteration.
 func (s *Scheduler) Stop() {
 	close(s.stop)
 	s.wg.Wait()
 }
 
-// run waits out the task's stagger offset, then dispatches it once
-// immediately (so a freshly-started stack doesn't leave devices waiting a full
-// interval for their first stats), then again on every tick thereafter, until
-// Stop is called. A Stop arriving during the stagger returns without ever
+// run waits out the task's stagger offset, then dispatches once immediately (so a
+// fresh stack doesn't leave devices waiting a full interval for their first stats),
+// then again on every tick until Stop. A Stop during the stagger returns without
 // dispatching.
 func (s *Scheduler) run(task monitor.MonitoringTask, offset time.Duration) {
 	defer s.wg.Done()
@@ -116,11 +100,10 @@ func (s *Scheduler) run(task monitor.MonitoringTask, offset time.Duration) {
 	}
 }
 
-// runIdentity drives a task whose values never change (see
-// monitor.MonitoringTask.Refresh): once at startup to every device, then
-// every Interval only to devices still missing the value - so a freshly
-// onboarded device gets it within one interval - and to every device again
-// once per Refresh.
+// runIdentity drives a task whose values never change (monitor.MonitoringTask.Refresh):
+// once at startup to every device, then every Interval only to devices still missing
+// the value (so a freshly-onboarded device gets it within one interval), and to every
+// device again once per Refresh.
 func (s *Scheduler) runIdentity(task monitor.MonitoringTask) {
 	s.dispatch(task, false)
 
@@ -144,20 +127,16 @@ func (s *Scheduler) dispatchToAllDevices(task monitor.MonitoringTask) {
 	s.dispatch(task, false)
 }
 
-// dispatch sends task to every currently-onboarded device (with onlyMissing:
-// only those where task.Missing reports the value is still absent) as
-// an ordinary handle_generic_task message, tagging the stored task row with
-// task.Type (types.Task.MonitorType) so mqttservice.HandleTaskResponse can
-// recognize its response and parse it into a stats row.
+// dispatch sends task to every onboarded device (onlyMissing: only those where
+// task.Missing still reports the value absent) as a handle_generic_task message,
+// tagging the stored row with task.Type so mqttservice.HandleTaskResponse can parse
+// the response into a stats row.
 //
-// Organized per-group (Roadmap.md's E13): loops every group and dispatches
-// to that group's own *direct* members only - deliberately not the
-// recursive descendant-inclusive form GroupStore.ListDescendantGroupIDs also
-// supports, since every device belongs to exactly one group; summing direct
-// membership over every group already covers every device exactly once.
-// Using the recursive form per-group here would double- (or triple-, ...)
-// dispatch to any device sitting under a nested group, once per ancestor
-// level.
+// Per-group (Roadmap.md E13): loops each group's direct members only - deliberately
+// not the recursive descendant form GroupStore.ListDescendantGroupIDs supports, since
+// every device belongs to exactly one group; direct membership summed over groups
+// already covers each device once, while the recursive form would double-dispatch to
+// any device under a nested group (once per ancestor level).
 func (s *Scheduler) dispatch(task monitor.MonitoringTask, onlyMissing bool) {
 	groups, err := s.Store.Group.ListGroups()
 	if err != nil {
@@ -173,13 +152,9 @@ func (s *Scheduler) dispatch(task monitor.MonitoringTask, onlyMissing bool) {
 		}
 
 		for _, e := range devices {
-			// Skip a device that isn't actually connected right now - the
-			// embedded broker publishes fire-and-forget (QoS 0, no queuing
-			// for an offline client, Roadmap.md's E17), so dispatching to
-			// one anyway would just create a task row that sits "queued"
-			// forever with nothing ever going to correct or expire it,
-			// cluttering the WebUI's task-history table for a device that
-			// was never there to receive it in the first place.
+			// Skip a device that isn't connected: the broker publishes fire-and-forget
+			// (QoS 0, no queuing for offline clients, Roadmap.md E17), so a task to one
+			// would sit "queued" forever in the WebUI's task history.
 			if !s.Publisher.IsDeviceConnected(e.ConnectID) {
 				continue
 			}

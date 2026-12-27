@@ -15,9 +15,9 @@ import (
 )
 
 // apiRequest issues a raw HTTP request against the real running server -
-// unlike createDevice/dispatchGenericTask (which always assert success),
-// this lets callers assert on error status codes too (unknown parent,
-// max-depth exceeded, protected/non-empty group deletion, ...).
+// unlike createDevice/dispatchGenericTask (which always assert success), this
+// lets callers assert on error status codes too (unknown parent, max-depth
+// exceeded, protected/non-empty group deletion, ...).
 func apiRequest(t *testing.T, method, url string, body []byte) *http.Response {
 	t.Helper()
 	var reader io.Reader
@@ -52,9 +52,9 @@ func listGroups(t *testing.T, apiURL string) []types.Group {
 	return groups
 }
 
-// globalAndDefaultGroupIDs discovers the seeded root ("global", ParentID
-// nil) and default (IsDefault) groups' IDs via the real HTTP API - proving
-// InitDB's startup seeding actually ran against the real running stack.
+// globalAndDefaultGroupIDs discovers the seeded root ("global", ParentID nil)
+// and default (IsDefault) groups' IDs via the real HTTP API - proving InitDB's
+// startup seeding actually ran against the real running stack.
 func globalAndDefaultGroupIDs(t *testing.T, apiURL string) (globalID, defaultID int) {
 	t.Helper()
 	for _, g := range listGroups(t, apiURL) {
@@ -106,8 +106,7 @@ func createGroupExpectStatus(t *testing.T, apiURL string, parentID int, prettyNa
 }
 
 // createDeviceExpectStatus mirrors createDevice but lets callers pass an
-// explicit (or absent) group_id and assert on non-201 responses too -
-// createDevice itself always asserts 201 with no group_id support.
+// explicit (or absent) group_id and assert on non-201 responses too.
 func createDeviceExpectStatus(t *testing.T, apiURL, name string, groupID *int, wantStatus int) types.DeviceOnboarding {
 	t.Helper()
 	payload := map[string]any{"name": name}
@@ -129,10 +128,10 @@ func createDeviceExpectStatus(t *testing.T, apiURL, name string, groupID *int, w
 	return onboarding
 }
 
-// TestEndToEndDeviceOnboardingGroupAssignment proves the actual point of
-// B5's optional group_id against the real HTTP API + real DB: an omitted
-// group_id lands on the real seeded "default" group, an explicit valid one
-// is honored, and an unknown one is rejected rather than silently ignored.
+// TestEndToEndDeviceOnboardingGroupAssignment proves B5's optional group_id
+// against the real HTTP API + real DB: an omitted group_id lands on the seeded
+// "default" group, an explicit valid one is honored, and an unknown one is
+// rejected rather than silently ignored.
 func TestEndToEndDeviceOnboardingGroupAssignment(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -161,8 +160,8 @@ func TestEndToEndDeviceOnboardingGroupAssignment(t *testing.T) {
 // TestEndToEndGroupDeletionProtectionAndLifecycle proves, against the real
 // HTTP API + real DB, every DeleteGroup rule from the plan: global/default
 // are undeletable even empty; a group with child groups or member devices
-// is blocked; renaming is unaffected by any of that; and an empty,
-// non-protected leaf really can be deleted.
+// is blocked; renaming is unaffected; and an empty, non-protected leaf can
+// really be deleted.
 func TestEndToEndGroupDeletionProtectionAndLifecycle(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {

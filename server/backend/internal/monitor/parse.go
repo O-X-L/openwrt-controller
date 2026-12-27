@@ -8,6 +8,8 @@ import (
 	"net"
 	"strconv"
 	"strings"
+
+	tasks_mgmt "controller/internal/tasks/mgmt"
 )
 
 // Parse turns a finished monitoring-task's raw output into a structured JSON
@@ -30,6 +32,8 @@ func Parse(monitorType, output string) (string, error) {
 		return parseCPUCores(output)
 	case TypeIPAddresses:
 		return parseIPAddresses(output)
+	case TypeInstalledPackages:
+		return parseInstalledPackages(output)
 	case TypeWifiClients:
 		return parseWifiClients(output)
 	default:
@@ -517,5 +521,37 @@ func parseIPAddresses(output string) (string, error) {
 		return "", fmt.Errorf("monitor: unexpected ip output %q", output)
 	}
 	b, err := json.Marshal(map[string]any{"addresses": addresses})
+	return string(b), err
+}
+
+// parseInstalledPackages reads `apk list --installed | cut -d ' ' -f1` (one
+// "name-version" per line) into {"packages":[{"name","version"}]}. A package
+// name and version can both contain '-', so each line is split at the first '-'
+// immediately followed by a digit (apk versions always start with a digit).
+// Lines that don't split are skipped; output with no parseable package line (a
+// failing command) is an error, so a bad report never wipes the stored inventory.
+func parseInstalledPackages(output string) (string, error) {
+	type pkg struct {
+		Name    string `json:"name"`
+		Version string `json:"version"`
+	}
+	pkgs := []pkg{}
+	seen := false
+	for _, line := range strings.Split(output, "\n") {
+		line = strings.TrimSpace(line)
+		if line == "" {
+			continue
+		}
+		seen = true
+		name, version := tasks_mgmt.SplitPackageVersion(line)
+		if name == "" {
+			continue
+		}
+		pkgs = append(pkgs, pkg{Name: name, Version: version})
+	}
+	if seen && len(pkgs) == 0 {
+		return "", fmt.Errorf("monitor: unexpected apk list output %q", output)
+	}
+	b, err := json.Marshal(map[string]any{"packages": pkgs})
 	return string(b), err
 }

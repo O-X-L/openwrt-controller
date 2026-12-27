@@ -1,60 +1,35 @@
 #!/usr/bin/env bash
-# Builds the client apk-package fresh (scripts/build_device_package.sh) and
-# actually installs it inside a throwaway, real OpenWrt userland container -
-# the same way its functionality was manually verified before this script
-# existed. Five checks:
+# Builds the client apk-package fresh (scripts/build_device_package.sh) and actually
+# installs it in a throwaway, real OpenWrt userland container. Five checks:
 #
-#   1. Install from a local file (apk add <path>.apk) - the simplest path,
-#      e.g. copying build/pkg/ onto a device's /tmp/.
-#   2. Install via a served custom feed - the package-manager half of what
-#      a real onboarding command does (write a packages.adb URL to
-#      /etc/apk/repositories.d/, then `apk update && apk add`). build/pkg/
-#      is served locally over HTTP.
-#   3. The full onboarding flow via the built setup.sh (see
-#      internal/onboarding.BuildOnboardingCommand/SetupScriptURL and
-#      apk/setup.sh) - trust the repo key, register the feed, install
-#      the package, then parse a synthetic base64 config blob (matching
-#      internal/onboarding.BuildConfigBlob's real format) piped on stdin
-#      into it, same as a real device receives (and that `sysupgrade -l`
-#      would keep the identity + repo it wrote). Asserts the UCI config and
-#      certs it writes actually match what was piped in, not just that the
-#      package installs. Uses the real, build_device_package.sh-produced
-#      setup.sh (repo-signing pubkey already baked in) with only its
-#      REPO_APK swapped to the local test server - the pubkey trust and
-#      blob-parsing/file-layout logic under test are exactly what
-#      production runs.
-#   4. Disk-space budget (device_requirements.txt): measures the clean
-#      rootfs, re-runs the exact same onboarding flow as Check 3, measures
-#      again, and fails if the difference exceeds the documented DISK=
-#      budget - see its own comment below for why the measurement isn't
-#      just a blanket `du -sk /`.
-#   5. A failing onboarding (wrong passphrase): setup.sh must exit non-zero with
-#      a clear message and leave NOTHING configured - no certs, no connect_id
-#      in the UCI config, and the onboarding-only
-#      packages removed again (its EXIT trap runs on failure too).
+#   1. Install from a local file (apk add <path>.apk) - the simplest path.
+#   2. Install via a served custom feed - the package-manager half of a real onboarding
+#      command (write a packages.adb URL to /etc/apk/repositories.d/, `apk update && apk add`).
+#   3. The full onboarding flow via the built setup.sh (see internal/onboarding
+#      .BuildOnboardingCommand/SetupScriptURL and apk/setup.sh) - trust the repo key,
+#      register the feed, install, then parse a synthetic base64 config blob (matching
+#      internal/onboarding.BuildConfigBlob's real format) piped on stdin. Asserts the UCI
+#      config and certs it writes match what was piped in. Uses the real build's setup.sh
+#      (repo pubkey baked in) with only its REPO_APK swapped to the local test server.
+#   4. Disk-space budget (device_requirements.txt): measure the clean rootfs, re-run Check 3's
+#      flow, measure again, fail if the delta exceeds the documented DISK= budget (see its
+#      own comment below for why the measurement isn't a blanket `du -sk /`).
+#   5. A failing onboarding (wrong passphrase): setup.sh must exit non-zero clearly and leave
+#      NOTHING configured - no certs, no connect_id, onboarding-only packages removed again.
 #
-# Checks 1-3 all trust this project's own apk-repo-signing public key first
-# (see scripts/dev/generate_apk_signing_key.sh) - exactly what a real
-# onboarding command does - so all three install with NO --allow-untrusted,
-# proving the real signing setup works end-to-end, not just that install
-# is *possible* with trust disabled.
+# Checks 1-3 trust this project's apk-repo-signing pubkey first (see
+# scripts/dev/generate_apk_signing_key.sh) - exactly what a real onboarding command does - so
+# all three install with NO --allow-untrusted, proving the real signing setup works end-to-end.
 #
-# Checks 1-2 assert: the install itself succeeds (dependencies resolve),
-# every installed file is present with the expected permissions (the init
-# script and the cleanup cron script must be executable - see CHANGELOG.md for the real
-# bug this catches), the agent's lua-eco modules are installed and every
-# lua-eco/cjson dependency the package declares actually resolves and loads
-# (`eco` can require them), the test hooks were stripped from the shipped
-# agent, and the init script can actually be enabled. Check 3 additionally
-# asserts the UCI config/cert content and permissions, that the
-# onboarding-only packages are gone afterwards, and that OpenSSL was never
-# installed (the whole point of the lua-eco/mbedTLS move, CHANGELOG.md v0.0.43).
+# Checks 1-2 assert: install succeeds, every installed file present with expected permissions
+# (the init + cleanup cron scripts must be executable - see CHANGELOG.md for the real bug this
+# catches), the lua-eco modules install and load, test hooks were stripped, init enableable.
+# Check 3 additionally asserts UCI config/cert content + permissions, onboarding-only packages
+# gone, and that OpenSSL was never installed (the lua-eco/mbedTLS move, CHANGELOG.md v0.0.43).
 #
 # Usage: scripts/dev/test_client_package_install.sh [openwrt-rootfs-url]
-#   openwrt-rootfs-url is forwarded as-is to
-#   client/test/build_openwrt_rootfs_image.sh, whose own default applies
-#   when omitted - see that script for the actual URL/version-pinning
-#   rationale (kept in one place, not duplicated per caller).
+#   openwrt-rootfs-url is forwarded as-is to client/test/build_openwrt_rootfs_image.sh, whose
+#   own default applies when omitted - see that script for the URL/version-pinning rationale.
 
 set -euo pipefail
 
@@ -89,9 +64,9 @@ echo
 echo "### Building a real, current OpenWrt userland image (real repo, not the stale openwrt/rootfs Docker Hub images) ###"
 ROOTFS_IMAGE=$("${REPO_ROOT}/client/test/build_openwrt_rootfs_image.sh" "${ROOTFS_URL}")
 
-# The same install-time assertions, run for both checks below. Trusting
-# the repo-signing key is mounted in as a step here too (not baked into
-# the assertion script) since it must happen before `apk update`/`apk add`.
+# The same install-time assertions, run for both checks below. Trusting the
+# repo-signing key is mounted in here too (not baked into the assertion script)
+# since it must happen before `apk update`/`apk add`.
 VERIFY_SCRIPT='
   set -e
   apk info -e controller-agent >/dev/null || { echo "FAIL: controller-agent not installed"; exit 1; }
@@ -151,52 +126,46 @@ sleep 1
 
 echo
 echo "### Check 3: full onboarding flow via setup.sh (blob parsing, cert layout, UCI config, apk trust+install) ###"
-# The real, build_device_package.sh-produced setup.sh, used verbatim - it is
-# generic now: the repo URL / signing pubkey / compat line ride in the
-# (encrypted) config blob below, not baked into the script. The blob's
-# repo_url points at the local test server (mirrors Check 2's own local-feed
-# substitution), which is inherently untestable without DNS/TLS spoofing.
-# Everything else (pubkey trust, blob parsing, cert/config layout) is the
+# The real, build_device_package.sh-produced setup.sh, used verbatim - it's generic
+# now: the repo URL / signing pubkey / compat line ride in the (encrypted) blob below,
+# not baked into the script. The blob's repo_url points at the local test server
+# (mirrors Check 2's local-feed substitution, inherently untestable without DNS/TLS
+# spoofing). Everything else (pubkey trust, blob parsing, cert/config layout) is the
 # exact logic that ships.
 TEST_SETUP_SCRIPT=$(mktemp)
 cp "${PKG_DIR}/setup.sh" "${TEST_SETUP_SCRIPT}"
 
-# A synthetic config blob in the exact format internal/onboarding.
-# BuildConfigBlob produces, gzipped then encrypted the same way
-# internal/onboarding.BuildOnboardingCommand embeds it (gzip, then
-# AES-256/CBC, PBKDF2, base64 - the OpenSSL-CLI container format
-# internal/util.EncryptAES256OpenSSL produces). The blob is deliberately made
-# here with the host's real `openssl enc`, an implementation independent of
-# both the Go code and the device: apk/setup.sh's decrypt_config
-# (base64 -d, PBKDF2 in lua-eco, uencrypt, zcat - no OpenSSL on the device)
-# has to reverse it. See internal/onboarding/onboarding_test.go for the Go-side
-# format guarantee and scripts/dev/test_integration_device_decrypt.sh for the
-# decrypt against a blob from the real controller.
+# A synthetic config blob in the exact format internal/onboarding.BuildConfigBlob
+# produces, gzipped then encrypted the way internal/onboarding.BuildOnboardingCommand
+# embeds it (gzip, AES-256/CBC, PBKDF2, base64 - the OpenSSL-CLI container format
+# internal/util.EncryptAES256OpenSSL produces). Made here with the host's real
+# `openssl enc`, an implementation independent of both the Go code and the device:
+# apk/setup.sh's decrypt_config (base64 -d, PBKDF2 in lua-eco, uencrypt, zcat - no
+# OpenSSL on the device) has to reverse it. See internal/onboarding/onboarding_test.go
+# for the Go-side format guarantee and scripts/dev/test_integration_device_decrypt.sh
+# for the decrypt against a blob from the real controller.
 #
-# fake_pem_field <label> <byte-count> - random (not repeated-character)
-# filler of roughly a real cert/key's own size: high-entropy, so it survives
-# gzip the way real PEM content does (a repeated-character placeholder of
-# the same nominal size compresses away to almost nothing, silently
-# shrinking the actual encrypted blob back down past the bug below without
-# looking like it). The random bytes go through their own base64 pass
-# first, not embedded raw: CONFIG_BLOB below is parsed line-by-line
-# (get_field's `sed -n "s/^$1=//p"`), and raw random bytes could otherwise
-# happen to contain a literal newline, corrupting that parse.
+# fake_pem_field <label> <byte-count> - random (not repeated-character) filler of
+# roughly a real cert/key's size: high-entropy, so it survives gzip the way real PEM
+# does (a repeated-character placeholder of the same nominal size compresses away to
+# almost nothing, silently shrinking the blob back down past the bug below). The random
+# bytes go through their own base64 pass first, not raw: CONFIG_BLOB is parsed
+# line-by-line (get_field's `sed -n "s/^$1=//p"`), and raw bytes could contain a
+# literal newline, corrupting that parse.
 fake_pem_field() {
   { printf '%s' "$1"; head -c "$2" /dev/urandom | base64 -w0; } | base64 -w0
 }
 
-# Sized to a realistic cert-bearing blob (> ~1.4KB of base64, on ONE line -
-# what EncryptAES256OpenSSL produces, as the onboarding command must be
-# copy-pastable as one line). That size once exposed a real bug in the old
-# `openssl enc -a -d` based decrypt (it failed on long unwrapped base64 input;
-# see CHANGELOG.md's apk/setup.sh fix) which tiny placeholders never reached;
-# it stays this size so any decrypt keeps being exercised the way real
-# onboarding commands look.
-# The repo values setup.sh needs after decrypting: the local feed (Check 2's
-# HTTP server), the real dev repo-signing pubkey, and the compatibility line
-# the built package's version falls under (derived from the built .apk, not
-# hardcoded, so it can't drift from PKG_VERSION like it did).
+# Sized to a realistic cert-bearing blob (> ~1.4KB of base64, on ONE line - what
+# EncryptAES256OpenSSL produces, as the onboarding command must be copy-pastable as
+# one line). That size once exposed a real bug in the old `openssl enc -a -d` decrypt
+# (it failed on long unwrapped base64; see CHANGELOG.md's apk/setup.sh fix) which tiny
+# placeholders never reached; it stays this size so decrypt is exercised like real
+# onboarding commands.
+# The repo values setup.sh needs after decrypting: the local feed (Check 2's HTTP
+# server), the real dev repo-signing pubkey, and the compatibility line the built
+# package's version falls under (derived from the built .apk, so it can't drift from
+# PKG_VERSION like it did).
 REPO_PUBKEY_B64=$(base64 -w0 < "${SIGNING_PUB}")
 AGENT_COMPAT=$(printf '%s' "${AGENT_APK}" | sed -n 's/^controller-agent-\([0-9]*\.[0-9]*\)\..*/\1/p')
 [ -n "${AGENT_COMPAT}" ] || { echo "ERROR: could not derive the compat line from ${AGENT_APK}"; exit 1; }
@@ -212,9 +181,9 @@ repo_pubkey_b64=${REPO_PUBKEY_B64}
 agent_compat=${AGENT_COMPAT}
 "
 TEST_PASSPHRASE="test-onboarding-passphrase"
-# -A: single line, no 64-column wraps - matches EncryptAES256OpenSSL's own
-# base64.StdEncoding output exactly, which is what actually gets embedded
-# in a real onboarding command (a single `echo ... | sh` shell argument).
+# -A: single line, no 64-column wraps - matches EncryptAES256OpenSSL's
+# base64.StdEncoding output exactly (what gets embedded in a real onboarding
+# command as a single `echo ... | sh` argument).
 CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -pbkdf2 -a -A -e -k "${TEST_PASSPHRASE}")
 
 "$CONTAINER_ENGINE" run --rm --network=host \
@@ -251,6 +220,9 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
     # curl is a permanent controller-agent dependency (firmware downloads), so it
     # must still be present after the onboarding cleanup.
     apk info -e curl | grep -q . || { echo "FAIL: curl is not installed (expected as a controller-agent dependency)"; exit 1; }
+    # The bootstrap package ships its version file (reported in the heartbeat bv field).
+    [ -s /usr/lib/controller-agent-bootstrap/version ] \
+      || { echo "FAIL: /usr/lib/controller-agent-bootstrap/version not installed"; exit 1; }
     if apk info -e libopenssl3 libcrypto3 openssl-util | grep -q .; then
       echo "FAIL: OpenSSL is installed on the device"; exit 1
     fi
@@ -286,15 +258,13 @@ CONFIG_BLOB_ENC=$(printf '%s' "${CONFIG_BLOB}" | gzip -c | openssl enc -aes256 -
 
 echo
 echo "### Check 4: disk-space budget (device_requirements.txt) ###"
-# Compares how much *additional* persistent storage the full onboarding
-# flow (apk-trust + the onboarding-only packages - coreutils-base64/-stty,
-# uencrypt-mbedtls, the lua-eco hash modules - which setup.sh removes again, +
-# controller-agent and its lua-eco dependencies incl. curl + certs/config -
-# exactly Check 3's own flow) consumes
-# against the budget documented in device_requirements.txt's DISK= line.
-# This is a delta, not the rootfs image's own absolute size: the base
-# rootfs tarball itself is unrelated to what this project adds, and the
-# whole point of device_requirements.txt is a budget for *our* footprint.
+# Compares how much *additional* persistent storage the full onboarding flow
+# consumes (apk-trust + the onboarding-only packages - coreutils-base64/-stty,
+# uencrypt-mbedtls, the lua-eco hash modules, which setup.sh removes again - +
+# controller-agent and its lua-eco deps incl. curl + certs/config; Check 3's own
+# flow) against device_requirements.txt's DISK= line. This is a delta, not the
+# rootfs image's absolute size: the base tarball is unrelated to what this project
+# adds, and the point of device_requirements.txt is a budget for *our* footprint.
 REQUIREMENTS_FILE="${REPO_ROOT}/device_requirements.txt"
 if [ ! -f "${REQUIREMENTS_FILE}" ]; then
   echo "ERROR: ${REQUIREMENTS_FILE} not found"
@@ -307,8 +277,8 @@ if [ -z "${DISK_LIMIT_RAW}" ]; then
 fi
 
 # parse_size_to_kb "3MB" -> 3072 - binary units (1 MB = 1024 KB), matching
-# `du -sk`'s own 1024-byte blocks. A bare number with no unit is treated as
-# MB (the unit device_requirements.txt actually uses today).
+# `du -sk`'s 1024-byte blocks. A bare number is treated as MB (the unit
+# device_requirements.txt actually uses today).
 parse_size_to_kb() {
   raw="$1"
   num=$(echo "${raw}" | grep -oE '^[0-9]+')
@@ -330,13 +300,11 @@ parse_size_to_kb() {
 }
 DISK_LIMIT_KB=$(parse_size_to_kb "${DISK_LIMIT_RAW}")
 
-# MEASURE_DISK_SCRIPT prints only the persistent-storage usage (KB) a real
-# OpenWrt device would actually keep on flash: /tmp is tmpfs (RAM, wiped on
-# reboot) on real OpenWrt - not flash - and /proc, /sys, /dev are virtual
-# filesystems a blanket `du -sk /` would otherwise also try to walk (which
-# can hang, or report bogus sizes for virtual files like /proc/kcore).
-# Summing every other top-level directory instead avoids both problems and
-# keeps the "before" and "after" measurements directly comparable.
+# MEASURE_DISK_SCRIPT prints only the persistent-storage usage (KB) a real device
+# keeps on flash: /tmp is tmpfs (RAM, wiped on reboot) and /proc, /sys, /dev are
+# virtual filesystems a blanket `du -sk /` would also walk (which can hang, or
+# report bogus sizes like /proc/kcore). Summing every other top-level dir avoids
+# both and keeps the "before"/"after" measurements comparable.
 MEASURE_DISK_SCRIPT='
   total=0
   for d in /*; do
@@ -352,11 +320,10 @@ MEASURE_DISK_SCRIPT='
 
 BEFORE_KB=$("$CONTAINER_ENGINE" run --rm "${ROOTFS_IMAGE}" sh -c "${MEASURE_DISK_SCRIPT}")
 
-# Re-runs Check 3's exact flow (same served feed, same encrypted blob) in a
-# fresh container, then measures in the same breath - a separate `--rm`
-# container rather than reusing Check 3's (already torn down) since the
-# measurement has to happen inside the same running container the install
-# happened in, right after it, not from the host.
+# Re-runs Check 3's exact flow (same feed, same blob) in a fresh container, then
+# measures in the same breath - a separate `--rm` container, since the measurement
+# must happen inside the same running container the install happened in, right after
+# it, not from the host.
 AFTER_KB=$("$CONTAINER_ENGINE" run --rm --network=host \
   -e CONFIG_BLOB_ENC="${CONFIG_BLOB_ENC}" \
   -e ONBOARDING_PASSPHRASE="${TEST_PASSPHRASE}" \

@@ -1,8 +1,6 @@
-// Command hash-password prints the Argon2 hash of a password, in the exact
-// string format internal/util.Argon2HashSecret produces - the value to put in
-// OWC_INITIAL_ADMIN_PWD_HASH. It reads the password from stdin (never a
-// command-line argument) and is normally invoked via scripts/hash-password.sh,
-// which prompts with echo hidden.
+// Command hash-password prints the Argon2 hash of a password, in internal/util.Argon2HashSecret's
+// format - the value for OWC_INITIAL_ADMIN_PWD_HASH. Reads the password from stdin (never argv);
+// normally invoked via scripts/hash-password.sh.
 package main
 
 import (

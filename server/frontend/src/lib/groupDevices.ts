@@ -1,6 +1,4 @@
-// Logic of the per-device overview in a group's statistics: reading each
-// device's latest values out of GET /api/stats_group/{id}/devices, judging how
-// busy they are, and sorting. Pure - unit-tested.
+// Per-device overview for a group's stats: reading latest values, judging load, sorting. Pure - unit-tested.
 
 import { connectionState, type ConnectionState } from './device.ts';
 
@@ -73,11 +71,7 @@ export type SortDir = 'asc' | 'desc';
 
 const STATE_ORDER: Record<ConnectionState, number> = { online: 0, contact_lost: 1, offline: 2 };
 
-/**
- * Rows sorted by a column. A device without a value for the sorted metric
- * always goes last, whichever way it is sorted. The input is not modified and
- * ties keep their order.
- */
+/** Rows sorted by a column; missing values always go last. Input not modified, ties keep order. */
 export function sortRows(rows: GroupDeviceRow[], key: SortKey, dir: SortDir, now: number): GroupDeviceRow[] {
 	const sign = dir === 'asc' ? 1 : -1;
 	const keyed = rows.map((row, index) => {

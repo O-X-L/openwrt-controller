@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Maintainer tool: build the controller-agent package and publish its artifacts
 # into this repo's own apk/ directory (<repo-root>/apk), keeping every published
-# package version so client devices' apk can see/install older versions too. The
-# repo root is resolved from this script's own location (scripts/dev/ -> ../..),
-# so nothing has to be passed for it.
+# package version so devices' apk can install older versions too. The repo root is
+# resolved from this script's own location (scripts/dev/ -> ../..).
 #
 # The apk repo-signing key is supplied via the environment (never committed):
 #   APK_REPO_SIGNING_KEY  PEM *content* of the EC private key   [required]
@@ -13,7 +12,7 @@
 #   SDK_URL / SDK_CACHE_DIR  forwarded to scripts/build_device_package.sh   [optional]
 #
 # The build is append-only for the .apk: after building the new package it copies
-# the .apk into apk/ next to any already-published versions, then re-signs one
+# the .apk into apk/ next to already-published versions, then re-signs one
 # packages.adb index over ALL of them - so `apk add controller-agent~<x.y>` (and
 # `apk add controller-agent=<ver>`) resolve against the full history.
 #
@@ -28,8 +27,8 @@ REPO_ROOT="$(pwd)"
 
 : "${APK_REPO_SIGNING_KEY:?APK_REPO_SIGNING_KEY must contain the repo-signing private key PEM}"
 
-# The key arrives as PEM content (not a file path) - write it to a temp file,
-# since build_device_package.sh and the SDK container expect paths.
+# The key arrives as PEM content (not a path) - write it to a temp file, since
+# build_device_package.sh and the SDK container expect paths.
 KEY_FILE="$(mktemp)"
 printf '%s\n' "$APK_REPO_SIGNING_KEY" > "$KEY_FILE"
 
@@ -79,6 +78,11 @@ echo "### Rebuilding the multi-version apk index over: $APK_FILES ###"
   -v "$APK_REPO_SIGNING_PUB:/keys/apk-repo-signing.pub:ro" \
   "$SDK_IMAGE" \
   bash -c "cd /repo && /sdk/staging_dir/host/bin/apk mkndx --keys-dir /keys --sign-key /keys/apk-repo-signing.key --output packages.adb ${APK_FILES}"
+
+# 4. Emit a plaintext package list (one "<name>-<version>-<release>" per line), so
+#    the controller can discover the newest available controller-agent and
+#    controller-agent-bootstrap without probing the binary packages.adb.
+find "$APK_DIR" -maxdepth 1 -name '*.apk' -printf '%f\n' | sed 's/\.apk$//' | sort > "$APK_DIR/packages.txt"
 
 echo "### Done - $APK_DIR now contains: ###"
 ls -la "$APK_DIR"

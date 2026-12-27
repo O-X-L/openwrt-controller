@@ -10,9 +10,8 @@ import (
 	"controller/internal/pki"
 )
 
-// validateRequiredEnv fails fast with a clear message when a required
-// environment variable is missing - checked before any other startup work, so
-// a misconfigured install fails immediately rather than halfway through.
+// validateRequiredEnv fails fast on a missing required env var, before any startup work - so a
+// misconfigured install fails immediately.
 func validateRequiredEnv() error {
 	if config.GetDeviceControllerEndpoint() == "" {
 		return fmt.Errorf("%s must be set: it is the DNS name or IP address devices reach the controller by, and the server certificate is created for it",
@@ -25,13 +24,9 @@ func validateRequiredEnv() error {
 	return nil
 }
 
-// ensurePKI creates the controller's own PKI on first start when
-// config.GetPKIAutoInit is set (the container image turns it on): a root CA,
-// a sub-CA and a server certificate for the device endpoint, localhost and
-// any extra hostnames. It never replaces what already exists. With an
-// external PKI (auto-init off) this is a no-op and loadPKI takes over. The
-// required env vars (device endpoint, onboarding passphrase) are validated
-// before this runs - see validateRequiredEnv.
+// ensurePKI creates the controller's PKI on first start when GetPKIAutoInit is set: root CA, sub-CA
+// and a server cert for the endpoint + localhost + extra hostnames. Never replaces existing files;
+// with auto-init off it's a no-op and loadPKI takes over.
 func ensurePKI() error {
 	if !config.GetPKIAutoInit() {
 		return nil
@@ -54,11 +49,9 @@ func ensurePKI() error {
 	return nil
 }
 
-// loadPKI loads the signing sub-CA, derives where issued device client-certs
-// live (next to the sub-CA), and reads the root CA PEM that devices are
-// handed as their trust anchor (see internal/onboarding.IssueDeviceConfig) -
-// the root, not the sub-CA, because a device only ever verifies the server's
-// TLS cert. Returns the values apiserver.NewServer needs.
+// loadPKI loads the signing sub-CA, derives the device client-cert dir, and reads the root CA PEM
+// handed to devices as trust anchor (see internal/onboarding.IssueDeviceConfig) - the root, not the
+// sub-CA, since a device only verifies the server cert.
 func loadPKI() (ca *pki.CA, clientCertDir, rootCACertPEM string, err error) {
 	ca, err = pki.LoadCA(config.GetCACertPath(), config.GetCAKeyPath())
 	if err != nil {

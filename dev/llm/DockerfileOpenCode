@@ -15,7 +15,7 @@ ENV HISTFILE=/workspace/.bash_history \
     GOTOOLCHAIN=local
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl jq git python3-pip python3-virtualenv \
+    curl jq git shellcheck python3-pip python3-virtualenv chromium \
     ripgrep ca-certificates \
     podman uidmap fuse-overlayfs passt \
     lua5.4 liblua5.4-dev \

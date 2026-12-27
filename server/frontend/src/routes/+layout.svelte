@@ -11,24 +11,25 @@
 	import { Button } from '$shadcn/components/ui/button';
 	import { themeState } from '$lib/theme.svelte';
 	import { CHOICE_LABELS } from '$lib/theme';
-	import { BookOpen, Bug, GitBranch, Monitor, Moon, Sun, TriangleAlert } from '@lucide/svelte';
+	import { BookOpen, Bug, GitBranch, Menu, Monitor, Moon, Sun, TriangleAlert } from '@lucide/svelte';
 
 	let { children }: { children: Snippet } = $props();
 
-	const navItems = [
+	const navItems: { href: string; label: string }[] = [
 		{ href: '/dashboard', label: 'Dashboard' },
 		{ href: '/devices', label: 'Devices' },
-		{ href: '/groups', label: 'Groups' },
+		{ href: '/groups', label: 'Config / Groups' },
 		{ href: '/firmware', label: 'Firmware' },
 		{ href: '/settings', label: 'Settings' }
 	];
+
+	let menuOpen = $state(false);
 
 	const currentYear = new Date().getFullYear();
 
 	const isLoginRoute = $derived(page.url.pathname === '/login');
 
-	// Data-heavy views (dashboard + device list) fill nearly the whole viewport
-	// width; the form-focused pages keep the narrower max-w-screen-2xl column.
+	// Data-heavy views fill the whole width; form pages keep the narrower column.
 	const WIDE_ROUTES = ['/dashboard', '/devices'];
 	const isWide = $derived(WIDE_ROUTES.includes(page.url.pathname));
 
@@ -40,9 +41,8 @@
 		}
 	}
 
-	// The controller version + build time, from the (public) /healthz endpoint,
-	// shown in the header so an operator can tell whether the running build has
-	// their latest changes.
+	// Controller version + build time (from /healthz), shown so an operator can
+	// tell whether the running build has their latest changes.
 	let version = $state('');
 	let builtAt = $state('');
 
@@ -56,12 +56,9 @@
 		}
 	}
 
-	// Route guard: every route but /login is protected. This re-runs on
-	// every client-side navigation (isLoginRoute depends on page.url.pathname,
-	// which is reactive) - not just on initial mount - so navigating from one
-	// already-authenticated page to another never leaves this stale, and a
-	// direct/bookmarked visit to e.g. /settings while logged out is caught
-	// immediately instead of only the "/" root page ever checking.
+	// Route guard (every route but /login). Re-runs on every navigation because
+	// isLoginRoute is reactive, so a direct visit to /settings while logged out
+	// is caught immediately - not just the "/" root checking on mount.
 	$effect(() => {
 		if (!isLoginRoute && !authState.isLoggedIn) {
 			goto('/login');
@@ -80,18 +77,121 @@
 {#if isLoginRoute}
 	{@render children()}
 {:else if authState.isLoggedIn}
+	{#snippet headerMeta()}
+		{#if version}
+			<span
+				class="mr-1 rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground"
+				title={builtAt ? `Version built at: ${formatDateTime(builtAt)}` : undefined}
+			>
+				V: {version}
+			</span>
+		{/if}
+		<Button
+			variant="ghost"
+			size="sm"
+			href="https://openwrt-controller.oxl.app/"
+			target="_blank"
+			rel="noopener noreferrer"
+			title="Documentation"
+			aria-label="Documentation"
+		>
+			<BookOpen class="size-4" />
+		</Button>
+		<Button
+			variant="ghost"
+			size="sm"
+			href="https://github.com/O-X-L/openwrt-controller"
+			target="_blank"
+			rel="noopener noreferrer"
+			title="OpenSource Repository"
+			aria-label="OpenSource Repository"
+		>
+			<GitBranch class="size-4" />
+		</Button>
+		<Button
+			variant="ghost"
+			size="sm"
+			href="https://github.com/O-X-L/openwrt-controller/issues"
+			target="_blank"
+			rel="noopener noreferrer"
+			title="Report Problem"
+			aria-label="Report Problem"
+		>
+			<Bug class="size-4" />
+		</Button>
+		<Button
+			variant="ghost"
+			size="sm"
+			onclick={() => themeState.cycle()}
+			title="{CHOICE_LABELS[themeState.choice]} - click to change"
+			aria-label="{CHOICE_LABELS[themeState.choice]} - click to change"
+		>
+			{#if themeState.choice === 'light'}
+				<Sun class="size-4" />
+			{:else if themeState.choice === 'dark'}
+				<Moon class="size-4" />
+			{:else}
+				<Monitor class="size-4" />
+			{/if}
+		</Button>
+	{/snippet}
+
 	<div class="flex min-h-screen flex-col bg-background">
 		<header class="border-b border-border bg-card">
-			<div class="mx-auto flex max-w-screen-2xl items-center justify-between px-4 py-3">
-				<div class="flex items-center gap-6">
-					<a href="/" class="flex items-center gap-2" aria-label="OpenWRT Controller home">
-						<img src="/favicon.png" alt="" class="size-6" />
-						<span class="text-sm font-semibold text-foreground">OpenWRT Controller</span>
-					</a>
-					<nav class="flex gap-1">
+			<div class="mx-auto flex max-w-screen-2xl flex-col px-4 py-3">
+				<div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+					<div class="flex items-center gap-6">
+						<div class="flex items-center gap-2">
+							<Button
+								variant="ghost"
+								size="sm"
+								class="lg:hidden"
+								onclick={() => (menuOpen = !menuOpen)}
+								aria-label="Menu"
+								aria-expanded={menuOpen}
+							>
+								<Menu class="size-5" />
+							</Button>
+							<a href="/" class="flex items-center gap-2" aria-label="OpenWRT Controller home">
+								<img src="/favicon.png" alt="" class="size-6" />
+								<span class="text-sm font-semibold text-foreground">OpenWRT Controller</span>
+							</a>
+						</div>
+						<nav class="hidden items-center gap-1 lg:flex">
+							{#each navItems as item (item.href)}
+								<a
+									href={item.href}
+									aria-current={page.url.pathname.startsWith(item.href) ? 'page' : undefined}
+									class="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm {page.url.pathname.startsWith(item.href)
+										? 'bg-primary font-semibold text-primary-foreground'
+										: 'text-muted-foreground hover:bg-muted hover:text-foreground'}"
+								>
+									{item.label}
+									{#if item.href === '/settings' && globalSystemSettingsState.onboardingBlocked}
+										<TriangleAlert
+											class="size-3.5 text-amber-600 dark:text-amber-400"
+											aria-label="Required system settings are missing - device onboarding is blocked"
+										/>
+									{/if}
+								</a>
+							{/each}
+						</nav>
+					</div>
+
+					<div class="flex items-center gap-1">
+						<div class="hidden items-center gap-1 lg:flex">
+							{@render headerMeta()}
+						</div>
+						<Button variant="ghost" size="sm" onclick={logout}>Log out</Button>
+					</div>
+				</div>
+
+				{#if menuOpen}
+					<nav class="mt-2 flex flex-col gap-1 lg:hidden">
 						{#each navItems as item (item.href)}
 							<a
 								href={item.href}
+								onclick={() => (menuOpen = false)}
 								aria-current={page.url.pathname.startsWith(item.href) ? 'page' : undefined}
 								class="flex items-center gap-1 rounded-md px-3 py-1.5 text-sm {page.url.pathname.startsWith(item.href)
 									? 'bg-primary font-semibold text-primary-foreground'
@@ -106,67 +206,12 @@
 								{/if}
 							</a>
 						{/each}
+						<div class="my-1 border-t border-border"></div>
+						<div class="flex flex-wrap items-center justify-center gap-1">
+							{@render headerMeta()}
+						</div>
 					</nav>
-				</div>
-				<div class="flex items-center gap-1">
-					{#if version}
-						<span
-							class="mr-1 rounded bg-muted px-2 py-0.5 font-mono text-xs text-muted-foreground"
-							title={builtAt ? `Version built at: ${formatDateTime(builtAt)}` : undefined}
-						>
-							V: {version}
-						</span>
-					{/if}
-					<Button
-						variant="ghost"
-						size="sm"
-						href="https://openwrt-controller.oxl.app/"
-						target="_blank"
-						rel="noopener noreferrer"
-						title="Documentation"
-						aria-label="Documentation"
-					>
-						<BookOpen class="size-4" />
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						href="https://github.com/O-X-L/openwrt-controller"
-						target="_blank"
-						rel="noopener noreferrer"
-						title="OpenSource Repository"
-						aria-label="OpenSource Repository"
-					>
-						<GitBranch class="size-4" />
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						href="https://github.com/O-X-L/openwrt-controller/issues"
-						target="_blank"
-						rel="noopener noreferrer"
-						title="Report Problem"
-						aria-label="Report Problem"
-					>
-						<Bug class="size-4" />
-					</Button>
-					<Button
-						variant="ghost"
-						size="sm"
-						onclick={() => themeState.cycle()}
-						title="{CHOICE_LABELS[themeState.choice]} - click to change"
-						aria-label="{CHOICE_LABELS[themeState.choice]} - click to change"
-					>
-						{#if themeState.choice === 'light'}
-							<Sun class="size-4" />
-						{:else if themeState.choice === 'dark'}
-							<Moon class="size-4" />
-						{:else}
-							<Monitor class="size-4" />
-						{/if}
-					</Button>
-					<Button variant="ghost" size="sm" onclick={logout}>Log out</Button>
-				</div>
+				{/if}
 			</div>
 		</header>
 		<main class="mx-auto w-full flex-1 px-4 py-6 {isWide ? '' : 'max-w-screen-2xl'}">

@@ -10,11 +10,9 @@ import (
 	"controller/internal/db"
 )
 
-// initStore opens the database (SQLite by default, Postgres as an opt-in -
-// see config.GetDBDriver), seeds the admin user, and returns the fully-wired
-// *db.DataStore plus a close func for the underlying connection. The
-// no-admin-password and bad-hash cases get their own actionable messages
-// (matching db's sentinel errors) rather than a generic "init failed".
+// initStore opens the DB (SQLite by default, Postgres opt-in - see config.GetDBDriver), seeds the
+// admin user, and returns the wired *db.DataStore plus a close func. The no-admin-password/bad-hash
+// cases get actionable messages (db's sentinel errors), not a generic "init failed".
 func initStore() (*db.DataStore, func(), error) {
 	gormDB, err := db.InitDB()
 	switch {
@@ -37,10 +35,8 @@ func initStore() (*db.DataStore, func(), error) {
 	return newDataStore(gormDB), func() { _ = sqlDB.Close() }, nil
 }
 
-// newDataStore wires every store implementation onto the shared *gorm.DB.
-// The domain types in internal/types double as the GORM models directly, so
-// this is one struct literal, not a mapping layer - the same set of stores
-// whatever the DB driver (see internal/db's package doc).
+// newDataStore wires every store onto the shared *gorm.DB. internal/types doubles as the GORM models,
+// so it's one struct literal, driver-agnostic (see internal/db's package doc).
 func newDataStore(gormDB *gorm.DB) *db.DataStore {
 	return &db.DataStore{
 		Device:               &db.DefaultDeviceStore{DB: gormDB},
@@ -62,5 +58,7 @@ func newDataStore(gormDB *gorm.DB) *db.DataStore {
 		WifiClient:           &db.DefaultWifiClientStore{DB: gormDB},
 		WifiSSIDStat:         &db.DefaultWifiSSIDStatStore{DB: gormDB},
 		FirmwareImage:        &db.DefaultFirmwareImageStore{DB: gormDB},
+		AgentRelease:         &db.DefaultAgentReleaseStore{DB: gormDB},
+		Packages:             &db.DefaultDevicePackageStore{DB: gormDB},
 	}
 }

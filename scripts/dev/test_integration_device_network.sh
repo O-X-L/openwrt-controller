@@ -1,54 +1,50 @@
 #!/usr/bin/env bash
 # Network-failure behavior of the client agent's MQTT layer, against the REAL
 # controller (embedded mochi-mqtt broker: mTLS, auth hook, task/status handling),
-# on a real OpenWrt userland per release - so it exercises the lua-eco version that
-# release actually ships (CHANGELOG.md v0.0.43: e.g. 25.12.x ships lua-eco 3.x, the
-# snapshot 4.x, with different behavior).
+# on a real OpenWrt userland per release - exercising the lua-eco version that
+# release ships (CHANGELOG.md v0.0.43: 25.12.x ships lua-eco 3.x, snapshot 4.x).
 #
-# Why this exists: applying a network config-update cuts the device's own MQTT
-# connection mid-task (Design.md "Config-Update"), and lua-eco - unlike libmosquitto -
-# neither queues publishes while disconnected, nor reconnects, nor reliably detects a
-# silently dead link. controller-agent-mqtt.lua has to supply all of that, identically
-# on every eco version. Found while spiking A6 (all of this was observed, not assumed):
-#   - eco 3.x and 4.x: publish() while offline returns false, nothing is queued
-#   - eco 4.x: every packet we send re-arms the keepalive timer, so an agent that publishes
+# Why: a network config-update cuts the device's own MQTT connection mid-task
+# (Design.md "Config-Update"), and lua-eco - unlike libmosquitto - neither queues
+# publishes while offline, nor reconnects, nor reliably detects a dead link.
+# controller-agent-mqtt.lua must supply all of that, identically on every eco
+# version. Found while spiking A6 (observed, not assumed):
+#   - eco 3.x/4.x: publish() while offline returns false, nothing is queued
+#   - eco 4.x: every packet we send re-arms the keepalive, so an agent publishing
 #     more often than its keepalive never pings and never notices a dead link
-#   - eco 4.x: ssl.connect() blocks forever against a peer that accepts TCP but never
-#     answers TLS, and cannot be aborted
+#   - eco 4.x: ssl.connect() blocks forever against a peer that accepts TCP but
+#     never answers TLS, and cannot be aborted
 #   - the controller rejects any CONNECT carrying an LWT (Will) on purpose
 #
-# Scenarios (per OpenWrt release), driven through test/network/fixtures/fault_proxy.py
-# sitting between a simulated agent and the controller:
+# Scenarios (per release), driven through test/network/fixtures/fault_proxy.py
+# between a simulated agent and the controller:
 #   baseline   task round-trip through the real API -> finished
-#   hard-drop  link severed (FIN/RST) while the agent is about to answer a task; the reply
-#              is made while offline -> must be queued and delivered after reconnect
-#   silent     link goes dark with NO FIN/RST -> agent must notice, reconnect once the link is
-#              back (in-process or by exiting for procd's respawn) and be usable again; the
-#              reply written into the dead socket should survive too (reported as WARN if
-#              not - the simulated agent, unlike the real one, does not persist its end-events
-#              (docs_dev/client/agent.md), so this is information, not a test failure)
-#   blackhole  agent starts while the peer accepts TCP but never answers TLS -> must connect
-#              once the link is healthy again (eco 4.x: via the stuck-connect watchdog)
-#   soak       a message generator publishes QoS1 messages nonstop (tiny ones, then large ones, alternating) while the
-#              link is down for SOAK_SECONDS, then while it flaps for SOAK_SECONDS. Asserts what a device's
-#              RAM depends on: the offline queue never exceeds its message/byte caps (and the caps are really
-#              hit), process RSS and the live Lua heap stay flat within each phase (no leak per message or
-#              per reconnect), the agent process never restarts, and everything is flushed and usable
-#              again once the link is back
+#   hard-drop  link severed (FIN/RST) while the agent is about to answer a task; the
+#              reply made while offline must be queued and delivered after reconnect
+#   silent     link goes dark with NO FIN/RST -> agent must notice, reconnect once the
+#              link is back, and be usable again; the reply written into the dead socket
+#              should survive (WARN if not - the simulated agent, unlike the real one,
+#              does not persist end-events (docs_dev/client/agent.md))
+#   blackhole  agent starts while the peer accepts TCP but never answers TLS -> must
+#              connect once healthy (eco 4.x: via the stuck-connect watchdog)
+#   soak       a generator publishes QoS1 nonstop (tiny then large, alternating) while the
+#              link is down for SOAK_SECONDS, then flapping for SOAK_SECONDS. Asserts: the
+#              offline queue stays within its message/byte caps (and the caps are really
+#              hit), RSS and live Lua heap stay flat per phase (no leak per message or
+#              reconnect), the process never restarts, and everything flushes once back.
 #
 # The agent under test is test/network/fixtures/agent_sim.lua, which only ever uses the
 # controller-agent-mqtt abstraction (client/package/controller-agent/files/usr/sbin/).
 #
 # Usage: scripts/dev/test_integration_device_network.sh
-# Env:   OPENWRT_RELEASES  space-separated releases to test (default "25.12.6 snapshot")
+# Env:   OPENWRT_RELEASES  releases to test (default "25.12.6 snapshot")
 #        SCENARIOS         subset to run (default "baseline hard-drop silent blackhole soak")
 #        SOAK_SECONDS      length of each soak phase (offline, then flapping), >= 30 (default 60)
 #        SOAK_MAX_GROWTH_KB / SOAK_MAX_LUA_GROWTH_KB / SOAK_MAX_RSS_KB
-#                          soak thresholds: process RSS growth within a phase (1024), live Lua heap growth within a
-#                          phase (512), absolute RSS ceiling (12288)
-#        PARALLEL=0        run the releases one after another instead of at the same time (default:
-#                          parallel - each release gets its own controller, device, proxy and ports)
-#        API_PORT / MQTT_PORT / PROXY_PORT  (base ports, default 28443 / 28883 / 28884; +10 per release)
+#                          soak thresholds (RSS growth/phase 1024, Lua heap growth/phase 512,
+#                          absolute RSS ceiling 12288)
+#        PARALLEL=0        run releases one after another (default: parallel)
+#        API_PORT / MQTT_PORT / PROXY_PORT  (base ports, default 28443 / 28883 / 28884; +10/release)
 # Needs: podman or docker, go, curl, jq, python3. Takes roughly 5 minutes per release.
 
 set -euo pipefail

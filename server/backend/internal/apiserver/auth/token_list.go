@@ -9,8 +9,8 @@ import (
 	"controller/internal/db"
 )
 
-// HandleTokenList lists the calling user's own APITokens - never the hash,
-// see types.APIToken's TokenHash doc comment.
+// HandleTokenList lists the calling user's own APITokens - never the hash
+// (see types.APIToken's TokenHash doc comment).
 func HandleTokenList(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := reqctx.UserFrom(r)

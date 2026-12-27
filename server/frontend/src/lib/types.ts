@@ -4,17 +4,24 @@
 // deviceconfig.Status* - computed by the backend on every device read.
 export type ConfigStatus = 'up_to_date' | 'outdated' | 'unknown' | 'unmanaged';
 
-// internal/firmware.Status - computed by the backend on every device read
-// (firmware version vs the latest stable OpenWrt release).
+// internal/firmware.Status - firmware version vs latest stable OpenWrt release.
 export type FirmwareStatus = 'up-to-date' | 'update-available' | 'outdated' | 'very-old';
 
-// internal/agent.Status - computed by the backend on every device read
-// (agent package version vs the version this controller release expects).
-export type AgentStatus = 'up-to-date' | 'update-available' | 'outdated' | 'very-old';
+// internal/agent.Status - agent version vs the version this controller expects.
+export type AgentStatus = 'up-to-date' | 'update-available' | 'outdated' | 'very-old' | 'unsupported';
 
-// GET /api/firmware - the latest stable OpenWrt release the backend knows about,
-// plus the full list of available releases (newest first, release-candidates
-// excluded) the firmware registry offers when fetching an image.
+// internal/agent.Status (bootstrap classification) - the installer package's
+// version vs the newest one the discovery job found. No compatibility line:
+// "behind by any amount" is simply update-available.
+export type BootstrapStatus = 'up-to-date' | 'update-available';
+
+// types.DevicePackage - one installed apk package on a device (GET /api/devices/{id}/packages).
+export interface DevicePackage {
+	name: string;
+	version: string;
+}
+
+// GET /api/firmware - latest stable release plus available releases (newest first, RCs excluded).
 export interface FirmwareInfo {
 	latest_stable: string;
 	versions: string[];
@@ -44,6 +51,8 @@ export interface FirmwareImageAvailable {
 // GET /api/agent - the controller-agent version this controller release expects.
 export interface AgentInfo {
 	expected_version: string;
+	latest_version: string;
+	latest_bootstrap_version: string;
 }
 
 export interface DeviceIP {
@@ -53,7 +62,7 @@ export interface DeviceIP {
 	family: 'ipv4' | 'ipv6';
 }
 
-// A Wi-Fi network the device is configured to broadcast (the device's group's wireless settings, on the radios it has).
+// A Wi-Fi network the device broadcasts (its group's wireless settings, on the radios it has).
 export interface DeviceSSID {
 	ssid: string;
 	bands: ('2g' | '5g' | '6g')[];
@@ -81,10 +90,12 @@ export interface Device {
 	last_heartbeat_mem?: string;
 	model?: string;
 	firmware_version?: string; // OpenWrt release version the device reported
-	firmware_status?: FirmwareStatus; // firmware vs the latest stable OpenWrt release
+	firmware_status?: FirmwareStatus; // firmware vs latest stable OpenWrt release
 	agent_version?: string; // controller-agent package version the device reported
 	agent_status?: AgentStatus; // agent version vs the version this controller expects
-	active_task?: 'upgrade' | 'reboot'; // an in-flight reboot/upgrade task locks the action buttons
+	bootstrap_version?: string; // controller-agent-bootstrap (installer) package version the device reported
+	bootstrap_status?: BootstrapStatus; // installer version vs the newest one the discovery job found
+	active_task?: 'upgrade' | 'reboot' | 'package-upgrade'; // an in-flight reboot/upgrade/package-upgrade task locks the action buttons
 	wifi_client_count?: number; // connected Wi-Fi clients (latest wifi-clients task)
 	created_at: string;
 }
@@ -109,12 +120,10 @@ export interface Group {
 	overrides?: string[];
 }
 
-// GlobalSystemSettings is a true singleton (server/backend's
-// types.GlobalSystemSettings) - no group_id, unlike every other settings
-// kind. device_onboarding_passphrase itself is never present (the backend
-// excludes it from JSON entirely - see GlobalSystemSettingsResponse's
-// device_onboarding_passphrase_set for how the WebUI knows it's configured
-// without ever seeing its value).
+// GlobalSystemSettings is a true singleton (no group_id). The onboarding
+// passphrase is never serialized - GlobalSystemSettingsResponse's
+// device_onboarding_passphrase_set tells the WebUI it's configured without
+// ever exposing its value.
 export interface GlobalSystemSettings {
 	id: number;
 	created_at: string;
@@ -126,10 +135,8 @@ export interface GlobalSystemSettings {
 	repo_signing_pubkey: string | null;
 }
 
-// GlobalSystemSettingsResponse is GET /api/settings/global_system's actual
-// shape (settings.GlobalSystemGetResponse): the raw overrides above, plus
-// computed fields the settings page uses to warn before a blocked
-// onboarding attempt.
+// GET /api/settings/global_system: the overrides above plus computed fields the
+// settings page uses to warn before a blocked onboarding attempt.
 export interface GlobalSystemSettingsResponse extends GlobalSystemSettings {
 	device_onboarding_passphrase_set: boolean;
 	effective_device_controller_endpoint: string;
@@ -236,14 +243,13 @@ export const TASK_STATUSES_IN_PROGRESS: TaskStatus[] = [
 	'upgrading'
 ];
 
-// Task is the full shape server/backend's types.Task/GET /api/tasks/{task_id}
-// return - e.g. right after POST /api/devices/{id}/tasks, to poll the task
-// it just created by task_id.
+// Full shape of types.Task / GET /api/tasks/{task_id} - used to poll a task
+// right after POST /api/devices/{id}/tasks.
 export interface Task {
 	id: number;
 	task_id: string;
 	device_id: number;
-	kind: 'generic' | 'config' | 'system_upgrade';
+	kind: 'generic' | 'config' | 'system_upgrade' | 'package_upgrade';
 	payload: string;
 	monitor_type?: string;
 	status: TaskStatus;
@@ -252,13 +258,10 @@ export interface Task {
 	updated_at: string;
 }
 
-// TaskListItem is GET /api/devices/{id}/tasks's trimmed per-item shape
-// (task.TaskListItem) - a table-view row, not a per-task detail lookup, so
-// task_id/device_id/payload/created_at are all omitted: task_id is only
-// ever needed to poll a single task right after dispatching it (Task
-// above, from the POST response), device_id is already implied by which
-// device's list this is, and payload/created_at add nothing this view
-// needs over kind/monitor_type/updated_at.
+// GET /api/devices/{id}/tasks's trimmed per-item shape (task.TaskListItem).
+// task_id/device_id/payload/created_at are omitted: task_id only matters when
+// polling a just-dispatched task, device_id is implied by the list, and the
+// rest add nothing over kind/monitor_type/updated_at.
 export const ALL_TASK_STATUSES: TaskStatus[] = [
 	'queued',
 	'dispatched',
@@ -274,7 +277,7 @@ export const ALL_TASK_STATUSES: TaskStatus[] = [
 
 export interface TaskListItem {
 	id: number;
-	kind: 'generic' | 'config' | 'system_upgrade';
+	kind: 'generic' | 'config' | 'system_upgrade' | 'package_upgrade';
 	monitor_type?: string;
 	command?: string; // an ad-hoc generic task's shell command (e.g. "reboot")
 	category: 'monitoring' | 'management';
@@ -359,9 +362,8 @@ export interface EffectiveSystemSettings {
 	timeservers: string[];
 }
 
-// GET /api/groups/{id}/settings/device_ssh: a group's own SSH (dropbear)
-// overrides; null = inherit. authorized_keys: [] is an override too - the
-// controller then manages the device's authorized_keys file with no keys.
+// GET /api/groups/{id}/settings/device_ssh: own SSH (dropbear) overrides;
+// null = inherit. authorized_keys: [] is also an override (manage file, no keys).
 export interface SSHSettings {
 	group_id: number;
 	enabled: boolean | null;

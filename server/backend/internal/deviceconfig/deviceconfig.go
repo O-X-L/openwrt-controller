@@ -97,11 +97,10 @@ func (r *Renderer) wireless(groupID int) (types.EffectiveDeviceWirelessSettings,
 	return v, nil
 }
 
-// SSIDs lists the Wi-Fi networks d is configured to broadcast: those of its
-// group's effective wireless settings that sit on at least one radio the
-// device's model has and that is not switched off. Nothing for a device
-// without a supported model. What the config says, not what the device
-// reports - an outdated config shows up in the config status.
+// SSIDs lists the Wi-Fi networks d is configured to broadcast: its group's
+// effective wireless settings that sit on at least one radio the model has, not
+// switched off. Nothing without a supported model. Config state, not what the
+// device reports - an outdated config shows up in the config status.
 func (r *Renderer) SSIDs(d types.Device) []types.DeviceSSID {
 	if d.Model == nil {
 		return nil
@@ -270,14 +269,12 @@ func usteerNetwork(n types.EffectiveDeviceNetworkSettings) string {
 	return "untagged"
 }
 
-// applyChangeWindowMinutes is how recently a config file must have been
-// (re)written for its apply command to run. The agent deploys only the files
-// that changed - `cp` stamps each target with "now" - right before running the
-// apply list, and restores the backups the same way right before re-running it
-// on a rollback. The mtime is therefore the per-file "did this change" signal,
-// and each apply command is a self-contained shell guard that no-ops when its
-// file is older than this window. This is what makes a wireless-only update
-// apply just the Wi-Fi, without the agent having to know which file changed.
+// applyChangeWindowMinutes is how recently a config file must have been (re)written
+// for its apply command to run. The agent `cp`s only the files that changed (stamping
+// each target with "now") right before running the apply list, so the mtime is the
+// per-file "did this change" signal and each apply command no-ops when its file is
+// older than this window. That's what lets a wireless-only update apply just the
+// Wi-Fi without the agent knowing which file changed.
 const applyChangeWindowMinutes = 3
 
 // changedRecently is a POSIX sh condition that is true when path was
@@ -313,15 +310,13 @@ func wifiReloadIfNeeded() string {
 		"fi"
 }
 
-// ApplyCommands are the commands that make the rendered files take effect,
-// in order: system, network, wireless, dropbear, then usteer (last, as it may
-// have to install its package first). Each one is guarded by the
-// mtime of the file it follows (see applyChangeWindowMinutes): the agent still
-// runs the whole flat list, but only the steps whose file actually changed do
-// anything. `network restart` is the only step that touches the wired network,
-// and the firewall stop/disable travels with it - it only matters while the
-// network is being reconfigured (a firewall rule must not lock the management
-// interface out), and a wireless-only change never restarts the network.
+// ApplyCommands are the commands that make the rendered files take effect, in order:
+// system, network, wireless, dropbear, then usteer (last, it may install its package
+// first). Each is guarded by the mtime of the file it follows (applyChangeWindowMinutes),
+// so the agent runs the whole flat list but only the steps whose file changed do
+// anything. `network restart` is the only step touching the wired network; the firewall
+// stop/disable travels with it (a firewall rule must not lock the management interface
+// out while reconfiguring), and a wireless-only change never restarts the network.
 func ApplyCommands() []string {
 	return []string{
 		guardIfChanged(PathSystem, types.APPLY_COMMANDS_SYSTEM[0]),

@@ -107,14 +107,12 @@ func (s *DefaultAuthStore) ValidatePassword(username, password string) (types.Us
 }
 
 // CreateAPIToken returns the raw token exactly once - only its Argon2 hash
-// is ever persisted (types.APIToken.TokenHash), matching the same
-// generate-once/hash-at-rest convention already used for a device's
-// connect_key (util.GenerateConnectKey/Argon2HashSecret). The raw token
-// itself is a UUID4 (github.com/google/uuid), not a raw util.GenerateToken
-// blob - a fixed, recognizable format a human can glance at/paste
-// reliably, backed by crypto/rand so entropy is still cryptographically
-// sound. Never UUID5: that's a deterministic hash of a namespace+name, the
-// opposite of what a random secret needs.
+// is ever persisted (types.APIToken.TokenHash), the same generate-once/
+// hash-at-rest convention as a device's connect_key. The raw token is a
+// UUID4 (github.com/google/uuid), not a raw util.GenerateToken blob - a
+// fixed, recognizable format backed by crypto/rand. Never UUID5: that's a
+// deterministic namespace+name hash, the opposite of what a random secret
+// needs.
 func (s *DefaultAuthStore) CreateAPIToken(userID int, label string) (string, types.APIToken, error) {
 	raw, err := uuid.NewRandom()
 	if err != nil {
@@ -161,14 +159,12 @@ func (s *DefaultAuthStore) RevokeAPIToken(id int) error {
 	return checkAffected(res.RowsAffected)
 }
 
-// ValidateAPIToken hashes rawToken and compares it against every
-// non-revoked APIToken's stored hash - Argon2's output is salted per-hash
-// (see util.Argon2HashSecret), so there is no deterministic lookup key to
-// index on the way there is for e.g. a device's connect_id; this is fine at
-// admin-token volumes (a handful of tokens, not thousands). rawToken is
-// parsed and re-stringified to its canonical lowercase UUID4 form first, so
-// a token pasted with different casing (e.g. from a tool that uppercases
-// UUIDs) still matches what CreateAPIToken hashed at rest.
+// ValidateAPIToken hashes rawToken and compares it against every non-revoked
+// token's stored hash - Argon2 output is salted per-hash, so there's no
+// deterministic lookup key to index on; fine at admin-token volumes.
+// rawToken is re-stringified to its canonical lowercase UUID4 form first, so
+// a token pasted with different casing still matches what CreateAPIToken
+// hashed at rest.
 func (s *DefaultAuthStore) ValidateAPIToken(rawToken string) (types.User, types.APIToken, error) {
 	parsed, err := uuid.Parse(rawToken)
 	if err != nil {

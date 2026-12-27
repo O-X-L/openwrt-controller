@@ -58,34 +58,34 @@ Groups / Configuration Management
 * Open the Groups-Tab and create additional groups if you need some.
   The configuration-settings are inherited by nested child-groups and they can override single ones.
 
-    |webui_group_list_dark|
+   |webui_group_list_dark|
 
-    |webui_group_list_light|
+   |webui_group_list_light|
 
 * You have to at least configure the **Country** you are located at under ``Global - Wireless`` as this is a required setting!
 
 * Then configure the **Networks** like VLANs.
 
-    |webui_group_details_network_dark|
+   |webui_group_details_network_dark|
 
-    |webui_group_details_network_light|
+   |webui_group_details_network_light|
 
 * After that you can add **Wireless** networks (SSID's).
 
-    |webui_group_details_wireless_3_dark|
+   |webui_group_details_wireless_3_dark|
 
-    |webui_group_details_wireless_3_light|
+   |webui_group_details_wireless_3_light|
 
-    .. example:: Additional Wireless Settings
-       :collapsible:
+   .. example:: Additional Wireless Settings
+      :collapsible:
 
-          |webui_group_details_wireless_1_dark|
+         |webui_group_details_wireless_1_dark|
 
-          |webui_group_details_wireless_1_light|
+         |webui_group_details_wireless_1_light|
 
-          |webui_group_details_wireless_2_dark|
+         |webui_group_details_wireless_2_dark|
 
-          |webui_group_details_wireless_2_light|
+         |webui_group_details_wireless_2_light|
 
 * We strongly recommend to configure **SSH access** to give you fallback management-access.
 

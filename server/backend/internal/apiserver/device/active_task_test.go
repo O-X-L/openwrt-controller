@@ -19,14 +19,15 @@ func TestAttachActiveTasks(t *testing.T) {
 				{DeviceID: 2, Kind: config.TASK_KIND_GENERIC, PayloadJSON: string(rebootPayload)},
 				// a non-reboot generic task must not lock anything
 				{DeviceID: 3, Kind: config.TASK_KIND_GENERIC, PayloadJSON: `{"id":"g","task":"echo hi"}`},
+				{DeviceID: 5, Kind: config.TASK_KIND_PACKAGE_UPGRADE, PayloadJSON: `{"id":"p"}`},
 			}, nil
 		},
 	}}
 
-	devices := []types.Device{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}}
+	devices := []types.Device{{ID: 1}, {ID: 2}, {ID: 3}, {ID: 4}, {ID: 5}}
 	attachActiveTasks(store, devices)
 
-	want := map[int]string{1: "upgrade", 2: "reboot", 3: "", 4: ""}
+	want := map[int]string{1: "upgrade", 2: "reboot", 3: "", 4: "", 5: "package-upgrade"}
 	for i, d := range devices {
 		if d.ActiveTask != want[d.ID] {
 			t.Errorf("device %d (index %d): ActiveTask = %q, want %q", d.ID, i, d.ActiveTask, want[d.ID])

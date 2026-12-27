@@ -29,9 +29,7 @@ func TestConnectIDFromTopicRejectsWrongSuffix(t *testing.T) {
 }
 
 func TestConnectIDFromTopicRejectsEmptyConnectID(t *testing.T) {
-	// "openwrt/" + "" + "/tx/heartbeat" - the empty-connect_id topic has a
-	// double slash, distinguishing it from a topic that merely lacks a
-	// connect_id segment.
+	// Empty connect_id yields a double slash, distinct from a missing segment.
 	topic := config.MQTT_TOPIC_PREFIX + config.MQTT_TOPIC_TX_HEARTBEAT
 	if _, err := ConnectIDFromTopic(topic, config.MQTT_TOPIC_TX_HEARTBEAT); err != ErrUnrecognizedTopic {
 		t.Fatalf("expected ErrUnrecognizedTopic, got %v", err)

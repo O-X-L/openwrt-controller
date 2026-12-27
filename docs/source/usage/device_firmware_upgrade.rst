@@ -102,7 +102,7 @@ re-fetch the image.
 Triggering an upgrade
 *********************
 
-On the device page, the **Upgrade** button lists the images cached for that
+On the device page, the **FW Upgrade** button lists the images cached for that
 model. Picking one dispatches a ``system_upgrade`` task to the device. The
 button is only offered for devices that are managed, online and have a linked
 model.
@@ -131,34 +131,40 @@ progress (and any refusal reason) is visible near-realtime:
 
 2. **Free RAM**
 
-   Stop RAM-heavy services (``uhttpd``, ``wifi``) *before* the
-   download, then confirm there is enough memory/``/tmp`` space for the new firmware-image.
+   Stop the RAM-heavy services (``uhttpd``, ``wifi``) *before* the core upgrade
+   and the download, so ``apk`` are not OOM-killed on a RAM-starved device.
    On refusal the services are started again.
 
-3. **Download**
+3. **Core upgrade**
 
-   Fetch the image from the controller over the dedicated
-   firmware endpoint using a single-use token, trusting the controller's CA.
+   If a newer ``controller-agent-bootstrap`` is available, the agent upgrades it *before* the flash,
+   so the bootstrap script that reinstalls the agent after the reboot is itself the newest version.
 
-4. **Verify**
+4. **Download**
+
+   Confirm there is enough memory and ``/tmp`` space for the new firmware-image, then
+   fetch it from the controller over the dedicated firmware endpoint using a
+   single-use token, trusting the controller's CA.
+
+5. **Verify**
 
    After downloading the new firmware-image its sha256-hash is re-verified.
 
-5. **Compatibility test**
+6. **Compatibility test**
 
    Before starting the actual upgrade/flash-process the image is validated via ``sysupgrade -T``.
    An incompatible image (or one whose config cannot be preserved) aborts the upgrade with the exact verdict.
 
-6. **Flash & reboot**
+7. **Flash & reboot**
 
    ``sysupgrade`` flashes the image (keeping config).
 
-7. **Startup - reinstall**
+8. **Startup - reinstall**
 
    The kept bootstrap init script (``/etc/init.d/controller-agent-bootstrap``, ``START=98``) reinstalls
    ``controller-agent`` from the apk repository; the device reconnects as the same device (no new onboarding).
 
-8. **Verify**
+9. **Verify**
 
    The controller compares the device's reported firmware version
    to the target and resolves the task ``finished`` or ``failed``.
@@ -178,7 +184,9 @@ progress (and any refusal reason) is visible near-realtime:
             C->>C: verify cached image (sha256)
             C-->>D: rx/upgrade (single-use download token)
             D->>D: preflight: apk repo reachable
-            D->>D: free RAM + /tmp space check
+            D->>D: free RAM
+            D->>D: bootstrap upgrade if newer available
+            D->>D: RAM + /tmp space check
             D->>C: fetch image (GET /fwdl/{token})
             D->>D: sha256 verify
             D->>D: sysupgrade -T compatibility test
@@ -256,9 +264,9 @@ It basically works like the firmware-selector.
 
 * List the device-model options:
 
-    .. code-block:: bash
+  .. code-block:: bash
 
-        bash scripts/build_firmware_image.sh --list
+      bash scripts/build_firmware_image.sh --list
 
 * If you want to change the list of pre-installed packages you can supply the changes to-be made in the "``--packages``" value.
 
@@ -270,12 +278,12 @@ It basically works like the firmware-selector.
 
 * Run it:
 
-    .. code-block:: bash
+  .. code-block:: bash
 
-        bash scripts/build_firmware_image.sh <model-id> --version <openwrt-target-version> --packages "<pkgs>"
+      bash scripts/build_firmware_image.sh <model-id> --version <openwrt-target-version> --packages "<pkgs>"
 
-        # example:
-        bash scripts/build_firmware_image.sh mikrotik_wap-ac --version 25.12.7 --packages "-dnsmasq -pppoe -luci usteer curl"
+      # example:
+      bash scripts/build_firmware_image.sh mikrotik_wap-ac --version 25.12.7 --packages "-dnsmasq -pppoe -luci usteer curl"
 
 
 Built images land in ``build/firmware/<model-id>/`` and can then be uploaded to the controller via

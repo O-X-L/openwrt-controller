@@ -58,15 +58,12 @@ func TestHandleGetGroupDevicesReturnsEveryMemberWithItsLatestValues(t *testing.T
 			},
 		},
 		Stat: &db.TestMockStatStore{
-			GetLastStatsForDevicesFunc: func(ids []int, task string) ([]types.Stat, error) {
+			GetLastStatsForDevicesForTypesFunc: func(ids []int, tasks []string) ([]types.Stat, error) {
 				// only device 2 has reported, and only cpu-load and ram-usage
-				switch task {
-				case monitor.TypeCPULoad:
-					return []types.Stat{{DeviceID: 2, MonitorType: task, ValueJSON: `{"load1":1,"load5":2,"load15":3}`, RecordedAt: recorded}}, nil
-				case monitor.TypeRAMUsage:
-					return []types.Stat{{DeviceID: 2, MonitorType: task, ValueJSON: `{"used_percent":41.5}`, RecordedAt: recorded}}, nil
-				}
-				return []types.Stat{}, nil
+				return []types.Stat{
+					{DeviceID: 2, MonitorType: monitor.TypeCPULoad, ValueJSON: `{"load1":1,"load5":2,"load15":3}`, RecordedAt: recorded},
+					{DeviceID: 2, MonitorType: monitor.TypeRAMUsage, ValueJSON: `{"used_percent":41.5}`, RecordedAt: recorded},
+				}, nil
 			},
 		},
 	}
@@ -132,7 +129,7 @@ func TestHandleGetGroupDevicesAnEmptyGroupIsAnEmptyList(t *testing.T) {
 		},
 		Device: &db.TestMockDeviceStore{ListDevicesByGroupsFunc: func([]int) ([]types.Device, error) { return nil, nil }},
 		Stat: &db.TestMockStatStore{
-			GetLastStatsForDevicesFunc: func([]int, string) ([]types.Stat, error) { return []types.Stat{}, nil },
+			GetLastStatsForDevicesForTypesFunc: func([]int, []string) ([]types.Stat, error) { return []types.Stat{}, nil },
 		},
 	}
 	rec, req := groupDevicesRequest("1")
@@ -158,7 +155,7 @@ func TestHandleGetGroupDevicesStoreFailuresReturn500(t *testing.T) {
 			},
 			Device: &db.TestMockDeviceStore{ListDevicesByGroupsFunc: func([]int) ([]types.Device, error) { return []types.Device{{ID: 1}}, nil }},
 			Stat: &db.TestMockStatStore{
-				GetLastStatsForDevicesFunc: func([]int, string) ([]types.Stat, error) { return []types.Stat{}, nil },
+				GetLastStatsForDevicesForTypesFunc: func([]int, []string) ([]types.Stat, error) { return []types.Stat{}, nil },
 			},
 		}
 	}
@@ -175,7 +172,7 @@ func TestHandleGetGroupDevicesStoreFailuresReturn500(t *testing.T) {
 			s.Device.(*db.TestMockDeviceStore).ListDevicesByGroupsFunc = func([]int) ([]types.Device, error) { return nil, boom }
 		},
 		"stats": func(s *db.DataStore) {
-			s.Stat.(*db.TestMockStatStore).GetLastStatsForDevicesFunc = func([]int, string) ([]types.Stat, error) { return nil, boom }
+			s.Stat.(*db.TestMockStatStore).GetLastStatsForDevicesForTypesFunc = func([]int, []string) ([]types.Stat, error) { return nil, boom }
 		},
 	}
 	for name, breakIt := range cases {

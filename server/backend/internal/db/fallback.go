@@ -5,17 +5,12 @@ import (
 	"strconv"
 )
 
-// fallbackFor reads one field's hardcoded fallback value off its `fallback`
-// struct tag via reflection - e.g.
-// fallbackFor[int](reflect.TypeOf(types.EffectiveGeneralSettings{}), "MonitorIntervalSeconds").
-// Shared by every Effective* settings resolver (general/network/system/
-// wireless) so each new settings kind doesn't reinvent this - see
-// types.EffectiveGeneralSettings' doc comment for why `fallback`, not
-// `default`. Panics on an unknown field, an unparsable tag, or an
-// unsupported field type - all are programmer errors (a typo'd field name,
-// a bad literal, a field type this was never extended for), never a
-// runtime/user condition, so failing loudly beats silently returning a
-// zero value.
+// fallbackFor reads a field's hardcoded fallback value off its `fallback`
+// struct tag via reflection - shared by every Effective* settings resolver.
+// See types.EffectiveGeneralSettings' doc comment for why `fallback`, not
+// `default`. Panics on an unknown field, unparsable tag, or unsupported
+// field type - all programmer errors, so failing loudly beats a silent zero
+// value.
 func fallbackFor[T any](t reflect.Type, fieldName string) T {
 	field, ok := t.FieldByName(fieldName)
 	if !ok {

@@ -82,16 +82,14 @@ func HandleCreateConfig(store *db.DataStore, v *validator.Validate, publisher mq
 }
 
 // HandleCreateReboot reboots a device: an ordinary handle_generic_task whose
-// command is tasks_mgmt.TASK_COMMAND_REBOOT (`reboot && sleep 30`) - the sleep keeps
-// the shell alive until the reboot actually kills it, since `reboot` returns
-// before the device goes down; without it the agent's "end" event would fire
-// early and mark the task finished before the reboot). Persisted on the device,
-// so that the agent can report the task as done after the system came back (it
-// sends the end event "System rebooted during task execution", rc 0 - see
-// docs_dev/client/agent.md's "Recovery after a reboot or restart"). Allowed for an
-// unmanaged device too (it has no config to resolve), but not for one that is
-// offline: a publish to it would be lost without a trace (Roadmap.md's E17),
-// and a reboot is a one-shot action the user is waiting for.
+// command is tasks_mgmt.TASK_COMMAND_REBOOT (`reboot && sleep 30`) - the sleep
+// keeps the shell alive until the reboot kills it, since `reboot` returns before
+// the device goes down; without it the agent's "end" event would fire early and
+// mark the task finished. Persisted on the device, so the agent can report the
+// task as done after the system comes back (docs_dev/client/agent.md's "Recovery
+// after a reboot or restart"). Allowed for an unmanaged device too (it has no
+// config to resolve), but not for an offline one: a publish to it would be lost
+// without a trace (Roadmap.md's E17).
 func HandleCreateReboot(store *db.DataStore, publisher mqttservice.Publisher) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		deviceID, err := httputil.IntPathValue(r, "id")
@@ -127,14 +125,13 @@ func HandleCreateReboot(store *db.DataStore, publisher mqttservice.Publisher) ht
 	}
 }
 
-// rejectIfUpgradeActive refuses the request with 409 Conflict when the device
-// already has a firmware-upgrade in flight (queued through "upgrading"). A
-// flash is disruptive - the device reboots into sysupgrade part-way through -
+// rejectIfFirmwareUpgradeActive refuses the request with 409 Conflict when the
+// device already has a firmware-upgrade in flight (queued through "upgrading").
+// A flash is disruptive - the device reboots into sysupgrade part-way through -
 // so no other management task may be pushed onto it at the same time: the new
-// task would be lost, or would interrupt the upgrade. It is the shared gate for
-// every management dispatch (reboot, config-update, ad-hoc command, and a
-// second upgrade). Returns true when the request was rejected.
-func rejectIfUpgradeActive(w http.ResponseWriter, store *db.DataStore, deviceID int) bool {
+// task would be lost, or would interrupt the upgrade. Returns true when the
+// request was rejected.
+func rejectIfFirmwareUpgradeActive(w http.ResponseWriter, store *db.DataStore, deviceID int) bool {
 	active, err := store.Task.HasActiveTaskOfKind(deviceID, config.TASK_KIND_SYSTEM_UPGRADE)
 	if err != nil {
 		slog.Error("failed to check for an active firmware upgrade", "device_id", deviceID, "error", err)
@@ -148,13 +145,75 @@ func rejectIfUpgradeActive(w http.ResponseWriter, store *db.DataStore, deviceID 
 	return false
 }
 
+// rejectIfPackageUpgradeActive refuses the request with 409 Conflict when the
+// device already has a package-upgrade in flight. An apk upgrade may restart
+// the agent and is disruptive the same way a flash is, so it is mutually
+// exclusive with every other disruptive task (firmware upgrade, reboot).
+// Returns true when the request was rejected.
+func rejectIfPackageUpgradeActive(w http.ResponseWriter, store *db.DataStore, deviceID int) bool {
+	active, err := store.Task.HasActiveTaskOfKind(deviceID, config.TASK_KIND_PACKAGE_UPGRADE)
+	if err != nil {
+		slog.Error("failed to check for an active package upgrade", "device_id", deviceID, "error", err)
+		http.Error(w, "Failed to dispatch task", http.StatusInternalServerError)
+		return true
+	}
+	if active {
+		http.Error(w, "A package upgrade is already in progress for this device", http.StatusConflict)
+		return true
+	}
+	return false
+}
+
+// rejectIfRebootActive refuses the request with 409 Conflict when the device
+// has a reboot in flight. Reboots are dispatched as ordinary generic tasks
+// (running tasks_mgmt.TASK_COMMAND_REBOOT), so unlike an upgrade they can't be
+// detected by kind alone - the active tasks' payloads are inspected. Returns
+// true when the request was rejected.
+func rejectIfRebootActive(w http.ResponseWriter, store *db.DataStore, deviceID int) bool {
+	tasks, err := store.Task.ListActiveTasks([]int{deviceID})
+	if err != nil {
+		slog.Error("failed to list active tasks", "device_id", deviceID, "error", err)
+		http.Error(w, "Failed to dispatch task", http.StatusInternalServerError)
+		return true
+	}
+	for _, t := range tasks {
+		if t.Kind != config.TASK_KIND_GENERIC {
+			continue
+		}
+		var p types.AgentTaskPayload
+		if json.Unmarshal([]byte(t.PayloadJSON), &p) == nil && p.Task == tasks_mgmt.TASK_COMMAND_REBOOT {
+			http.Error(w, "A reboot is already in progress for this device", http.StatusConflict)
+			return true
+		}
+	}
+	return false
+}
+
+// rejectIfDisruptiveTaskActive is the shared management-task lock: it refuses
+// the request with 409 Conflict when the device already has a disruptive task
+// in flight - a firmware upgrade, a package upgrade, or a reboot. These three
+// are mutually exclusive (a second one would be lost or would interrupt the
+// first). Returns true when the request was rejected.
+func rejectIfDisruptiveTaskActive(w http.ResponseWriter, store *db.DataStore, deviceID int) bool {
+	if rejectIfFirmwareUpgradeActive(w, store, deviceID) {
+		return true
+	}
+	if rejectIfPackageUpgradeActive(w, store, deviceID) {
+		return true
+	}
+	if rejectIfRebootActive(w, store, deviceID) {
+		return true
+	}
+	return false
+}
+
 // respondWithDispatch is shared by both handlers above: it stores the task
-// under the pre-generated taskID (so the response body's task_id always
-// matches the ID embedded in the outbound MQTT payload) and reports the
-// dispatch outcome. requireManaged gates config-update dispatch on the
-// device having a hardware model linked (types.Device.Model's doc
-// comment) - HandleCreateGeneric passes false since monitoring/ad-hoc
-// generic tasks are unaffected by "unmanaged," only config-changes are.
+// under the pre-generated taskID (so the response body's task_id always matches
+// the ID embedded in the outbound MQTT payload) and reports the dispatch
+// outcome. requireManaged gates config-update dispatch on the device having a
+// hardware model linked (types.Device.Model's doc comment) - HandleCreateGeneric
+// passes false since monitoring/ad-hoc generic tasks are unaffected by
+// "unmanaged," only config-changes are.
 func respondWithDispatch(w http.ResponseWriter, store *db.DataStore, publisher mqttservice.Publisher, deviceID int, kind, taskID, payloadJSON string, requireManaged bool) {
 	e, err := store.Device.GetDeviceByID(deviceID)
 	if errors.Is(err, db.ErrNotFound) {
@@ -170,7 +229,7 @@ func respondWithDispatch(w http.ResponseWriter, store *db.DataStore, publisher m
 		http.Error(w, "Device has no hardware model linked - config updates are unavailable until it reports a supported model", http.StatusBadRequest)
 		return
 	}
-	if rejectIfUpgradeActive(w, store, deviceID) {
+	if rejectIfDisruptiveTaskActive(w, store, deviceID) {
 		return
 	}
 
@@ -183,10 +242,10 @@ func respondWithDispatch(w http.ResponseWriter, store *db.DataStore, publisher m
 
 	if err = publisher.Publish(e.ConnectID, kind, payloadJSON); err != nil {
 		slog.Error("failed to publish task", "task_id", taskID, "device_id", deviceID, "error", err)
-		// A real Publish error is positive proof the task was never
-		// delivered - mark it failed immediately rather than leaving it at
-		// "queued" forever (distinct from the case a nil Publish error
-		// still means zero clients received it, Roadmap.md's E17).
+		// A real Publish error is positive proof the task was never delivered -
+		// mark it failed immediately rather than leaving it "queued" forever
+		// (distinct from the case a nil Publish error still means zero clients
+		// received it, Roadmap.md's E17).
 		if setErr := store.Task.SetTaskStatus(taskID, config.TASK_STATUS_FAILED); setErr != nil {
 			slog.Error("failed to mark task failed after publish error", "task_id", taskID, "error", setErr)
 		} else {

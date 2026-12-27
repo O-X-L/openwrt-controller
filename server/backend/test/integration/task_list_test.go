@@ -79,10 +79,10 @@ func strictlyDescending(ids []int) bool {
 	return true
 }
 
-// TestEndToEndDeviceTaskListPaginatesAndFilters runs the whole list against the real
-// DB (both drivers - the LIKE escaping and the grouped count are the parts that could
-// differ between them): pages of 50 by cursor, the monitoring / management tabs, and
-// type / status / search filters that stay correct however many pages they span.
+// TestEndToEndDeviceTaskListPaginatesAndFilters runs the whole list against
+// the real DB (both drivers - the LIKE escaping and grouped count are the
+// parts that could differ): pages of 50 by cursor, the monitoring / management
+// tabs, and type / status / search filters that stay correct across pages.
 func TestEndToEndDeviceTaskListPaginatesAndFilters(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {

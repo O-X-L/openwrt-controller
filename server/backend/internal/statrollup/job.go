@@ -11,25 +11,15 @@ import (
 	"controller/internal/types"
 )
 
-// jobInterval matches the finest tier - most runs find no newly-closed
-// hourly/daily bucket and skip that tier's work almost instantly, so
-// checking this often costs little.
+// jobInterval matches the finest tier; most runs skip quickly, so frequent checks cost little.
 const jobInterval = 5 * time.Minute
 
-// maxBucketsPerRun bounds how much backfill one job invocation will do -
-// without this, a large first-run backfill (weeks of raw history rolling
-// up for the first time) could make one Run() call - and therefore
-// cleanup.Runner.Stop()'s wait - take a very long time. Whatever's left
-// over just gets picked up on the next run.
+// maxBucketsPerRun bounds one run's backfill so a huge first-run backfill can't stall cleanup.Runner.Stop(); the rest is picked up next run.
 const maxBucketsPerRun = 500
 
-// NewRollupJob computes Roadmap.md's B9 cascading rollup - registered via
-// the existing cleanup.Job/Runner scheduling primitive, no new scheduling
-// mechanism. Every run, for every stats-recorded monitor type
-// (monitor.StatTypes - the identity tasks were never stats-table metrics in
-// the first place, the heartbeat's agent-memory is one) and
-// every Tier in order, rolls up whatever buckets have fully closed since the
-// last run.
+// NewRollupJob computes Roadmap.md's B9 cascading rollup via the cleanup.Job/Runner primitive.
+// Each run rolls up, for every monitor.StatTypes type and every Tier in order, buckets closed
+// since the last run. Identity tasks aren't in StatTypes: they never record stats.
 func NewRollupJob(store *db.DataStore) cleanup.Job {
 	return cleanup.Job{
 		Name:     "stat-rollup",
@@ -47,8 +37,7 @@ func NewRollupJob(store *db.DataStore) cleanup.Job {
 	}
 }
 
-// rollupTier rolls up every fully-closed bucket of tier for monitorType
-// since the last run, up to maxBucketsPerRun.
+// rollupTier rolls up tier's fully-closed buckets for monitorType since the last run, up to maxBucketsPerRun.
 func rollupTier(store *db.DataStore, monitorType string, tier Tier) error {
 	start, err := nextBucketStart(store, monitorType, tier)
 	if err != nil {
@@ -82,12 +71,9 @@ func rollupTier(store *db.DataStore, monitorType string, tier Tier) error {
 	return nil
 }
 
-// nextBucketStart returns the first bucket boundary this tier still needs
-// to process: the bucket right after the last one already rolled up, or -
-// on a tier+monitor_type's very first run - the bucket containing the
-// earliest available source data (raw stats for the finest tier, the
-// next-finer rollup tier otherwise). nil means there's no source data at
-// all yet.
+// nextBucketStart returns the next bucket boundary tier still needs: right after the last rolled-up
+// one, or (on first run) the bucket holding the earliest source data (raw stats for the finest tier,
+// the next-finer rollup otherwise). nil means no source data yet.
 func nextBucketStart(store *db.DataStore, monitorType string, tier Tier) (*time.Time, error) {
 	watermark, err := store.StatRollup.GetLatestRollupBucketStart(monitorType, tier.Granularity)
 	if err != nil {
@@ -114,9 +100,8 @@ func nextBucketStart(store *db.DataStore, monitorType string, tier Tier) (*time.
 	return &truncated, nil
 }
 
-// computeBucketRollups reads tier's source rows for monitorType within
-// [bucketStart, bucketEnd), accumulates them per device, and returns one
-// new StatRollup row per device that had any source data in that window.
+// computeBucketRollups accumulates tier's source rows in [bucketStart, bucketEnd) into one
+// StatRollup row per device with data in that window.
 func computeBucketRollups(store *db.DataStore, monitorType string, tier Tier, bucketStart, bucketEnd time.Time) ([]types.StatRollup, error) {
 	perDevice := map[int]map[string]monitor.FieldAcc{}
 
@@ -171,10 +156,8 @@ func computeBucketRollups(store *db.DataStore, monitorType string, tier Tier, bu
 	return rows, nil
 }
 
-// NewRetentionJob purges one tier's rows older than retention - each tier
-// gets its own job/cutoff (see internal/config.GetStatsRollup{5M,1H,1D}RetentionHours),
-// since a coarser tier's rows are far more compact and worth keeping much
-// longer than a finer one's.
+// NewRetentionJob purges one tier's rows older than retention - each tier gets its own cutoff
+// (config.GetStatsRollup{5M,1H,1D}RetentionHours), since coarser rows are compact and kept longer.
 func NewRetentionJob(store *db.DataStore, granularity string, retention time.Duration) cleanup.Job {
 	return cleanup.Job{
 		Name:     "stat-rollup-retention-" + granularity,
@@ -193,10 +176,8 @@ func NewRetentionJob(store *db.DataStore, granularity string, retention time.Dur
 	}
 }
 
-// RetentionFor returns the configured retention duration for one of Tiers'
-// granularities - a small lookup so cmd/controller/main.go doesn't need
-// its own switch over granularity strings when wiring NewRetentionJob for
-// each tier.
+// RetentionFor returns the configured retention for a granularity, so cmd/controller can wire
+// NewRetentionJob without its own switch.
 func RetentionFor(granularity string) time.Duration {
 	switch granularity {
 	case "5m":

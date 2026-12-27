@@ -1,10 +1,9 @@
 #!/usr/bin/env bash
-# Runs the WebUI's unit tests (server/frontend/src/lib/*.test.ts - the pure
-# logic: connection state, filters, timestamp formatting, polling) with
-# Node's built-in test runner inside a throwaway node container - no local
-# Node needed, only a container engine. Same image as dev/docker-compose.yml's
-# `frontend` service. The tests import nothing but Node built-ins and the
-# modules under test, so no node_modules/ is required.
+# Runs the WebUI's unit tests (server/frontend/src/lib/*.test.ts - pure logic:
+# connection state, filters, timestamp formatting, polling) with Node's built-in
+# test runner in a throwaway node container - no local Node needed. Same image as
+# the `frontend` service. Tests import only Node built-ins and the modules under
+# test, so no node_modules/ is required.
 
 set -euo pipefail
 

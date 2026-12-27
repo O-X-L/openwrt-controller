@@ -18,8 +18,7 @@ import (
 )
 
 // selfSignedLeaf builds a throwaway cert with the given CommonName - only
-// Subject.CommonName is ever read by verifyNotRevoked, so it doesn't need
-// to actually chain to anything.
+// Subject.CommonName is read by verifyNotRevoked, so it need not chain.
 func selfSignedLeaf(t *testing.T, commonName string) *x509.Certificate {
 	t.Helper()
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
@@ -48,11 +47,8 @@ func selfSignedLeaf(t *testing.T, commonName string) *x509.Certificate {
 }
 
 // TestEmbeddedBrokerIsDeviceConnected exercises IsDeviceConnected against a
-// real (but unstarted/listener-less) mqtt.Server, registering/removing a
-// client directly in its own Clients registry the same way a real
-// connect/disconnect would - net.Pipe() stands in for a real TCP
-// connection since server.NewClient only needs something satisfying
-// net.Conn, never actual bytes on the wire for this.
+// real (unstarted) mqtt.Server, registering/removing a client directly in its
+// Clients registry - net.Pipe() stands in for a real TCP connection.
 func TestEmbeddedBrokerIsDeviceConnected(t *testing.T) {
 	server := mqtt.New(nil)
 	broker := &EmbeddedBroker{server: server}

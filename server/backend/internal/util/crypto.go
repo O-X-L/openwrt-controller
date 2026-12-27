@@ -19,19 +19,14 @@ func pkcs7Pad(data []byte, blockSize int) []byte {
 	return append(data, padText...)
 }
 
-// Equivalent of encrypting a string using the OpenSSL-CLI:
-//   - echo "<plaintext>" | openssl enc -aes256 -pbkdf2 -a -e -k <pwd>
+// EncryptAES256OpenSSL produces the OpenSSL CLI's output (`openssl enc -aes256
+// -pbkdf2 -a -e -k <pwd>`): the "Salted__" container (8-byte salt + AES-256-CBC, key/IV
+// from PBKDF2-HMAC-SHA256, 10000 iterations), so any OpenSSL can decrypt it.
 //
-// The result is the OpenSSL container format ("Salted__" + 8-byte salt +
-// AES-256-CBC, key and IV from PBKDF2-HMAC-SHA256 with 10000 iterations), so
-// any OpenSSL can decrypt it:
-//   - echo "<encrypted>" | openssl enc -aes256 -pbkdf2 -a -d -k <pwd>
-//
-// On the device, apk/setup.sh deliberately does NOT use the openssl CLI (it
-// would pull libopenssl3 onto the device): its decrypt_config derives the key
-// with PBKDF2 in lua-eco and decrypts with uencrypt (mbedTLS) - see
-// docs_dev/client/setup.md. scripts/dev/test_integration_device_decrypt.sh checks that
-// against blobs produced by this function.
+// On the device apk/setup.sh deliberately avoids the openssl CLI (it would pull
+// libopenssl3): its decrypt_config derives the key with PBKDF2 in lua-eco and decrypts
+// with uencrypt (mbedTLS) - see docs_dev/client/setup.md.
+// scripts/dev/test_integration_device_decrypt.sh checks that against blobs from here.
 func EncryptAES256OpenSSL(plaintext []byte, passphrase string) (string, error) {
 	salt := make([]byte, 8)
 	if _, err := io.ReadFull(rand.Reader, salt); err != nil {

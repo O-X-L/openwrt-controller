@@ -1,15 +1,16 @@
 #!/usr/bin/env bash
-# Unit tests for the client agent (controller-agent.lua) and its JSON module. The agent runs on
-# lua-eco's Lua 5.4 interpreter (CHANGELOG.md v0.0.43), so the tests run under `eco` too - inside the
-# throwaway, real OpenWrt userland per release (so against that release's real lua-eco 3.x/4.x:
-# real eco.sys.exec, real shell commands and files; only MQTT and ubus are faked).
+# Unit tests for the client agent (controller-agent.lua) and its JSON module. The agent
+# runs on lua-eco's Lua 5.4 interpreter (CHANGELOG.md v0.0.43), so the tests run under
+# `eco` too - inside the throwaway, real OpenWrt userland per release (against that
+# release's real lua-eco 3.x/4.x: real eco.sys.exec, real shell commands and files;
+# only MQTT and ubus are faked).
 #
-# The MQTT module (controller-agent-mqtt.lua) has its own, plain-Lua-5.4 suite with a fake eco:
-# scripts/dev/test_unit_client_mqtt.sh.
+# The MQTT module (controller-agent-mqtt.lua) has its own plain-Lua-5.4 suite with a
+# fake eco: scripts/dev/test_unit_client_mqtt.sh.
 #
 # Usage: scripts/dev/test_unit_client_service.sh
-# Env:   OPENWRT_RELEASES  space-separated releases to test (default "25.12.6 snapshot")
-#        PARALLEL=0        run the releases one after another instead of at the same time
+# Env:   OPENWRT_RELEASES  releases to test (default "25.12.6 snapshot")
+#        PARALLEL=0        run the releases one after another
 
 set -euo pipefail
 
@@ -22,10 +23,10 @@ net_dispatch_parallel "$SELF" 0 $RELEASES
 
 net_init
 
-# The unit tests import the agent as a module and never run its startup block, which is exactly where
-# a crash (e.g. a wrong argument in the UCI parsing) would leave a device that never connects. So the
-# real script is also started once as the init script does (`eco /usr/sbin/controller-agent.lua`),
-# against a real ubusd and a real UCI file.
+# The unit tests import the agent as a module and never run its startup block - exactly
+# where a crash (e.g. a wrong UCI-parsing argument) would leave a device that never
+# connects. So the real script is also started once as the init script does
+# (`eco /usr/sbin/controller-agent.lua`), against a real ubusd and a real UCI file.
 STARTUP_SMOKE='
 mkdir -p /var/run /etc/config /etc/controller-agent/certs
 /sbin/ubusd & sleep 1

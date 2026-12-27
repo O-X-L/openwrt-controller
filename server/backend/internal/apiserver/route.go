@@ -42,7 +42,9 @@ func (s *Server) setupRoutes() {
 	s.Mux.HandleFunc("POST /api/devices", authMW(device.HandleCreate(s.DataStore, s.Validator, s.CA, s.ClientCertDir, s.RootCACertPEM)))
 	s.Mux.HandleFunc("GET /api/devices", authMW(device.HandleList(s.DataStore)))
 	s.Mux.HandleFunc("GET /api/devices/{id}", authMW(device.HandleGet(s.DataStore)))
+	s.Mux.HandleFunc("GET /api/devices/{id}/packages", authMW(device.HandleListPackages(s.DataStore)))
 	s.Mux.HandleFunc("PUT /api/devices/{id}/comment", authMW(device.HandleSetComment(s.DataStore)))
+	s.Mux.HandleFunc("PUT /api/devices/{id}/name", authMW(device.HandleSetName(s.DataStore)))
 	s.Mux.HandleFunc("PUT /api/devices/{id}/group", authMW(device.HandleSetGroup(s.DataStore)))
 	s.Mux.HandleFunc("DELETE /api/devices/{id}", authMW(device.HandleDelete(s.DataStore)))
 
@@ -60,12 +62,14 @@ func (s *Server) setupRoutes() {
 	s.Mux.HandleFunc("GET /api/devices/{id}/tasks", authMW(task.HandleListByDevice(s.DataStore)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/config", authMW(task.HandleCreateConfig(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/reboot", authMW(task.HandleCreateReboot(s.DataStore, s.Publisher)))
+	s.Mux.HandleFunc("POST /api/devices/{id}/package_upgrade", authMW(task.HandleCreatePackageUpgrade(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/apply_config", authMW(task.HandleApplyConfig(s.DataStore, s.Publisher)))
 	s.Mux.HandleFunc("POST /api/devices/{id}/upgrade", authMW(task.HandleUpgrade(s.DataStore, s.Validator, s.Publisher)))
 	s.Mux.HandleFunc("GET /api/tasks/{task_id}", authMW(task.HandleGet(s.DataStore)))
 
 	s.Mux.HandleFunc("GET /api/stats_group/{id}/aggregate/{task}", authMW(stat.HandleGetAggregate(s.DataStore)))
 	s.Mux.HandleFunc("GET /api/stats_group/{id}/timeseries/{task}", authMW(stat.HandleGetTimeseries(s.DataStore)))
+	s.Mux.HandleFunc("GET /api/stats_group/{id}/dashboard", authMW(stat.HandleGetDashboard(s.DataStore)))
 	s.Mux.HandleFunc("GET /api/stats_group/{id}/devices", authMW(stat.HandleGetGroupDevices(s.DataStore)))
 
 	s.Mux.HandleFunc("GET /api/stats_device/{id}/last/{task}", authMW(stat.HandleGetLast(s.DataStore)))
@@ -113,13 +117,13 @@ func (s *Server) setupRoutes() {
 
 	s.Mux.HandleFunc("GET /api/settings/{kind}/{target}/{id}", authMW(settings.HandleGetResolved(s.DataStore)))
 
-	// The embedded WebUI (server/frontend/, see the web package's doc
-	// comment) - mounted last/at the least specific pattern. Go's
-	// http.ServeMux always prefers the more specific pattern regardless of
-	// registration order, so this never shadows a real /api/*, /a/*, or
-	// /healthz route above. Every route but /login is gated: an
-	// unauthenticated page load gets redirected to /login server-side,
-	// rather than relying solely on the SPA's own client-side redirect.
+	// The embedded WebUI (server/frontend/, see the web package's doc comment)
+	// - mounted last/at the least specific pattern. Go's http.ServeMux always
+	// prefers the more specific pattern regardless of registration order, so
+	// this never shadows a real /api/*, /a/*, or /healthz route above. Every
+	// route but /login is gated: an unauthenticated page load is redirected to
+	// /login server-side, rather than relying solely on the SPA's client-side
+	// redirect.
 	s.Mux.Handle("/", web.NewHandler(func(r *http.Request) bool {
 		return IsAuthenticatedRequest(r, s.DataStore)
 	}))

@@ -1,43 +1,32 @@
 #!/usr/bin/env bash
-# Build a custom OpenWrt firmware image for one of this project's
-# supported device models, the way the firmware-selector does: given a
-# device-model id (the OpenWrt profile id = OpenWRTModel.FirmwareID, e.g.
-# "cudy_ap3000outdoor-v1"), resolve its target platform from the existing
-# config in server/backend/internal/config/openwrt_models/*.go, download the
-# matching Image Builder, and run `make image` with a custom package set.
+# Builds a custom OpenWrt firmware image for a supported device model, the
+# firmware-selector way: resolve the model id's target platform from
+# server/backend/internal/config/openwrt_models/*.go, download the matching
+# Image Builder, run `make image` with a custom package set - all inside a
+# throwaway container (only a container engine is needed on the host).
 #
-# The build runs inside a throwaway container: the only thing the host needs
-# is a container engine (podman or docker). No build tools, Image Builder
-# prerequisites (make, gcc/g++, gawk, ...) or download tools (curl, tar,
-# xz/zstd) have to be installed locally.
+# The model id is the single source of truth for *which* image to build; the
+# target platform is resolved from supported_device_models/* (a symlink to the
+# Go config dir), so only configured models are valid inputs - see `--list`.
 #
-# The device-model id is the single source of truth for *which* image to
-# build; the target platform (FirmwarePlatform) is resolved from
-# supported_device_models/* (a symlink to the Go config dir), so only models
-# already configured there are valid inputs - see `--list`.
-#
-# Packages: pass extra/pre-installed packages with --packages, prefixing a
-# stock package with '-' to remove it from the image (exactly the Image
-# Builder's PACKAGES semantics the firmware-selector uses).
+# Packages: pass extras with --packages, prefixing a stock package with '-'
+# to remove it (the Image Builder's PACKAGES semantics).
 #
 # Usage:
 #   scripts/build_firmware_image.sh --list
 #   scripts/build_firmware_image.sh cudy_ap3000outdoor-v1 [options]
 #
 # Options:
-#   --version VERSION   OpenWrt release to build (required), e.g. 24.10.1, or
-#                       "snapshot"; some models only exist in snapshot
-#                       (e.g. cudy_ap3000outdoor-v1).
+#   --version VERSION   OpenWrt release to build (required), e.g. 24.10.1 or
+#                       "snapshot" (some models only exist in snapshot).
 #   --packages "..."    Space-separated packages to add; "-pkg" removes pkg.
 #   --files DIR         Overlay files from DIR into the rootfs (FILES=).
-#   --output DIR        Output directory for the built images
+#   --output DIR        Output dir for the built images
 #                       (default: build/firmware/<model-id>/).
 #
 # Requires: a container engine (podman or docker) - see scripts/dev/util_container_engine.sh.
-#
-# Note: You can set the env-vars CONTAINER_NETWORK and/or CONTAINER_ENGINE_FORCE to change the build-container runtime:
-#   Example for using docker bridge-network: CONTAINER_NETWORK=default CONTAINER_ENGINE_FORCE=docker
-#   Example for using podman host-network: CONTAINER_NETWORK=host CONTAINER_ENGINE_FORCE=podman
+# Env: CONTAINER_NETWORK / CONTAINER_ENGINE_FORCE override the container runtime
+#   (e.g. CONTAINER_NETWORK=default CONTAINER_ENGINE_FORCE=docker, or =host with podman).
 
 set -euo pipefail
 
@@ -82,9 +71,8 @@ done
 # ---------------------------------------------------------------------------
 # Resolve FirmwareID -> FirmwarePlatform from the Go model config
 # ---------------------------------------------------------------------------
-# The config is regular: every entry lists FirmwarePlatform immediately
-# followed by FirmwareID, both quoted. Models without firmware details (the
-# DUMMY test entries) simply don't match and are excluded.
+# Every entry lists FirmwarePlatform then FirmwareID, both quoted; the DUMMY
+# test entries have no firmware details, so they simply don't match.
 extract_models() {
   awk '
     /FirmwarePlatform:[ \t]*"/ { p=$0; sub(/^.*FirmwarePlatform:[ \t]*"/,"",p); sub(/".*$/,"",p); }
@@ -133,8 +121,7 @@ if [ "$VERSION" = "snapshot" ]; then
   TARBALLS="openwrt-imagebuilder-${TARGET_DASH}.Linux-x86_64.tar.zst"
 else
   BASE_URL="https://downloads.openwrt.org/releases/${VERSION}/targets/${TARGET}"
-  # Newer OpenWrt releases ship the Image Builder as .tar.zst, older ones as
-  # .tar.xz. Try both, in order, and use whichever actually downloads.
+  # Newer releases ship .tar.zst, older .tar.xz - try both, use whichever downloads.
   TARBALLS="openwrt-imagebuilder-${VERSION}-${TARGET_DASH}.Linux-x86_64.tar.zst
 openwrt-imagebuilder-${VERSION}-${TARGET_DASH}.Linux-x86_64.tar.xz"
 fi
@@ -142,16 +129,15 @@ fi
 OUT_DIR="${OUT_DIR:-${DEFAULT_OUT_DIR}/${MODEL_ID}}"
 mkdir -p "$CACHE_DIR" "$OUT_DIR"
 
-# --files is bind-mounted read-only into the container, so it has to resolve
-# to a real absolute path on the host now.
+# --files is bind-mounted read-only, so it must resolve to an absolute host path now.
 if [ -n "$FILES_DIR" ]; then
   [ -d "$FILES_DIR" ] || { echo "ERROR: --files dir '$FILES_DIR' not found" >&2; exit 1; }
   FILES_DIR="$(cd "$FILES_DIR" && pwd)"
 fi
 
-# The Image Builder refuses to run as root and its own build user (uid 1000)
-# may differ from the host user writing these bind-mounts, so make the two
-# writable dirs world-writable - the same tradeoff as scripts/build_device_package.sh.
+# Image Builder refuses root and its build user (uid 1000) may differ from the
+# host user writing these bind-mounts - make the writable dirs world-writable
+# (same tradeoff as scripts/build_device_package.sh).
 chmod 777 "$CACHE_DIR" "$OUT_DIR"
 
 echo "### Resolved model '$MODEL_ID' -> target '$TARGET' (profile: $MODEL_ID) ###"
@@ -159,9 +145,8 @@ echo "### Image Builder candidates:"
 while IFS= read -r tb; do echo "###   ${BASE_URL}/${tb}"; done <<< "$TARBALLS"
 
 # ---------------------------------------------------------------------------
-# Build the Image Builder container image (download + extract + make image
-# all happen inside it). The Dockerfile has no COPY steps, so it is built
-# from an empty context.
+# Build the Image Builder image (download + extract + make image happen inside
+# it). The Dockerfile has no COPY steps, so it's built from an empty context.
 # ---------------------------------------------------------------------------
 build_context="$(mktemp -d)"
 trap 'rm -rf "$build_context"' EXIT

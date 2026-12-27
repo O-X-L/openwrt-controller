@@ -1,13 +1,10 @@
 #!/bin/sh
 # Bind-mounted by scripts/dev/run_dev_device.sh at /opt/dev/bin/iwinfo (ahead of
-# the real iwinfo on $PATH, like util_device_fake_curl.sh). The minimal dev
-# rootfs has no radio and no iwinfo, so the wifi-clients monitoring task's
-# command (`iwinfo | grep ESSID: ...` then `iwinfo <iface> assoclist`) would
-# otherwise fail. This stands in: `iwinfo` (no args) lists a couple of
-# interfaces with an ESSID each, and `iwinfo <iface> assoclist` prints a few
-# sample clients - enough for the controller to count clients and their
-# signal. The count and signal drift a little with time so the WebUI charts
-# move instead of drawing a flat line.
+# the real iwinfo on $PATH, like util_device_fake_curl.sh). The minimal dev rootfs
+# has no radio/iwinfo, so the wifi-clients monitoring task's command would fail.
+# This stands in: `iwinfo` lists a couple of interfaces with an ESSID each, and
+# `iwinfo <iface> assoclist` prints a few sample clients. Count and signal drift a
+# little with time so the WebUI charts move instead of drawing a flat line.
 set -eu
 
 list_interfaces() {

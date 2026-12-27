@@ -9,9 +9,8 @@ import (
 
 var ErrUnrecognizedTopic = errors.New("topic does not match the expected openwrt/<connect_id>/... layout")
 
-// ConnectIDFromTopic extracts the connect_id out of a topic shaped like
-// "openwrt/<connect_id><suffix>" (see Design.md's "Device Identity" section
-// and client/package/controller-agent/files/usr/sbin/controller-agent.lua's topic constants).
+// ConnectIDFromTopic extracts the connect_id from "openwrt/<connect_id><suffix>"
+// (see Design.md "Device Identity" and controller-agent.lua's topic constants).
 func ConnectIDFromTopic(topic, suffix string) (string, error) {
 	if !strings.HasPrefix(topic, config.MQTT_TOPIC_PREFIX) || !strings.HasSuffix(topic, suffix) {
 		return "", ErrUnrecognizedTopic

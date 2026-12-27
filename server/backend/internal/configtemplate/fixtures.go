@@ -19,25 +19,23 @@ type Case struct {
 	WirelessSettings types.EffectiveDeviceWirelessSettings
 }
 
-// Cases covers the main shapes OpenWRTModel's own fields distinguish,
-// using openwrt_models.DUMMY rather than a real manufacturer's model -
-// real entries (mikrotik.go/tplink.go/ubiquiti.go/zyxel.go) can be
-// renamed or discontinued once the product actually ships; DUMMY exists
-// specifically so this fixture (and test/e2e/device's fake `ubus call
-// system board` response) never breaks when that happens:
+// Cases covers the main shapes OpenWRTModel's fields distinguish, using
+// openwrt_models.DUMMY rather than a real manufacturer's model - real entries
+// (mikrotik.go/tplink.go/ubiquiti.go/zyxel.go) can be renamed or discontinued once
+// the product ships; DUMMY exists so this fixture (and test/e2e/device's fake `ubus
+// call system board` response) never breaks when that happens:
 //
-//   - DSA-style, a single NIC (ModeDSA) - the network template's
-//     bridge-vlan branch on a software bridge named "switch".
-//   - DSA-style, multiple bridged NICs - same, but the "list ports" lines
-//     must emit one entry per NIC.
-//   - no-switch-style (neither ModeDSA nor ModeSwitch) - a plain NIC, so
-//     the network template emits raw bridges with 802.1Q sub-interfaces.
-//   - swconfig-style (ModeSwitch with SwitchPorts) - the network
-//     template's dedicated switch/switch_vlan branch.
+//   - DSA-style, a single NIC (ModeDSA) - the network template's bridge-vlan branch
+//     on a software bridge named "switch".
+//   - DSA-style, multiple bridged NICs - same, but the "list ports" lines must emit
+//     one entry per NIC.
+//   - no-switch-style (neither ModeDSA nor ModeSwitch) - a plain NIC, so the network
+//     template emits raw bridges with 802.1Q sub-interfaces.
+//   - swconfig-style (ModeSwitch with SwitchPorts) - the network template's dedicated
+//     switch/switch_vlan branch.
 //
-// Network/system/wireless settings are deliberately identical across all
-// of them - only the linked Model differs, isolating what actually changes
-// per hardware shape.
+// Network/system/wireless settings are deliberately identical across all of them -
+// only the linked Model differs, isolating what actually changes per hardware shape.
 var Cases = []Case{
 	{
 		Name:             "dummy-no-switch",

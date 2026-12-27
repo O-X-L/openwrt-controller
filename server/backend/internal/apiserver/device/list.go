@@ -31,6 +31,7 @@ func HandleList(store *db.DataStore) http.HandlerFunc {
 			devices[i].SSIDs = renderer.SSIDs(devices[i])
 			devices[i].FirmwareStatus = string(firmware.ClassifyDevice(devices[i].FirmwareVersion))
 			devices[i].AgentStatus = string(agent.Classify(devices[i].AgentVersion))
+			devices[i].BootstrapStatus = string(agent.ClassifyBootstrap(devices[i].BootstrapVersion))
 		}
 
 		w.Header().Set("Content-Type", "application/json")

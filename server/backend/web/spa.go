@@ -19,41 +19,40 @@ var apiPrefixes = []string{"/api/", "/a/"}
 // can resolve it).
 var staticAssetPrefixes = []string{"_app/"}
 
-// loginPath is the one route exempt from NewHandler's auth gate - every
-// other route falls back to index.html (this is an SPA with
-// `fallback: 'index.html'` - see svelte.config.js - so login.html/etc don't
-// exist as real files; there's nothing else to distinguish "/login" from
-// any other client route at the HTTP layer).
+// loginPath is the one route exempt from NewHandler's auth gate - every other
+// route falls back to index.html (this is an SPA with `fallback: 'index.html'`
+// - see svelte.config.js - so login.html/etc don't exist as real files;
+// there's nothing else to distinguish "/login" from any other client route at
+// the HTTP layer).
 const loginPath = "/login"
 
-// contentSecurityPolicy is the CSP served with the embedded WebUI. It is a
-// same-origin-only policy: the SPA never talks to anything but this
-// controller, so connect-src/img-src/font-src are all locked to 'self'
-// (plus data: for a handful of inline images) and object-src/base-uri/
-// frame-ancestors are shut off. script-src and style-src need 'unsafe-inline'
-// because app.html carries an inline theme bootstrap (runs before the first
-// paint to avoid a dark-mode flash) and several components set inline
-// `style=` attributes - the rest of the policy still blocks loading anything
-// from outside the controller, clickjacking, and plugin/iframe embedding.
+// contentSecurityPolicy is the CSP served with the embedded WebUI. Same-origin
+// only: the SPA never talks to anything but this controller, so
+// connect-src/img-src/font-src are all locked to 'self' (plus data: for a few
+// inline images) and object-src/base-uri/frame-ancestors are shut off.
+// script-src and style-src need 'unsafe-inline' because app.html carries an
+// inline theme bootstrap (runs before first paint to avoid a dark-mode flash)
+// and several components set inline `style=` attributes - the rest still blocks
+// loading anything from outside the controller, clickjacking, and plugin/iframe
+// embedding.
 const contentSecurityPolicy = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'"
 
-// NewHandler serves the embedded SvelteKit build: a plain static-file
-// server for its own asset paths, falling back to index.html for
-// everything else (client-side SPA routing - matches adapter-static's own
-// `fallback: 'index.html'` in svelte.config.js). Mounted at "/" in
-// apiserver.setupRoutes, after every /api/*, /a/*, /healthz pattern - Go's
-// http.ServeMux always prefers the more specific pattern regardless of
-// registration order, so this can never shadow a real API route.
+// NewHandler serves the embedded SvelteKit build: a plain static-file server
+// for its own asset paths, falling back to index.html for everything else
+// (client-side SPA routing - matches adapter-static's `fallback: 'index.html'`
+// in svelte.config.js). Mounted at "/" in apiserver.setupRoutes, after every
+// /api/*, /a/*, /healthz pattern - Go's http.ServeMux always prefers the more
+// specific pattern regardless of registration order, so this can never shadow a
+// real API route.
 //
 // isAuthenticated gates the SPA-fallback branch only (real static assets -
-// JS/CSS/images under _app/, etc. - are always served regardless: the
-// browser needs them to even render the login page's own JS bundle, and
-// none of them are per-user/sensitive content anyway, just the compiled
-// app shell). A request for any route other than loginPath that isn't
-// authenticated gets redirected to loginPath instead of index.html - this
-// is what makes e.g. a direct/bookmarked GET /settings while logged out
-// land on the login page itself, rather than relying solely on the SPA's
-// own client-side redirect (apiserver.IsAuthenticatedRequest is the
+// JS/CSS/images under _app/, etc. - are always served regardless: the browser
+// needs them to render the login page's own JS bundle, and none are
+// per-user/sensitive content, just the compiled app shell). A request for any
+// route other than loginPath that isn't authenticated is redirected to loginPath
+// instead of index.html - this is what makes a direct/bookmarked GET /settings
+// while logged out land on the login page, rather than relying solely on the
+// SPA's own client-side redirect (apiserver.IsAuthenticatedRequest is the
 // production caller - same two credentials AuthMiddleware accepts).
 func NewHandler(isAuthenticated func(*http.Request) bool) http.Handler {
 	return newHandler(FS, isAuthenticated)

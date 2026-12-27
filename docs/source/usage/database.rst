@@ -20,6 +20,10 @@ This is a very basic example on how to install psql on the same Linux host where
 
 .. code-block:: bash
 
+    # run with root privileges
+    apt install postgresql
+    systemctl enable --now postgresql.service
+
     cd /tmp
     PW="$(openssl rand -hex 24)"
 
@@ -49,55 +53,55 @@ Migrating Data from SQLite
 
 1. Stop the openwrt-controller service/container.
 
-    Examples:
+   Examples:
 
-    .. code-block:: bash
+   .. code-block:: bash
 
-        # local system-service
-        systemctl stop openwrt-controller.service
+       # local system-service
+       systemctl stop openwrt-controller.service
 
-        # local docker container
-        docker stop openwrt-controller
+       # local docker container
+       docker stop openwrt-controller
 
-        # local podman container
-        podman stop openwrt-controller
+       # local podman container
+       podman stop openwrt-controller
 
 
 2. Update the configuration-file for the openwrt-controller to use Postgresql as database.
 3. Start the openwrt-controller service/container briefly so it creates the tables.
 
-  Note: When running it as a container you might have to remove & re-create it for the config to be applied!
+   Note: When running it as a container you might have to remove & re-create it for the config to be applied!
 
-  .. code-block:: bash
+   .. code-block:: bash
 
-      docker stop openwrt-controller
-      docker rm openwrt-controller
-      docker run -d ...
+       docker stop openwrt-controller
+       docker rm openwrt-controller
+       docker run -d ...
 
-  See :ref:`the installation-steps <usage_install_ct_local>` for the full start-command.
+   See :ref:`the installation-steps <usage_install_ct_local>` for the full start-command.
 
 4. Stop it again
 5. Run `the database-migration script contained in the source-repository <https://github.com/O-X-L/openwrt-controller/blob/latest/scripts/migrate-data-sqlite-to-psql.py>`_:
 
-  .. code-block:: bash
+   .. code-block:: bash
 
-      python3 /var/lib/openwrt-controller/scripts/migrate-data-sqlite-to-psql.py --help
+       python3 /var/lib/openwrt-controller/scripts/migrate-data-sqlite-to-psql.py --help
 
-      # supply the path to the database-file and config-file (adjust if you don't use the default paths..)
-      python3 /var/lib/openwrt-controller/scripts/migrate-data-sqlite-to-psql.py /var/local/openwrt-controller/controller_sqlite.db --config /etc/openwrt-controller/config
+       # supply the path to the database-file and config-file (adjust if you don't use the default paths..)
+       python3 /var/lib/openwrt-controller/scripts/migrate-data-sqlite-to-psql.py /var/local/openwrt-controller/controller_sqlite.db --config /etc/openwrt-controller/config
 
-     # wait for it to finish - it should output a summary of the migrated data-entries
+      # wait for it to finish - it should output a summary of the migrated data-entries
 
 6. Move the old SQLite database-file and start the openwrt-controller service/container again.
 
-  .. code-block:: bash
+   .. code-block:: bash
 
-      mv /var/local/openwrt-controller/controller_sqlite.db
-      xz /var/backups/openwrt-controller.db
-      chown root /var/backups/openwrt-controller.db.xz
-      chmod 600 /var/backups/openwrt-controller.db.xz
+       mv /var/local/openwrt-controller/controller_sqlite.db
+       xz /var/backups/openwrt-controller.db
+       chown root /var/backups/openwrt-controller.db.xz
+       chmod 600 /var/backups/openwrt-controller.db.xz
 
-  For examples on how to start the controller again - see the **stop-commands** shown above and simply replace ``stop`` with ``start``.
+   For examples on how to start the controller again - see the **stop-commands** shown above and simply replace ``stop`` with ``start``.
 
 ----
 

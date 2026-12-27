@@ -7,11 +7,10 @@ import (
 	"controller/internal/types"
 )
 
-// attachWifiClientCounts fills WifiClientCount (the number of clients in the
-// device's most recent wifi-clients sample) of the given devices - one batch
-// query for all of them, read from the raw wifi_clients table. A device with
-// no recent sample (or a read failure) leaves the field nil (unknown), never
-// 0: "no data yet" and "no clients" are different (a zero-client sample is a
+// attachWifiClientCounts fills WifiClientCount (clients in the device's most
+// recent wifi-clients sample) of the given devices - one batch query. A device
+// with no recent sample (or a read failure) leaves the field nil (unknown),
+// never 0: "no data yet" and "no clients" differ (a zero-client sample is a
 // presence row and reads as 0).
 func attachWifiClientCounts(store *db.DataStore, devices []types.Device) {
 	if store.WifiClient == nil || len(devices) == 0 {

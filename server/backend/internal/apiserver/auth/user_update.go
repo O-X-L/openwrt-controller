@@ -14,17 +14,16 @@ import (
 	"controller/internal/util"
 )
 
-// UserUpdateRequest allows updating a user's role and/or password - both
-// optional, but at least one should be set (the handler still succeeds as a
-// no-op otherwise).
+// UserUpdateRequest updates a user's role and/or password - both optional
+// (the handler succeeds as a no-op when neither is set).
 type UserUpdateRequest struct {
 	Role     *string `json:"role" validate:"omitempty,oneof=admin read-write read-only"`
 	Password *string `json:"password" validate:"omitempty,min=8"`
 }
 
-// HandleUserUpdate serves PATCH /api/users/{id} (admin-only) - change a
-// user's role and/or reset their password. The built-in admin user can never
-// be demoted (that would risk locking out the last admin).
+// HandleUserUpdate serves PATCH /api/users/{id} (admin-only) - change a user's
+// role and/or reset their password. The built-in admin user can never be
+// demoted (that would risk locking out the last admin).
 func HandleUserUpdate(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

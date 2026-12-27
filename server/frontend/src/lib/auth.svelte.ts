@@ -1,14 +1,10 @@
 import { API_BASE } from './config';
 import type { SessionInfo, UserRole } from './types';
 
-// Cheap, no-round-trip "am I logged in" signal: the backend's POST
-// /a/session sets a JS-readable "csrf" cookie alongside the HttpOnly
-// "sid" one - its mere presence is a good enough client-side hint for nav
-// state. Real enforcement always happens server-side (every /api/*
-// request still needs a valid session or bearer token regardless of what
-// this getter returns). The current user (username + role) is fetched once
-// via refreshUser() for role-aware UI (hiding admin-only sections, disabling
-// writes for read-only users).
+// Cheap "logged in" signal: POST /a/session sets a JS-readable "csrf" cookie
+// (beside the HttpOnly "sid") whose presence is enough for nav state. Real
+// enforcement is server-side regardless. The user (name + role) is fetched via
+// refreshUser() for role-aware UI.
 function getCookie(name: string): string {
 	if (typeof document === 'undefined') return '';
 	const match = document.cookie.match(new RegExp('(?:^|; )' + name + '=([^;]*)'));
@@ -34,15 +30,13 @@ class AuthState {
 		return this.user?.role === 'admin';
 	}
 
-	// canWrite is true for admin and read-write - read-only (and an unknown
-	// role, e.g. before refreshUser resolves) cannot mutate.
+	// admin + read-write can write; read-only and unknown (pre-refresh) cannot.
 	get canWrite(): boolean {
 		return this.user?.role === 'admin' || this.user?.role === 'read-write';
 	}
 
-	// refreshUser fetches the current session's user from GET /a/session.
-	// Uses raw fetch rather than api.ts to avoid an import cycle (api.ts reads
-	// csrfToken from this module).
+	// Fetches the session user via raw fetch (not api.ts) to avoid an import
+	// cycle - api.ts reads csrfToken from here.
 	async refreshUser(): Promise<void> {
 		if (!this.isLoggedIn) {
 			this.user = null;

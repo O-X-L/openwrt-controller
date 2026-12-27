@@ -29,10 +29,9 @@ type taskEventEnvelope struct {
 	Result  string `json:"result"`
 	RC      int    `json:"rc"`
 
-	// Error/RollbackSuccess are config_response "end"-only: Error is a rejection
-	// reason when the update never started; RollbackSuccess is nil (no rollback
-	// needed) or the agent's true/false verdict - the tri-state
-	// HandleConfigResponse turns into finished/failed_rolled_back/failed.
+	// Error/RollbackSuccess are config_response "end"-only: Error is a pre-start
+	// rejection; RollbackSuccess is nil (no rollback) or the agent's verdict,
+	// the tri-state HandleConfigResponse maps to finished/failed_rolled_back/failed.
 	Error           string `json:"error"`
 	RollbackSuccess *bool  `json:"rollback_success"`
 }
@@ -58,21 +57,18 @@ func HandleHeartbeat(store *db.DataStore, topic string, payload []byte) error {
 		return err
 	}
 
-	// The agent's package version - a rarely-changing identity value, so it
-	// is recorded separately (and only on change) rather than on every
-	// heartbeat. Best-effort like the stats below.
+	// Agent package version: recorded separately, on change only, best-effort.
 	recordAgentVersion(store, connectID, hb.AgentVersion)
 
-	// The device's firmware version (heartbeat `fw`) - recorded on change and
-	// used to close a system_upgrade task once the device reconnects on the
-	// target version (see closeUpgradeTaskIfDone).
+	// Bootstrap package version (`bv`): recorded separately, on change only, best-effort.
+	recordBootstrapVersion(store, connectID, hb.BootstrapVersion)
+
+	// Firmware version (`fw`): recorded on change and used to close an
+	// upgrade task once the device reconnects on the target version.
 	recordFirmwareVersionFromHeartbeat(store, connectID, hb.FirmwareVersion)
 
-	// The heartbeat is the source of the device's uptime history, stored as
-	// a compressed sawtooth (types.StatSawtooth), and of the agent's own
-	// memory stats. Best-effort: a failure here must never make the
-	// heartbeat itself look failed, since the device's online state was
-	// already stored.
+	// Uptime (sawtooth) and agent memory stats: best-effort - a failure here
+	// must not make the heartbeat look failed, online state is already stored.
 	if store.Sawtooth == nil && store.Stat == nil {
 		return nil
 	}
@@ -86,8 +82,7 @@ func HandleHeartbeat(store *db.DataStore, topic string, payload []byte) error {
 	return nil
 }
 
-// recordAgentVersion stores the reported controller-agent package version, but
-// only on change (heartbeats arrive every 10 s; the version changes only on upgrade).
+// recordAgentVersion stores the controller-agent package version, on change only.
 func recordAgentVersion(store *db.DataStore, connectID, version string) {
 	if version == "" {
 		return
@@ -105,11 +100,29 @@ func recordAgentVersion(store *db.DataStore, connectID, version string) {
 	}
 }
 
-// recordFirmwareVersionFromHeartbeat stores the firmware version reported in the
-// heartbeat (on change, mirroring recordAgentVersion) and closes an in-flight
-// system_upgrade task when the device reconnects on the target version - the
-// upgrade's "did it actually work" verdict, since the agent itself is killed by
-// sysupgrade and can't report its own end event.
+// recordBootstrapVersion stores the controller-agent-bootstrap package version,
+// on change only (mirrors recordAgentVersion).
+func recordBootstrapVersion(store *db.DataStore, connectID, version string) {
+	if version == "" {
+		return
+	}
+	d, err := store.Device.GetDeviceByConnectID(connectID)
+	if err != nil {
+		slog.Error("mqttservice: failed to load device for its bootstrap version", "connect_id", connectID, "error", err)
+		return
+	}
+	if d.BootstrapVersion == version {
+		return
+	}
+	if err := store.Device.UpdateDeviceBootstrapVersion(connectID, version); err != nil {
+		slog.Error("mqttservice: failed to store bootstrap version", "connect_id", connectID, "version", version, "error", err)
+	}
+}
+
+// recordFirmwareVersionFromHeartbeat stores the reported firmware version (on
+// change) and closes an open upgrade task once the device reconnects on the
+// target version - the "did it work" verdict, since sysupgrade kills the agent
+// before it can report its own end event.
 func recordFirmwareVersionFromHeartbeat(store *db.DataStore, connectID, version string) {
 	if version == "" {
 		return
@@ -123,19 +136,16 @@ func recordFirmwareVersionFromHeartbeat(store *db.DataStore, connectID, version 
 		if err := store.Device.UpdateDeviceFirmwareVersion(d.ID, version); err != nil {
 			slog.Error("mqttservice: failed to store firmware version", "device_id", d.ID, "version", version, "error", err)
 		}
-		// Only a version *change* proves the device rebooted (the agent reads
-		// `fw` once at startup), so only then resolve the open upgrade task.
-		// Heartbeats that keep reporting the pre-upgrade version while the
-		// device is still flashing must not be read as "came back on the wrong
-		// version" and mark it failed.
+		// Only a version change proves a reboot (the agent reads `fw` once at
+		// startup); a heartbeat still reporting the pre-upgrade version while
+		// flashing must not be read as "came back wrong" and marked failed.
 		closeUpgradeTaskIfDone(store, d.ID, version)
 	}
 }
 
-// closeUpgradeTaskIfDone resolves a device's open system_upgrade task once its
-// firmware version is known: finished on the target version, failed otherwise.
-// No-op unless there is an "upgrading" task (i.e. the device reported it was
-// flashing) - so a heartbeat from a device that never went down does nothing.
+// closeUpgradeTaskIfDone resolves an open system_upgrade task once the firmware
+// version is known: finished on target, failed otherwise. No-op unless the task
+// is "upgrading".
 func closeUpgradeTaskIfDone(store *db.DataStore, deviceID int, firmwareVersion string) {
 	task, err := store.Task.GetOpenUpgradeTask(deviceID)
 	if errors.Is(err, db.ErrNotFound) {
@@ -166,15 +176,13 @@ func closeUpgradeTaskIfDone(store *db.DataStore, deviceID int, firmwareVersion s
 	slog.Info("mqttservice: upgrade task resolved", "task_id", task.TaskID, "device_id", deviceID, "version", firmwareVersion, "status", status)
 }
 
-// agentMemoryThrottle is the minimum time between two agent-memory stat
-// rows of one device (heartbeats arrive every 10 s). A change of the
-// agent's profile/intake state is always written immediately, so the
-// switches are exact in a chart.
+// agentMemoryThrottle is the min time between a device's agent-memory rows.
+// A profile/intake state change is written immediately (exact in a chart).
 const agentMemoryThrottle = 60 * time.Second
 
-// agentMemoryValue is the ValueJSON of a monitor.TypeAgentMemory stat -
-// numbers only, so every field is chartable (the two states as 0/1 series).
-// MemAvailableKB is omitted when the heartbeat's mem has no "available".
+// agentMemoryValue is a monitor.TypeAgentMemory stat's ValueJSON - numbers
+// only, so every field is chartable (states as 0/1 series). MemAvailableKB
+// is omitted when the heartbeat's mem lacks "available".
 type agentMemoryValue struct {
 	RssAnonKB      int64  `json:"rss_anon_kb"`
 	LuaKB          int64  `json:"lua_kb"`
@@ -226,16 +234,13 @@ func recordAgentMemory(store *db.DataStore, deviceID int, hb types.AgentHeartbea
 	}
 }
 
-// sawtoothThrottle is the minimum time between two in-place updates of a
-// device's "current" uptime row. Uptime doesn't need per-heartbeat
-// precision, so the trailing row is advanced at most once per interval; a
-// reset (reboot) is always written immediately, never throttled.
+// sawtoothThrottle is the min time between in-place updates of the trailing
+// uptime row; a reset (reboot) is always written immediately.
 const sawtoothThrottle = 10 * time.Second
 
-// recordUptimeSawtooth stores the heartbeat's uptime as a compressed sawtooth:
-// only reset boundaries (peak/trough) plus one trailing "current" row. A value
-// below the last means a reboot (freeze peak, append trough); otherwise the
-// current row is advanced in place, throttled to sawtoothThrottle.
+// recordUptimeSawtooth stores uptime as a compressed sawtooth (reset
+// boundaries plus one trailing "current" row). A drop means reboot (freeze
+// peak, append trough); otherwise the current row advances in place, throttled.
 func recordUptimeSawtooth(store *db.DataStore, deviceID int, uptime int64) {
 	if store.Sawtooth == nil {
 		return
@@ -256,13 +261,10 @@ func recordUptimeSawtooth(store *db.DataStore, deviceID int, uptime int64) {
 	}
 
 	if value < last.Value {
-		// The counter reset (a reboot): the current row freezes as the peak,
-		// and the new low value has to be recorded as its own turning point -
-		// otherwise the drop would be invisible once the ramp starts. Two rows
-		// are inserted: the trough (frozen, never updated) and a fresh
-		// "current" row the subsequent heartbeats advance in place. The trough
-		// is inserted first so List (recorded_at ASC, id ASC) keeps it just
-		// before the current row at the same instant.
+		// Reboot: the current row freezes as the peak and the new low is its own
+		// turning point (else the drop is invisible). Insert trough (frozen) then
+		// a fresh "current" row; trough first so List (recorded_at, id ASC) keeps
+		// it just before the current row at the same instant.
 		if err := store.Sawtooth.Insert(deviceID, types.SawtoothMetricUptime, value, now); err != nil {
 			slog.Error("mqttservice: failed to store uptime reset trough", "device_id", deviceID, "error", err)
 			return
@@ -318,11 +320,9 @@ func HandleTaskResponse(store *db.DataStore, topic string, payload []byte) error
 	return nil
 }
 
-// recordApkPin stores the agent compatibility line a device's apk-pin task just
-// applied (internal/agent.ExpectedVersion), so internal/apkpin's reconciliation
-// job knows the device is current and does not re-dispatch. Only a successfully
-// finished apk-pin task (rc=0) records - a failed one leaves the device stale
-// for the next reconciliation pass.
+// recordApkPin stores the agent compatibility line a finished apk-pin task
+// applied (agent.ExpectedVersion), so internal/apkpin's reconciliation knows
+// the device is current and skips re-dispatch. Only rc=0 records.
 func recordApkPin(store *db.DataStore, envelope taskEventEnvelope) {
 	if envelope.RC != 0 {
 		return
@@ -340,11 +340,10 @@ func recordApkPin(store *db.DataStore, envelope taskEventEnvelope) {
 	}
 }
 
-// recordMonitoringStat parses a finished generic-task's output only when the task
-// was one the backend itself scheduled (its MonitorType is set) - user-dispatched
-// tasks never set one, so this is a no-op for those. Errors are only logged: bad
-// output must never look like a failed task_response (its status is already stored).
-// monitor.TypeHardwareModel isn't a stats-table row - see recordHardwareModel.
+// recordMonitoringStat stores a finished monitoring-task's output (no-op for
+// user-dispatched tasks, which have no MonitorType). Errors are only logged -
+// bad output must not look like a failed task_response. TypeHardwareModel isn't
+// a stats row (see recordHardwareModel).
 func recordMonitoringStat(store *db.DataStore, envelope taskEventEnvelope) {
 	if envelope.RC != 0 {
 		return
@@ -377,6 +376,11 @@ func recordMonitoringStat(store *db.DataStore, envelope taskEventEnvelope) {
 		return
 	}
 
+	if t.MonitorType == monitor.TypeInstalledPackages {
+		recordInstalledPackages(store, t.DeviceID, envelope.Result)
+		return
+	}
+
 	if t.MonitorType == monitor.TypeNetworkLoad {
 		recordNetworkLoad(store, t.DeviceID, envelope.Result)
 		return
@@ -398,9 +402,9 @@ func recordMonitoringStat(store *db.DataStore, envelope taskEventEnvelope) {
 	}
 }
 
-// networkBaseline is one device's previous summed counters, kept so the next sample
-// can be turned into a bytes/sec rate. In-memory on purpose: raw counters are never
-// stored, and a restart simply means the first sample has no baseline and is skipped.
+// networkBaseline is one device's previous summed counters, used to compute the
+// next bytes/sec rate. In-memory: raw counters aren't stored, so a restart just
+// skips the first sample.
 type networkBaseline struct {
 	at   time.Time
 	sums map[string]int64
@@ -411,11 +415,10 @@ var networkBaselines = struct {
 	m map[int]networkBaseline
 }{m: map[int]networkBaseline{}}
 
-// recordNetworkLoad converts a network-load task's raw /proc/net/dev into a
-// bytes/sec gauge (monitor.NetworkRate). Only the device's configured physical
-// NICs (OpenWRTModel.NICs) are summed - VLAN sub-interfaces, bridges and Wi-Fi
-// would double-count - and an unmanaged device (no model) has no NICs, so records
-// nothing. The first sample after startup establishes the baseline and is skipped.
+// recordNetworkLoad converts a network-load task's /proc/net/dev into a
+// bytes/sec gauge. Only the model's physical NICs are summed (VLAN/bridge/Wi-Fi
+// would double-count); an unmanaged device records nothing. First sample
+// establishes the baseline and is skipped.
 func recordNetworkLoad(store *db.DataStore, deviceID int, output string) {
 	counters, err := monitor.ParseNetworkCounters(output)
 	if err != nil {
@@ -435,7 +438,7 @@ func recordNetworkLoad(store *db.DataStore, deviceID int, output string) {
 		}
 	}
 	if len(nics) == 0 {
-		return // unmanaged / no configured NICs: nothing meaningful to sum
+		return // no configured NICs to sum
 	}
 
 	sums := monitor.SumNetworkCounters(counters, nics)
@@ -446,7 +449,7 @@ func recordNetworkLoad(store *db.DataStore, deviceID int, output string) {
 	networkBaselines.m[deviceID] = networkBaseline{at: now, sums: sums}
 	networkBaselines.Unlock()
 	if !ok {
-		return // first sample: only a baseline, no rate yet
+		return // first sample: baseline only
 	}
 
 	rate := monitor.NetworkRate(prev.sums, sums, now.Sub(prev.at))
@@ -463,11 +466,9 @@ func recordNetworkLoad(store *db.DataStore, deviceID int, output string) {
 	}
 }
 
-// recordWifiClients parses a wifi-clients task's output into per-SSID×band client
-// rows (types.WifiClient) - the raw source for the per-SSID rollup, the total and
-// the later per-client view. MACs are hashed by default (config.GetWifiClientMACHashing).
-// A Master SSID with zero clients is a presence row (empty MAC) so "0" stays
-// distinguishable from "never reported"; the rollup skips those.
+// recordWifiClients parses a wifi-clients task's output into per-SSID×band rows
+// (types.WifiClient). MACs are hashed by default. A zero-client SSID is a presence
+// row (empty MAC) so "0" stays distinguishable from "never reported".
 func recordWifiClients(store *db.DataStore, deviceID int, output string) {
 	ssids, err := monitor.ParseWifiClientsDetail(output)
 	if err != nil {
@@ -507,10 +508,9 @@ func recordWifiClients(store *db.DataStore, deviceID int, output string) {
 	}
 }
 
-// recordHardwareModel links deviceID to the hardware model it just reported, but
-// only if it's a supported model (openwrt_models.Lookup). An unsupported model is
-// logged and ignored - the device stays unmanaged (an expected, ongoing state, not
-// a transient failure).
+// recordHardwareModel links deviceID to its reported model, only if supported.
+// Unsupported models are logged and ignored - the device stays unmanaged
+// (expected, not transient failure).
 func recordHardwareModel(store *db.DataStore, deviceID int, output string) {
 	valueJSON, err := monitor.Parse(monitor.TypeHardwareModel, output)
 	if err != nil {
@@ -542,9 +542,8 @@ func recordHardwareModel(store *db.DataStore, deviceID int, output string) {
 	}
 }
 
-// recordMACAddress stores the MAC address deviceID just reported (never a stats
-// row). A different value than stored is logged (a swapped board, or a copied
-// onboarding config) and then taken over - the device is the source of truth.
+// recordMACAddress stores the reported MAC (never a stats row). A changed value
+// is logged (swapped board / copied config) and taken over - the device is truth.
 func recordMACAddress(store *db.DataStore, deviceID int, output string) {
 	valueJSON, err := monitor.Parse(monitor.TypeMACAddress, output)
 	if err != nil {
@@ -576,8 +575,8 @@ func recordMACAddress(store *db.DataStore, deviceID int, output string) {
 	}
 }
 
-// recordCPUCores stores the CPU count deviceID just reported (turns load average
-// into a percentage). Never a stats row; a different value is logged and taken over.
+// recordCPUCores stores the reported CPU count (turns load average into a %).
+// Never a stats row; a change is logged and taken over.
 func recordCPUCores(store *db.DataStore, deviceID int, output string) {
 	valueJSON, err := monitor.Parse(monitor.TypeCPUCores, output)
 	if err != nil {
@@ -638,6 +637,26 @@ func recordIPAddresses(store *db.DataStore, deviceID int, output string) {
 	}
 }
 
+// recordInstalledPackages stores the device's installed apk-package inventory
+// (never a stats row) - the WebUI's package-upgrade list reads from it.
+func recordInstalledPackages(store *db.DataStore, deviceID int, output string) {
+	valueJSON, err := monitor.Parse(monitor.TypeInstalledPackages, output)
+	if err != nil {
+		slog.Error("mqttservice: failed to parse installed-packages output", "device_id", deviceID, "error", err)
+		return
+	}
+	var parsed struct {
+		Packages []types.DevicePackage `json:"packages"`
+	}
+	if err := json.Unmarshal([]byte(valueJSON), &parsed); err != nil {
+		slog.Error("mqttservice: failed to decode parsed installed-packages output", "device_id", deviceID, "error", err)
+		return
+	}
+	if err := store.Packages.ReplaceDevicePackages(deviceID, parsed.Packages); err != nil {
+		slog.Error("mqttservice: failed to store installed packages", "device_id", deviceID, "error", err)
+	}
+}
+
 // HandleConfigResponse processes a message on <connect_id>/tx/config_response.
 func HandleConfigResponse(store *db.DataStore, topic string, payload []byte) error {
 	connectID, err := ConnectIDFromTopic(topic, config.MQTT_TOPIC_TX_CONFIG_RESPONSE)
@@ -664,9 +683,7 @@ func HandleConfigResponse(store *db.DataStore, topic string, payload []byte) err
 	case "end":
 		switch {
 		case envelope.Error != "":
-			// Rejected before any work happened (e.g. another update
-			// already in progress) - nothing was changed, so there's
-			// nothing to roll back.
+			// Rejected before any work happened - nothing to roll back.
 			status = config.TASK_STATUS_FAILED
 		case envelope.RollbackSuccess == nil:
 			status = config.TASK_STATUS_FINISHED
@@ -677,9 +694,8 @@ func HandleConfigResponse(store *db.DataStore, topic string, payload []byte) err
 		}
 	}
 
-	// The agent re-sends a persisted end event after a restart until the
-	// broker acknowledged it - only the first "finished" counts, or a
-	// replay would move the timestamp.
+	// The agent replays a persisted end event until acked - only the first
+	// "finished" counts, or a replay would move the timestamp.
 	alreadyFinished := false
 	configHash := ""
 	if status == config.TASK_STATUS_FINISHED {
@@ -702,11 +718,10 @@ func HandleConfigResponse(store *db.DataStore, topic string, payload []byte) err
 	return nil
 }
 
-// HandleUpgradeResponse processes a message on <connect_id>/tx/upgrade_response:
-// the granular events of a handle_system_upgrade task. The final "going down"
-// event ("apply") flips the task to "upgrading"; completion (finished/failed) is
-// derived later from the reconnect + firmware version (closeUpgradeTaskIfDone),
-// not from any event - the agent is killed by sysupgrade before it can confirm.
+// HandleUpgradeResponse processes upgrade_response events. The final "apply"
+// flips the task to "upgrading"; completion is derived later from the reconnect
+// + firmware version (closeUpgradeTaskIfDone), since sysupgrade kills the agent
+// before it can confirm.
 func HandleUpgradeResponse(store *db.DataStore, topic string, payload []byte) error {
 	if _, err := ConnectIDFromTopic(topic, config.MQTT_TOPIC_TX_UPGRADE_RESPONSE); err != nil {
 		return err
@@ -728,8 +743,7 @@ func HandleUpgradeResponse(store *db.DataStore, topic string, payload []byte) er
 		status = config.TASK_STATUS_STARTED
 	case "apply", "end":
 		// "apply" is the persisted "going down" event; a replayed "end" is the
-		// same thing (idempotent). An error here means the agent refused to
-		// flash (pre-flight/compat/RAM) - nothing was changed.
+		// same (idempotent). An error means the agent refused to flash.
 		if envelope.Error != "" {
 			status = config.TASK_STATUS_FAILED
 		} else {
@@ -742,10 +756,8 @@ func HandleUpgradeResponse(store *db.DataStore, topic string, payload []byte) er
 		}
 	}
 
-	// A replayed "going down" event after the task already resolved (the
-	// completion hook runs on the heartbeat, the replay on connect - no
-	// guaranteed order) must not downgrade a finished/failed task back to
-	// "upgrading".
+	// A replayed "going down" after the task resolved (completion runs on the
+	// heartbeat, replay on connect - no order guarantee) must not downgrade it.
 	if status == config.TASK_STATUS_UPGRADING {
 		if prev, err := store.Task.GetTaskByTaskID(envelope.ID); err == nil && isTerminalTaskStatus(prev.Status) {
 			status = prev.Status
@@ -755,8 +767,8 @@ func HandleUpgradeResponse(store *db.DataStore, topic string, payload []byte) er
 	return store.Task.AppendTaskEvent(envelope.ID, string(payload), status)
 }
 
-// isTerminalTaskStatus reports whether a task status is one no further event may
-// move it out of (finished, failed, timed_out, failed_rolled_back).
+// isTerminalTaskStatus reports whether no further event may move a task out of
+// this status.
 func isTerminalTaskStatus(status string) bool {
 	switch status {
 	case config.TASK_STATUS_FINISHED, config.TASK_STATUS_FAILED,

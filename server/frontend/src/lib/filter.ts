@@ -1,7 +1,6 @@
 /**
- * Case-insensitive match of a search string against several fields: every
- * whitespace-separated word has to appear in at least one of them (so
- * "ap office" finds a device named "ap-1" in the group "Office").
+ * Case-insensitive: every whitespace-separated word must appear in at least
+ * one field ("ap office" finds a device "ap-1" in group "Office").
  */
 export function matchesSearch(query: string, fields: (string | number | null | undefined)[]): boolean {
 	const words = query.toLowerCase().split(/\s+/).filter(Boolean);

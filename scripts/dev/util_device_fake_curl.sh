@@ -1,19 +1,15 @@
 #!/bin/sh
 # Bind-mounted by scripts/dev/run_dev_device.sh at /opt/dev/bin/curl (ahead of
-# the real curl on $PATH - run_dev_device.sh puts /opt/dev/bin first) so
-# the one fetch the real, copy-pasted onboarding command makes - its own
-# `curl -sSL '<SetupScriptURL>' -o /tmp/setup.sh` step, see
-# internal/onboarding.BuildOnboardingCommand - is transparently served from
-# a freshly-built, local copy of apk/setup.sh (also bind-mounted, at
-# DEV_SETUP_SCRIPT below) instead of actually reaching out to the real
-# hosted one. Nothing else about the onboarding command changes - `apk add
-# curl` still installs the real binary normally, this is the only call
-# that's ever intercepted.
+# the real curl on $PATH) so the onboarding command's own
+# `curl -sSL '<SetupScriptURL>' -o /tmp/setup.sh` step (see
+# internal/onboarding.BuildOnboardingCommand) is served from a freshly-built,
+# local copy of apk/setup.sh instead of reaching the real hosted one. Nothing
+# else changes - `apk add curl` still installs the real binary; this is the only
+# call ever intercepted.
 #
-# Every other curl invocation (anything else typed by hand in the shell)
-# passes straight through to that real binary, found by stripping this
-# wrapper's own directory back out of $PATH first - otherwise `command -v`
-# would just find this same wrapper again.
+# Every other curl invocation passes through to the real binary, found by
+# stripping this wrapper's own dir out of $PATH first - otherwise `command -v`
+# would find this same wrapper again.
 set -eu
 
 DEV_SETUP_SCRIPT="/opt/dev/setup.sh"

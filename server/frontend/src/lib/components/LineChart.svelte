@@ -26,20 +26,19 @@
 	}: {
 		title: string;
 		series: Series[];
-		// The time window [from, to] in ms - fixed by the range, not by the data, so gaps at either end show.
+		// Time window [from, to] in ms - fixed by the range, so gaps at either end show.
 		domain: [number, number];
-		// A fixed top of the value axis (100 for percentages); otherwise fitted to the data...
+		// Fixed axis top (100 for percentages); otherwise fitted to the data...
 		yMax?: number;
-		// ...but never lower than this, so quiet data stays visibly quiet (the axis grows when it is exceeded).
+		// ...but never lower than this, so quiet data stays visibly quiet.
 		minTop?: number;
-		// A value as text (tooltip, legend); formatTick does the axis labels, defaulting to formatValue.
+		// Value as text (tooltip/legend); formatTick does axis labels, defaulting to formatValue.
 		formatValue: (v: number) => string;
 		formatTick?: (v: number) => string;
 		loading?: boolean;
 		emptyText?: string;
-		// Break the line where the samples have a long gap (the device went away).
-		// Disable for a series whose value is implied between points - e.g. the
-		// uptime sawtooth, where a turning point's ramp is continuous, not a gap.
+		// Break the line on long gaps (device away). Disable for a value implied
+		// between points - the uptime sawtooth's ramp is continuous, not a gap.
 		splitGaps?: boolean;
 	} = $props();
 
@@ -49,8 +48,7 @@
 
 	const HEIGHT = 220;
 	const plotH = HEIGHT - 10 - 26;
-	// The browser's own measure of a tick label, so the left margin fits whatever font is in use
-	// (a character count is only a guess - and clips the labels of a wider font).
+	// Measure tick labels with the browser so the left margin fits whatever font is in use.
 	let measureCtx: CanvasRenderingContext2D | null | undefined;
 	function textWidth(text: string): number {
 		if (measureCtx === undefined) {
@@ -117,8 +115,7 @@
 		return Math.abs(times[i][idx] - t) <= tol ? series[i].points[idx].v : undefined;
 	}
 
-	// A point's optional full annotation (see Point.note), shown in place of
-	// the default "value + label" readout.
+	// A point's optional full annotation (Point.note), shown instead of the default "value + label".
 	function noteAt(i: number, t: number): string | undefined {
 		const idx = nearestIndex(times[i], t);
 		if (idx < 0) return undefined;
@@ -222,8 +219,8 @@
 		</div>
 	{:else}
 		<div class="relative transition-opacity {loading ? 'opacity-60' : ''}" bind:clientWidth={width}>
-			<!-- The chart is a keyboard-operable widget (arrow keys / Home / End / Escape move the readout), which
-			     Svelte's a11y lint cannot see through an <svg>; role="application" and the label say so. -->
+			<!-- Keyboard-operable widget (arrows/Home/End/Escape move the readout), which the a11y
+			     lint can't see through an <svg>; role="application" + label say so. -->
 			<!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
 			<svg
 				bind:this={svgEl}
@@ -301,9 +298,8 @@
 </div>
 
 <style>
-	/* Categorical slots 1-4 of the data-viz reference palette, light and dark - the first three validated
-	   against this app's card surface (#ffffff / #171717) with the palette validator. The app switches dark
-	   mode with the `.dark` class (nothing follows the OS setting), so the charts follow exactly that. */
+	/* Data-viz categorical slots 1-4, light and dark (validated against the card surfaces
+	   #ffffff / #171717). Dark mode is toggled with `.dark` (not the OS setting). */
 	.viz {
 		--series-1: #2a78d6;
 		--series-2: #eb6834;

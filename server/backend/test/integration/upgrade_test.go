@@ -19,8 +19,8 @@ import (
 )
 
 // registerFirmwareImage writes a fake firmware image to a temp file and
-// registers it in the controller's cache, returning the stored row. The file
-// must exist on disk (HandleUpgrade re-verifies it against the stored sha256).
+// registers it in the cache. The file must exist on disk (HandleUpgrade
+// re-verifies the stored sha256).
 func registerFirmwareImage(t *testing.T, store *db.DataStore, model, version string) types.FirmwareImage {
 	t.Helper()
 	content := []byte("fake-firmware-image-content")
@@ -51,7 +51,7 @@ func postUpgrade(t *testing.T, apiURL string, deviceID, imageID int) *http.Respo
 }
 
 // pollTaskStatus polls GET /api/tasks/{task_id} until the task reaches a
-// specific status (which need not be terminal - "upgrading" is in-progress).
+// specific status (need not be terminal - "upgrading" is in-progress).
 func pollTaskStatus(t *testing.T, apiURL, taskID, wantStatus string) types.Task {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -77,7 +77,6 @@ func pollTaskStatus(t *testing.T, apiURL, taskID, wantStatus string) types.Task 
 	return types.Task{}
 }
 
-// getTaskStatus reads the current status of a task.
 func getTaskStatus(t *testing.T, apiURL, taskID string) string {
 	t.Helper()
 	resp, err := testHTTPClient.Get(fmt.Sprintf("%s/api/tasks/%s", apiURL, taskID))
@@ -96,9 +95,9 @@ func getTaskStatus(t *testing.T, apiURL, taskID string) string {
 }
 
 // TestEndToEndFirmwareUpgrade runs the whole upgrade flow end-to-end against
-// the real apiserver + embedded broker + a simulated agent: dispatch, the
-// agent's granular events driving the task to "upgrading", and completion via
-// the device reconnecting with the target firmware version in its heartbeat.
+// the real apiserver + embedded broker + simulated agent: dispatch, the agent's
+// granular events driving the task to "upgrading", and completion via the
+// device reconnecting with the target firmware version in its heartbeat.
 func TestEndToEndFirmwareUpgrade(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -136,9 +135,9 @@ func TestEndToEndFirmwareUpgrade(t *testing.T) {
 			// The agent's "apply" (going-down) event flips the task to "upgrading".
 			pollTaskStatus(t, apiURL, task.TaskID, config.TASK_STATUS_UPGRADING)
 
-			// A heartbeat still reporting the pre-upgrade version while the device
-			// is flashing must NOT resolve the task to "failed" (the agent reads
-			// `fw` once at startup, so it only changes after the reboot).
+			// A heartbeat still reporting the pre-upgrade version while the
+			// device is flashing must NOT resolve the task to "failed" (the agent
+			// reads `fw` once at startup, so it only changes after the reboot).
 			agent.publishFirmwareHeartbeat(connectID, "25.12.6")
 			time.Sleep(500 * time.Millisecond)
 			if got := getTaskStatus(t, apiURL, task.TaskID); got != config.TASK_STATUS_UPGRADING {

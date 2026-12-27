@@ -107,11 +107,25 @@ bounded attempts). On success `default_postinst` enables + starts the agent and 
 On repeated failure it logs a marker via `logger` (see `logread`); the init script stays enabled and simply retries on
 the next boot.
 
-The init script exposes `start` as its stable entry point - the controller drives agent upgrades via
-`/etc/init.d/controller-agent-bootstrap start` - and `boot` simply delegates to it. The bootstrap's own `postinst` only
+The init script is a **procd service** (`USE_PROCD=1`) with two entry points. Its `start`/boot path runs the
+reinstall-only mode at `START=98` (see above); its `upgrade` action is the on-demand, controller-driven agent upgrade.
+Because the init script launches through procd, the `upgrade` process runs in procd's own process group - outside the
+scope of the agent that dispatched it - so the `/etc/init.d/controller-agent restart` at the end (which loads the newly
+installed agent version) does not kill the process driving the upgrade. The `upgrade` mode frees RAM first -
+but only when required (`free_ram_if_required`: stop `/etc/init.d/uhttpd` + `wifi` when `MemAvailable` is below
+`FREE_RAM_THRESHOLD_KB` (default 20480 = 20 MiB) or the 1-min load is at/above `CPU_LOAD_THRESHOLD` (default
+0.7) times the core count, restored afterwards) - then runs `apk update && apk upgrade controller-agent`, and
+only restarts the agent when the installed version actually changed. The load threshold scales with the core
+count (load/cores is the utilization fraction), so `0.7` is ~70% busy on a 1-core device but only ~18% on four
+cores - with enough free RAM and CPU the agent upgrade does not drop Wi-Fi for nothing.
+The *unconditional* `free-ram`/`restore-ram` helpers are shared with the agent's firmware-upgrade path (see
+[`agent.md`](agent.md) "System upgrade"), which always frees RAM before downloading an image into `/tmp`. The bootstrap's own `postinst` only
 *enables* the init script and deliberately does **not** `start` it: at install time it would otherwise run inside the
 very `apk` transaction that is still installing `controller-agent` (this package is its dependency), re-running `apk`
 from within `apk` against a half-installed agent.
+
+The bootstrap package also ships `/usr/lib/controller-agent-bootstrap/version` (its `PKG_VERSION`), which the agent
+reports in its heartbeat (`bv`) so the controller can show which bootstrap version a device runs.
 
 `sysupgrade -l` on a device lists what would be kept. Devices onboarded with an agent older than 1.1.1 need the
 package upgraded first (`apk update && apk upgrade controller-agent`) for the list to exist.

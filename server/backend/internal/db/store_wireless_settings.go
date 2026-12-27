@@ -38,12 +38,10 @@ func wirelessSettingsIsEmpty(f types.DeviceWirelessSettings) bool {
 }
 
 // UpsertWirelessSettings is a full-replace, not a partial patch - see
-// UpsertSystemSettings' doc comment for the scalar-field convention this
-// follows, and UpsertNetworkSettings' for the WIFIs-list convention
-// (nil = inherit, non-nil always fully replaces existing WIFI rows, never
-// merges with them). Only GroupID is read from the groupID argument;
-// fields.ID/GroupID/CreatedAt/Group are ignored on input and set
-// internally.
+// UpsertSystemSettings' doc comment for the scalar-field convention, and
+// UpsertNetworkSettings' for the WIFIs-list convention (nil = inherit,
+// non-nil fully replaces existing WIFI rows). Only GroupID is read from the
+// groupID argument; the other fields are set internally.
 func (s *DefaultDeviceWirelessSettingsStore) UpsertWirelessSettings(groupID int, fields types.DeviceWirelessSettings) (types.DeviceWirelessSettings, error) {
 	if wirelessSettingsIsEmpty(fields) {
 		if err := s.DeleteWirelessSettings(groupID); err != nil {
@@ -54,10 +52,8 @@ func (s *DefaultDeviceWirelessSettingsStore) UpsertWirelessSettings(groupID int,
 
 	// Captured before fields.WIFIs is cleared below - inserted as its own
 	// association once the parent row's ID is known, same as
-	// UpsertNetworkSettings does for VLANs. A nil wifis here (this PUT
-	// omitted "wifis" while setting some other field) still means "revert
-	// to inherit," so existing children are always cleared on an update,
-	// regardless of whether wifis itself is nil or holds a real list.
+	// UpsertNetworkSettings for VLANs. A nil wifis still means "revert to
+	// inherit", so existing children are always cleared on an update.
 	wifis := fields.WIFIs
 	fields.WIFIsInherit = wifis == nil
 

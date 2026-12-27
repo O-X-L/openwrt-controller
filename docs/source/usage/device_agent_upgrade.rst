@@ -23,6 +23,9 @@ heartbeat. The controller stores it and classifies it against the line it expect
 * **outdated** - a minor release behind (e.g. ``1.2.x`` vs ``1.3.x``).
 * **very-old** - a major release (or more) behind.
 
+The ``controller-agent-bootstrap`` package is reported the same way and its version + status are shown next to the
+agent version in the WebUI. It has no compatibility line, so it is only ever **up-to-date** or **update-available**.
+
 The compatibility line
 **********************
 
@@ -55,7 +58,11 @@ Keeping it out of the agent package means removing, reinstalling or upgrading
 
 * ``/etc/init.d/controller-agent-bootstrap``:
 
-  The init script; ``start`` is the stable entry point for upgrades, ``boot`` reinstall's the agent after a firmware upgrade.
+  The init script.
+
+  Its normal ``start`` (at boot) re-installs the agent after a firmware upgrade.
+
+  The on-demand ``upgrade`` action is the controller's entrypoint for upgrading an already-installed agent.
 
 * ``/usr/sbin/controller-agent-bootstrap.sh``:
 
@@ -72,8 +79,18 @@ The bootstrap package is deliberately **not** version-pinned: its latest version
 Controller initiated
 ********************
 
-On the device page, the **Agent Upgrade** button dispatches an agent-upgrade
-task to the device. The agent runs a guarded sequence, reporting each step back
+On the device page the agent version and the core version are shown together
+with their status.
+
+The **Agent Upgrade** button dispatches an agent-upgrade task to the device.
+
+And the collapsible **Packages** list offers an upgrade for any other installed package.
+
+If the device's bootstrap package is behind, an agent upgrade chains the core
+upgrade in first and only launches the agent upgrade once that succeeded - so the entry point that
+stops and restarts the agent is itself the newest version.
+
+The agent runs a guarded sequence, reporting each step back
 over MQTT so progress is visible near-realtime:
 
 .. todo: add image of webui-screenshot firmware-upgrade button & device-detail pre-stati
@@ -86,26 +103,27 @@ over MQTT so progress is visible near-realtime:
 
 1. **Received**:
 
-  The agent acknowledges the task.
+   The agent acknowledges the task.
 
 2. **Pre-upgrade verification**:
 
-  The agent checks that the configured apk repository is reachable and that ``controller-agent`` is listed/installable
-  (``apk update`` + ``apk list controller-agent``) - the same guarantee the
-  first-boot reinstall depends on. A failure aborts before anything changes.
+   The agent checks that the configured apk repository is reachable and that ``controller-agent`` is listed/installable
+   (``apk update`` + ``apk list controller-agent``) - the same guarantee the
+   first-boot reinstall depends on. A failure aborts before anything changes.
 
 3. **Start**:
 
-  The agent reports it is starting the upgrade.
+   The agent reports it is starting the upgrade.
 
 4. **Upgrade**:
 
-  The agent starts the bootstrap service (``/etc/init.d/controller-agent-bootstrap start``),
-  which runs ``apk update && apk upgrade controller-agent`` on the device.
+   The agent runs the bootstrap's on-demand upgrade action (``/etc/init.d/controller-agent-bootstrap upgrade``),
+   which frees RAM, stops the agent, runs ``apk update && apk upgrade controller-agent`` and starts the
+   agent again.
 
 5. **End**:
 
-  The agent reports the outcome once the upgrade finished.
+   The agent reports the outcome once the upgrade finished.
 
 
 .. example:: Visualization
@@ -120,11 +138,12 @@ over MQTT so progress is visible near-realtime:
 
             A->>C: Agent Upgrade (WebUI)
             C->>C: check device online + no upgrade in flight
+            C->>C: bootstrap upgrade if newer available
             C-->>D: agent-upgrade task (MQTT)
             D-->>C: event: received
             D->>D: pre-upgrade verification (apk reachable + package listed)
             D-->>C: event: start
-            D->>D: /etc/init.d/controller-agent-bootstrap start
+            D->>D: /etc/init.d/controller-agent-bootstrap upgrade
             D->>D: apk update && apk upgrade controller-agent
             D-->>C: event: end (success)
             C->>C: resolve task finished / timed_out
@@ -153,6 +172,9 @@ it and the first-boot reinstall failed), run from the device shell:
 
     # ... or, if the package is missing, install it:
     apk update && apk add controller-agent
+
+    # the bootstrap package has no pin - always safe to upgrade:
+    apk update && apk upgrade controller-agent-bootstrap
 
 The world-file pin still applies, so both land on the latest patch of the
 compatibility line. To check what is installed and what the device is pinned to:

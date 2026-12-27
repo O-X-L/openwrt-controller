@@ -15,8 +15,7 @@ import (
 
 // TestEndToEndDeviceStatsFeedTheCharts checks, against the real API, exactly
 // what the device page's charts read: the raw samples (cpu/memory/disk values
-// and the network throughput rate gauge) and the per-device rollup timeseries
-// for the longer ranges.
+// and the network throughput rate gauge) and the per-device rollup timeseries.
 func TestEndToEndDeviceStatsFeedTheCharts(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -123,8 +122,8 @@ func TestEndToEndDeviceStatsFeedTheCharts(t *testing.T) {
 }
 
 // TestEndToEndGroupStatsCarryCPUPercent runs the group endpoints against the
-// real DB: a device with 4 cores at a load of 0.15 is at 3.75% of its capacity,
-// in both the rolled-up timeseries (the open bucket) and the live aggregate.
+// real DB: a device with 4 cores at load 0.15 is at 3.75% capacity, in both
+// the rolled-up timeseries (open bucket) and the live aggregate.
 func TestEndToEndGroupStatsCarryCPUPercent(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -194,9 +193,9 @@ func TestEndToEndGroupStatsCarryCPUPercent(t *testing.T) {
 	}
 }
 
-// TestEndToEndGroupDevicesOverview checks the per-device overview of a group
-// against the real DB: every member including those of sub-groups appears with
-// its latest values, and a sub-group's own overview holds only its devices.
+// TestEndToEndGroupDevicesOverview checks a group's per-device overview
+// against the real DB: every member including sub-groups appears with its
+// latest values, and a sub-group's overview holds only its own devices.
 func TestEndToEndGroupDevicesOverview(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {

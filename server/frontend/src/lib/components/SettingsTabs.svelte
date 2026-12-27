@@ -5,10 +5,8 @@
 
 	let { active }: { active: SettingsTab } = $props();
 
-	// Role-aware tabs: "general", "users" and "apk-repository" are admin-only;
-	// "api-keys" is available to every user (a key never grants more than the
-	// user's own role, so even read-only users can mint keys for e.g. a
-	// monitoring scraper).
+	// "general"/"users"/"apk-repository" are admin-only; "api-keys" is for every
+	// user (a key never exceeds the user's own role).
 	const tabs = $derived.by(() => {
 		const all: { id: SettingsTab; label: string; href: string }[] = [];
 		if (authState.isAdmin) {

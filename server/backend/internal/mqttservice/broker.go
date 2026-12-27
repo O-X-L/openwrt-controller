@@ -16,26 +16,16 @@ import (
 	"controller/internal/util"
 )
 
-// verifyNotRevoked builds a tls.Config.VerifyPeerCertificate callback that
-// rejects a connecting device whose client-certificate was revoked (see
-// db.DeviceStore.DeleteDevice / types.RevokedCertificate), identified by the
-// cert's CommonName - always the device's connect_id, see Design.md's
-// "Device Identity". This is deliberately a TLS-level check, not an
-// mqtt.Hook: it runs as part of the handshake itself
-// (tls.Config.ClientAuth is RequireAndVerifyClientCert, so normal chain
-// verification runs first and populates verifiedChains; VerifyPeerCertificate
-// is then consulted before the handshake completes), so a revoked device's
-// connection is torn down before mochi-mqtt ever reads a CONNECT packet -
-// never mind the separate, application-layer connect_id/connect_key check
-// deviceAuthHook.OnConnectAuthenticate makes. An untrusted cert (not signed
-// by ClientCAs) never reaches this callback at all - the handshake aborts
-// during normal verification before this is considered.
+// verifyNotRevoked returns a VerifyPeerCertificate callback that rejects a
+// revoked device cert (see types.RevokedCertificate), identified by its
+// CommonName - the device's connect_id (Design.md "Device Identity"). TLS-
+// level on purpose, not an mqtt.Hook: it runs during the handshake, so a
+// revoked device is torn down before mochi-mqtt reads a CONNECT packet. An
+// untrusted cert never reaches it (normal verification aborts first).
 //
-// clientIP is logged alongside every rejection/error - a device trying to
-// reconnect on a revoked cert is exactly the kind of thing worth tracing
-// back to a source IP, and VerifyPeerCertificate's own signature carries no
-// connection reference to derive one from (see buildListenerTLSConfig's
-// GetConfigForClient, which is what supplies it here).
+// clientIP (supplied by buildListenerTLSConfig's GetConfigForClient, since
+// this callback's signature has no connection ref) is logged with every
+// rejection - a reconnect on a revoked cert is worth tracing to a source IP.
 func verifyNotRevoked(store *db.DataStore, clientIP string) func(rawCerts [][]byte, verifiedChains [][]*x509.Certificate) error {
 	return func(_ [][]byte, verifiedChains [][]*x509.Certificate) error {
 		if len(verifiedChains) == 0 || len(verifiedChains[0]) == 0 {
@@ -68,32 +58,24 @@ type Broker interface {
 	IsDeviceConnected(connectID string) bool
 }
 
-// EmbeddedBroker wraps an in-process github.com/mochi-mqtt/server/v2
-// broker. The broker itself lives in this process: it terminates
-// the device-facing mTLS listener directly
-// (ClientAuth: tls.RequireAndVerifyClientCert, verified against the same
-// sub-CA internal/pki signs device certs with) and authenticates/ACLs
-// devices via deviceAuthHook against the devices table - there is no
-// separate broker-side credential store to provision at all.
+// EmbeddedBroker wraps an in-process mochi-mqtt broker that terminates the
+// device-facing mTLS listener directly and authenticates/ACLs devices via
+// deviceAuthHook against the devices table - no separate credential store.
 type EmbeddedBroker struct {
 	server *mqtt.Server
 }
 
-// NewEmbeddedBroker builds and starts the embedded broker: a single
-// TLS+mTLS TCP listener plus the device auth/ACL hook. store is used by
-// the hook to validate connect_id/connect_key against Postgres.
+// NewEmbeddedBroker builds and starts the embedded broker (one TLS+mTLS
+// listener plus the auth/ACL hook). store backs the hook's Postgres checks.
 func NewEmbeddedBroker(store *db.DataStore) (*EmbeddedBroker, error) {
 	tlsConfig, err := buildListenerTLSConfig(store)
 	if err != nil {
 		return nil, err
 	}
 
-	// Logger: slog.Default() - unifies the broker's own internal logging
-	// (listener attach/start/stop, per-connection read errors, ...) with
-	// this process's chosen slog handler (see cmd/controller/main.go),
-	// instead of mochi's own hardcoded text handler - one log format across
-	// the whole process, not a mix a downstream log pipeline has to parse
-	// two ways.
+	// slog.Default() unifies the broker's internal logging with this
+	// process's handler (cmd/controller/main.go) - one format, not mochi's
+	// hardcoded text handler a log pipeline would have to parse two ways.
 	server := mqtt.New(&mqtt.Options{InlineClient: true, Logger: slog.Default()})
 
 	if err = server.AddHook(newDeviceAuthHook(store), nil); err != nil {
@@ -116,9 +98,8 @@ func NewEmbeddedBroker(store *db.DataStore) (*EmbeddedBroker, error) {
 	return &EmbeddedBroker{server: server}, nil
 }
 
-// buildListenerTLSConfig loads the broker's own server cert/key and
-// the sub-CA used to verify device client certs (the same file internal/pki signs those certs with).
-// store backs VerifyPeerCertificate's revocation check (see verifyNotRevoked).
+// buildListenerTLSConfig loads the broker's server cert/key and the sub-CA
+// used to verify device client certs; store backs the revocation check.
 func buildListenerTLSConfig(store *db.DataStore) (*tls.Config, error) {
 	cert, err := tls.LoadX509KeyPair(config.GetTLSCert(), config.GetTLSKey())
 	if err != nil {
@@ -140,12 +121,9 @@ func buildListenerTLSConfig(store *db.DataStore) (*tls.Config, error) {
 		ClientAuth:   tls.RequireAndVerifyClientCert,
 	}
 
-	// GetConfigForClient runs once per incoming connection, before the
-	// handshake proper, and is handed the raw net.Conn (via
-	// tls.ClientHelloInfo.Conn) - the only place in this API that exposes
-	// one. VerifyPeerCertificate itself carries no connection reference at
-	// all, so this is the only way to learn (and log) a connecting
-	// device's remote address against a revocation rejection.
+	// GetConfigForClient is the only place that exposes the raw net.Conn
+	// (ClientHelloInfo.Conn); VerifyPeerCertificate has no connection ref,
+	// so this is the only way to log the remote address on revocation.
 	tlsConfig.GetConfigForClient = func(hello *tls.ClientHelloInfo) (*tls.Config, error) {
 		clientIP := ""
 		if hello.Conn != nil {
@@ -160,10 +138,8 @@ func buildListenerTLSConfig(store *db.DataStore) (*tls.Config, error) {
 	return tlsConfig, nil
 }
 
-// Subscribe registers an in-process ("inline") subscription - the backend
-// itself is never a real MQTT client, so this bypasses OnACLCheck
-// entirely (see mochi-mqtt's InlineClient docs), same as the old static
-// "controller" broker-user did by being broker-wide privileged.
+// Subscribe registers an inline subscription; the backend is never a real
+// MQTT client, so this bypasses OnACLCheck (see mochi's InlineClient docs).
 func (b *EmbeddedBroker) Subscribe(topic string, handler func(topic string, payload []byte)) error {
 	return b.server.Subscribe(topic, 0, func(_ *mqtt.Client, _ packets.Subscription, pk packets.Packet) {
 		handler(pk.TopicName, pk.Payload)
@@ -178,17 +154,12 @@ func (b *EmbeddedBroker) Disconnect() {
 	_ = b.server.Close()
 }
 
-// IsDeviceConnected reports whether a device with the given connect_id
-// currently holds a live connection to the broker, checked directly
-// against mochi-mqtt's own client registry (server.Clients) - the same
-// Client ID a device's own MQTT session uses (controller-agent.lua sets
-// client_id = connect_id, see Design.md's "Device Identity"). Used by
-// internal/scheduler to skip dispatching a monitoring-task to a device
-// that isn't actually there to receive it: the broker publishes
-// fire-and-forget (QoS 0, no retained queuing for an offline client -
-// Roadmap.md's E17), so a task dispatched to a disconnected device would
-// otherwise just sit "queued" in the WebUI forever with nothing to show
-// for it.
+// IsDeviceConnected reports whether connectID holds a live connection,
+// checked against mochi-mqtt's client registry (Client ID == connect_id,
+// see Design.md "Device Identity"). internal/scheduler uses it to skip
+// tasks for absent devices: publishes are fire-and-forget (QoS 0, no
+// retained queuing - Roadmap.md E17), so a task to an offline device would
+// otherwise sit "queued" in the WebUI forever.
 func (b *EmbeddedBroker) IsDeviceConnected(connectID string) bool {
 	_, ok := b.server.Clients.Get(connectID)
 	return ok

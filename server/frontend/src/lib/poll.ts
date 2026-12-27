@@ -1,8 +1,6 @@
 /**
- * Calls fn every intervalMs until the returned stop function is called.
- * Never overlaps two calls (a slow response just skips ticks) and pauses
- * while the tab is hidden, refreshing at once when it becomes visible
- * again. No push mechanism exists yet (Roadmap.md's C10).
+ * Calls fn every intervalMs until the returned stop fn runs. Never overlaps,
+ * pauses while hidden (refreshing on visibility). No push yet (Roadmap.md C10).
  */
 export function startPolling(fn: () => Promise<unknown> | unknown, intervalMs = 1000): () => void {
 	let stopped = false;
@@ -14,8 +12,7 @@ export function startPolling(fn: () => Promise<unknown> | unknown, intervalMs = 
 		try {
 			await fn();
 		} catch (err) {
-			// A failing refresh must neither stop the polling nor surface as
-			// an unhandled rejection - the next tick simply tries again.
+			// A failing refresh must not stop polling or reject - the next tick retries.
 			console.error('polling failed:', err);
 		} finally {
 			running = false;

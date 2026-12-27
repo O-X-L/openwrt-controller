@@ -2,12 +2,9 @@ package openwrt_models
 
 import "testing"
 
-// These use DUMMY (1_dummy.go) rather than a real manufacturer's model -
-// a real one can be renamed/discontinued (and removed from
-// mikrotik.go/tplink.go/ubiquiti.go/zyxel.go) once the product ships,
-// which would break a test asserting against it for a reason having
-// nothing to do with what's actually under test here (Lookup/IsSupported's
-// own mechanics, not any specific vendor's data).
+// These use DUMMY (1_dummy.go) rather than a real manufacturer's model - a real one can
+// be renamed/removed once the product ships, breaking a test for a reason unrelated to
+// what's under test here (Lookup/IsSupported's mechanics, not any specific vendor's data).
 func TestLookupFindsKnownModel(t *testing.T) {
 	cfg, ok := Lookup("OWRT-Controller Test AP (DSA, 1 NIC)")
 	if !ok {
@@ -33,11 +30,9 @@ func TestIsSupported(t *testing.T) {
 	}
 }
 
-// TestNoDuplicateModelKeysAcrossManufacturers exercises buildModelIndex
-// again directly (byModel is already built once at package-init from
-// exactly this data) - a real regression test for a copy-pasted model key
-// landing in two manufacturers' maps, which buildModelIndex is meant to
-// catch by panicking rather than silently letting one shadow the other.
+// TestNoDuplicateModelKeysAcrossManufacturers re-runs buildModelIndex - a regression
+// test for a copy-pasted model key landing in two manufacturers' maps, which
+// buildModelIndex must catch by panicking rather than silently shadowing.
 func TestNoDuplicateModelKeysAcrossManufacturers(t *testing.T) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -63,10 +58,9 @@ func TestBuildModelIndexPanicsOnDuplicateKey(t *testing.T) {
 	buildModelIndex()
 }
 
-// TestRealModelsDeclareMemory guards that every real (non-Dummy) model names
-// its built-in RAM: MemoryMB is what the server leans on to reason about
-// low-end devices, and a zero value here is always an omission, never a real
-// 0-MiB device. Dummy (1_dummy.go) is excluded - it is test-only fixtures.
+// TestRealModelsDeclareMemory guards that every real (non-Dummy) model names its RAM:
+// MemoryMB is what the server leans on for low-end devices, and a zero value here is
+// always an omission. Dummy (1_dummy.go) is excluded - it is test-only fixtures.
 func TestRealModelsDeclareMemory(t *testing.T) {
 	for manufacturer, models := range Manufacturers {
 		if manufacturer == "Dummy" {

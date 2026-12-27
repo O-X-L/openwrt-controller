@@ -1,20 +1,17 @@
 #!/usr/bin/eco
 
--- Unit tests for controller-agent.lua. The agent runs on lua-eco's Lua 5.4 interpreter (CHANGELOG.md v0.0.43),
--- so these run under `eco` too - inside the throwaway OpenWrt userland per release that
--- scripts/dev/test_unit_client_service.sh builds (so against that release's real lua-eco 3.x/4.x:
--- real eco.sys.exec, real shell commands, real files - only MQTT and ubus are faked).
+-- Unit tests for controller-agent.lua (CHANGELOG.md v0.0.43). Runs under `eco` in the throwaway
+-- OpenWrt userland scripts/dev/test_unit_client_service.sh builds: real lua-eco 3.x/4.x (shell
+-- commands, files), only MQTT and ubus faked.
 --
--- Everything that waits (shell commands, sleeps) must run inside an eco coroutine, so the
--- whole test body runs in one eco.run(); it ends with os.exit().
+-- Anything that waits must run in an eco coroutine: the whole body runs in one eco.run().
 
 local module_dir = os.getenv("AGENT_MODULE_DIR") or "/mod"
 package.path = module_dir .. "/?.lua;" .. package.path
 
 local eco = rawget(_G, "eco") or require("eco")
 
--- Runtime directories the agent assumes exist (normally created by the
--- startup block of controller-agent.lua on a real device).
+-- Directories the agent assumes exist (normally created by controller-agent.lua's startup block).
 os.execute("mkdir -p /etc/controller-agent/tasks /etc/controller-agent/config_backup /etc/controller-agent/staging /etc/controller-agent/certs")
 os.execute("chmod 700 /etc/controller-agent/tasks /etc/controller-agent/config_backup /etc/controller-agent/staging")
 
@@ -42,7 +39,7 @@ local function assert_true(test_name, condition)
     assert_eq(test_name, true, condition == true)
 end
 
--- Polls (yielding to the eco loop) until cond() is true or the timeout elapsed.
+-- Polls (yielding) until cond() is true or the timeout elapses.
 local function wait_until(cond, timeout_sec)
     local deadline = os.time() + (timeout_sec or 10)
     while not cond() do
@@ -68,9 +65,8 @@ local function write_file(path, content)
     f:close()
 end
 
--- Mock MQTT client: records every publish() call so tests can inspect what the agent would have
--- sent to the broker, without a real connection. It keeps the per-message on_acked callbacks so
--- tests decide when the broker "acknowledges" something (ack_all).
+-- Mock MQTT: records every publish() (no real connection) and keeps on_acked callbacks so tests
+-- decide when the broker acks (ack_all).
 local function new_mock_mqtt()
     local mock = { published = {}, pending_acks = {} }
     function mock:publish(topic, payload, qos, popts)
@@ -241,7 +237,7 @@ local new_backup_path = agent.get_backup_path(new_target)
 assert_eq("backup_changed_files saves an empty backup for a file that did not exist", "", read_file(new_backup_path))
 os.remove(new_backup_path)
 
--- /etc/config is on the same filesystem as the staging dir: staged + renamed
+-- /etc/config shares a filesystem with the staging dir: staged + renamed
 local deploy_target = "/etc/config/agent-test-deploy"
 agent.deploy_changed_files({ [deploy_target] = "deployed-content" })
 assert_eq("deploy_changed_files writes the target file", "deployed-content", read_file(deploy_target))
@@ -250,7 +246,7 @@ assert_eq("the staged file is gone after the rename", nil,
 assert_eq("a deployed file gets mode 644 (umask)", "-rw-r--r--", (select(2, agent.shell("ls -l " .. deploy_target)) or ""):match("^%S+"))
 os.remove(deploy_target)
 
--- /tmp may be another filesystem (tmpfs): then the rename fails and the file is written in place
+-- /tmp may be tmpfs (another filesystem): rename fails, file written in place
 local other_fs_target = os.tmpname()
 agent.deploy_changed_files({ [other_fs_target] = "other-fs" })
 assert_eq("deploy_changed_files writes a target outside /etc (rename or in-place fallback)", "other-fs", read_file(other_fs_target))
@@ -342,10 +338,8 @@ assert_eq("handle_generic_task end trigger has rc 0", 0, gt_end and gt_end.rc)
 assert_true("handle_generic_task end trigger contains command output", gt_end and gt_end.result and gt_end.result:match("hello%-task") ~= nil)
 assert_eq("handle_generic_task cleans up its task file", nil, io.open("/etc/controller-agent/tasks/generic_gt-1", "r"))
 
--- Without an explicit "persist" field, the task file must never be written
--- at all (not just cleaned up afterwards) - checked from inside the task's
--- own command, since by the time handle_generic_task returns it has already
--- unregistered the file either way.
+-- Without persist, the task file must never be written at all - checked from inside the task's
+-- own command, since handle_generic_task has already unregistered the file by the time it returns.
 mock_mqtt.published = {}
 agent.handle_generic_task(json.encode({
     id = "gt-2",
@@ -369,8 +363,8 @@ assert_eq("handle_generic_task cleans up its task file even when persisted", nil
 
 -- -------------------------------------------------------------
 -- 8. handle_config_update Tests
---    (the #changed_files==0 check used to always be true for a non-array
---    dict, so the happy path below used to silently do nothing)
+--    (#changed_files==0 used to always be true for a non-array dict, so the
+--    happy path below used to silently do nothing)
 -- -------------------------------------------------------------
 
 -- 8a. Happy path: content changes, apply + verify succeed, no rollback
@@ -443,10 +437,8 @@ assert_eq("rollback path reports rollback_success = true", true, rollback_end an
 assert_eq("rollback path releases the lock", false, agent.config_lock_exists())
 os.remove(rollback_target)
 
--- 8c2. Rollback-itself-fails path: apply fails, and the reapply-after-restore
--- commands rollback_configuration reruns fail too - files are still restored
--- (the backup-copy step is unconditional), but rollback_success must report
--- false, not true, since the reapply command itself returned non-zero.
+-- 8c2. Rollback-itself-fails: apply fails and the reapply rerun fails too - files are still
+-- restored (backup-copy is unconditional), but rollback_success must be false (reapply returned non-zero).
 mock_mqtt.published = {}
 local failedrb_target = "/tmp/cfg_target_failed_rollback.conf"
 local frbtf = io.open(failedrb_target, "w"); frbtf:write("original-content"); frbtf:close()
@@ -489,10 +481,9 @@ agent.release_config_lock()
 -- -------------------------------------------------------------
 -- 8e. handle_system_upgrade Tests
 -- -------------------------------------------------------------
--- The upgrade handler refuses to flash unless it can prove the firstboot
--- reinstall will be possible (apk repo reachable + controller-agent available).
--- With no repo configured, the preflight fails and the upgrade aborts before
--- touching services/downloading - the deterministic path to test here.
+-- The upgrade handler refuses to flash unless the firstboot reinstall is possible (apk repo
+-- reachable + controller-agent available). With no repo, preflight fails and the upgrade aborts
+-- before touching services/downloading - the deterministic path tested here.
 mock_mqtt.published = {}
 agent.handle_system_upgrade(json.encode({
     id = "up-no-repo",
@@ -519,10 +510,8 @@ mock_mqtt.published = {}
 agent.handle_system_upgrade(json.encode({ id = "up-bad" }))
 assert_eq("invalid upgrade payload publishes nothing", 0, #mock_mqtt.published)
 
--- An incompatible image (sysupgrade -T fails) aborts after the download and
--- must remove the downloaded image from /tmp instead of leaving it behind.
--- shell/run_command are swapped out so the preflight/RAM/verify steps pass and
--- only the compatibility check fails, exercising the real abort path.
+-- An incompatible image (sysupgrade -T fails) aborts after download and must remove the image
+-- from /tmp. shell/run_command are faked so only the compatibility check fails (real abort path).
 local orig_shell = agent.shell
 local orig_run_command = agent.run_command
 local FAKE_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -567,10 +556,9 @@ assert_eq("incompatible image is removed from /tmp", false, file_exists("/tmp/fi
 agent._set_shell_for_testing(orig_shell)
 agent._set_run_command_for_testing(orig_run_command)
 
--- Before flashing, the agent logs to the device system log (via `logger`, so
--- it shows up in `logread -f`). This exercises the full path past the
--- compatibility check (sysupgrade -T succeeds), where the final sysupgrade is
--- mocked to return (a real one reboots instead).
+-- Before flashing, the agent logs to the system log (via `logger`, visible in `logread -f`).
+-- Exercises the full path past the compatibility check; the final sysupgrade is mocked to return
+-- (a real one reboots).
 local syslog_calls = {}
 local function flash_shell(cmd, timeout)
     table.insert(syslog_calls, cmd)
@@ -614,6 +602,16 @@ assert_true("the agent logs to syslog before flashing", logger_call ~= nil)
 assert_true("the syslog message names the target version", logger_call and logger_call:find("25.12.6", 1, true) ~= nil)
 assert_true("the syslog message says a reboot is coming", logger_call and logger_call:find("device will reboot", 1, true) ~= nil)
 
+-- Before flashing, the agent frees RAM first (apk can be OOM-killed on a
+-- RAM-starved device), then upgrades the core (bootstrap) if a newer version is
+-- available - so the kept post-flash reinstall script is current.
+local core_idx, ram_idx
+for i, cmd in ipairs(syslog_calls) do
+    if cmd:find("apk upgrade controller-agent-bootstrap", 1, true) then core_idx = i end
+    if cmd == "/usr/sbin/controller-agent-bootstrap.sh free-ram" then ram_idx = i end
+end
+assert_true("the firmware upgrade frees RAM before upgrading the core", core_idx ~= nil and ram_idx ~= nil and ram_idx < core_idx)
+
 agent._set_shell_for_testing(orig_shell)
 agent._set_run_command_for_testing(orig_run_command)
 
@@ -622,6 +620,20 @@ local pfs = agent.preflight_repo_script()
 assert_true("preflight script checks the repo file", pfs:match("repositories%.d/controller%-agent%.list") ~= nil)
 assert_true("preflight script refreshes the index", pfs:match("apk update") ~= nil)
 assert_true("preflight script checks package availability", pfs:match("apk list controller%-agent") ~= nil)
+
+-- RAM helpers delegate to the bootstrap script's free-ram / restore-ram modes
+local ram_orig_shell = agent.shell
+local ram_calls = {}
+local function ram_shell(cmd, timeout)
+    table.insert(ram_calls, cmd)
+    return 0, ""
+end
+agent._set_shell_for_testing(ram_shell)
+agent.stop_ram_heavy_services()
+agent.restore_ram_heavy_services()
+agent._set_shell_for_testing(ram_orig_shell)
+assert_eq("stop RAM calls the bootstrap free-ram helper", "/usr/sbin/controller-agent-bootstrap.sh free-ram", ram_calls[1])
+assert_eq("restore RAM calls the bootstrap restore-ram helper", "/usr/sbin/controller-agent-bootstrap.sh restore-ram", ram_calls[2])
 
 -- -------------------------------------------------------------
 -- 9. Post-Reboot Recovery Tests
@@ -763,8 +775,8 @@ do
         end
     end)
     agent._set_max_output_for_testing(1000)
-    -- 6 x 400 KB over ~6 s (busybox sleep takes whole seconds only), then a line that must not end up in the
-    -- kept head
+    -- 6 x 400 KB over ~6 s (busybox sleep takes whole seconds), then a tail line that must not
+    -- be kept
     local slow_out, slow_rc, slow_size = agent.run_command(
         "i=0; while [ $i -lt 6 ]; do head -c 400000 /dev/zero | tr '\\0' 's'; sleep 1; i=$((i+1)); done; echo; echo finished")
     done = true
@@ -937,6 +949,13 @@ local hbv = json.decode(agent.heartbeat_payload() or "")
 assert_eq("the heartbeat reports the package version", "1.1.0", hbv and hbv.v)
 agent._set_version_for_testing(nil)
 
+-- bootstrap version: nil until set (startup reads it from the bootstrap version file), reported as `bv` once known
+assert_eq("no bootstrap version set: `bv` is left out", nil, hb and hb.bv)
+agent._set_bootstrap_version_for_testing("1.0.0")
+local hbbv = json.decode(agent.heartbeat_payload() or "")
+assert_eq("the heartbeat reports the bootstrap version", "1.0.0", hbbv and hbbv.bv)
+agent._set_bootstrap_version_for_testing(nil)
+
 -- firmware version: nil until set (startup reads `ubus call system board`), reported as `fw` once known
 assert_eq("no firmware version set: `fw` is left out", nil, hb and hb.fw)
 agent._set_firmware_version_for_testing("25.12.6")
@@ -961,7 +980,7 @@ agent._set_ubus_conn_for_testing({ call = function() return nil end })
 assert_eq("no ubus answer: no heartbeat (the module skips it)", nil, agent.heartbeat_payload())
 
 -- -------------------------------------------------------------
--- 16. Concurrent shell commands must neither stall nor come back wrong. Regression test for a
+-- 16. Concurrent shell commands must not stall or come back wrong. Regression test for a
 --     lua-eco 3.x bug: a child's exit notification is lost when its stdout is read before
 --     wait(), so ~15% of concurrent commands stalled until their timeout (see shell()).
 -- -------------------------------------------------------------

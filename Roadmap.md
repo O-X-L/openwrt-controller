@@ -59,6 +59,7 @@ flowchart TD
         B24["B24: Advanced wireless options\n(encryption mode, hidden, ...)"]
         B26["B26: Cron-job management\n(device scheduled tasks)"]
         B27["B27: Root password management\n(set/rotate fleet-wide)"]
+        B28["B28: Raw/extra config options\n(per-section key=value passthrough)"]
     end
 
     subgraph E["E. Task-push orchestration\n(backend =[pub]=> mqtt <=[sub]= device)"]
@@ -425,7 +426,11 @@ it), fully separate from **C10**, which is device-status-to-browser
   to implement once scoped.
 
 * **B15 - Installed software packages and services (with their states), for
-  fleet-wide queries.** Reminder so it does not get lost: collect, per device, which
+  fleet-wide queries.** The package-inventory half shipped (`CHANGELOG.md`
+  v0.0.76): each device's installed packages are recorded hourly (`apk list
+  --installed` → `device_packages`) and listed on the device page with a
+  per-package "Upgrade"; what remains is the fleet-wide query/view below and the
+  service-state half. Reminder so it does not get lost: collect, per device, which
   software packages are installed (with their versions) and which services exist
   with their state (enabled at boot? running?), so that questions can be asked
   across the whole fleet - mainly security-related ones ("which devices still have
@@ -593,7 +598,15 @@ it), fully separate from **C10**, which is device-status-to-browser
   upgrade itself shipped in `CHANGELOG.md` v0.0.75: an upgrade button,
   `handle_system_upgrade` dispatch, a sha256-verified single-use download token,
   and the agent's preflight/verify/apply flow with a first-boot reinstall hook.
-  Two follow-ups remain:
+  Three follow-ups remain:
+
+  * **TODO - Uplink-aware RAM-freeing stop-list.** The shared RAM-free step
+    (`controller-agent-bootstrap.sh free-ram` = `/etc/init.d/uhttpd stop; wifi
+    down`) is used by both the firmware-upgrade and the agent-upgrade paths. It
+    assumes the device's uplink is wired; a device whose only path to the apk repo
+    (and controller) goes over Wi-Fi (uplink / bridge / mesh topology) would cut
+    its own network. The stop-list must become uplink-aware (skip `wifi down` when
+    Wi-Fi carries the uplink) before such topologies are supported.
 
   * **TODO - Firmware-image transfer over MQTT (pull).** The image is currently
     fetched over a dedicated device-facing HTTPS listener (`OWC_FIRMWARE_LISTENER`).
@@ -624,9 +637,12 @@ it), fully separate from **C10**, which is device-status-to-browser
   and decide which to surface: the exact encryption mode (only a constrained set
   is validated today - `CHANGELOG.md` v0.0.44), a per-network `hidden` flag
   (already on `DeviceSSID` for display, but not a wireless setting a user can
-  set), plus others (channel, country, `wmm`, `isolate`, band steering, `key` vs.
-  `sae_password`, ...). Each becomes a field on `types.DeviceWirelessSettings`
-  (B6 pattern: nullable, inherited) and a template line. The decisions here are
+  set), plus others (channel and `htmode`/channel-width, country, `wmm`,
+  `isolate`, band steering, `key` vs. `sae_password`, ...). Each becomes a field
+  on `types.DeviceWirelessSettings` (B6 pattern: nullable, inherited) and a
+  template line; `htmode` and channel defaults can be seeded per device-model in
+  `openwrt_models` (like `MemoryMB`) so a model ships with sane defaults the
+  operator can still override. The decisions here are
   mostly product scope: which options matter for a fleet of APs, and which stay
   "advanced, leave alone". Owner: **You** to pick the set; **Agent** to implement.
 
@@ -649,6 +665,18 @@ it), fully separate from **C10**, which is device-status-to-browser
   (where the password/hash comes from and how it is stored), *scope* (one group-wide
   password vs per-device), and *exclusion* (skip devices you have no SSH/recovery
   path for). Owner: **You** to scope; **Agent** to implement once scoped.
+
+* **B28 - Raw/extra config options (per-section `key=value` passthrough).** A
+  generic escape hatch next to the curated settings kinds: attach arbitrary
+  `key=value` pairs at any level (group/device, a network interface, a wireless
+  SSID, a system option) that are rendered verbatim into the generated UCI
+  config, so a power user can set anything OpenWrt supports without waiting for a
+  named field - the validated model stays the safe default. Things to settle:
+  *scope* (group-inherited and merged, or device-only), *rendering* (how raw
+  pairs merge with/override model-rendered fields, and how E17's drift-detection
+  treats them), and *safety* (passthrough is unvalidated, so it is explicitly
+  "advanced, use at your own risk" and must still ride the existing
+  apply/verify/rollback path). Owner: **Either** - draft the shape first.
 
 ### E. Task-push orchestration (backend =[pub]=> mqtt <=[sub]= device)
 
@@ -776,13 +804,19 @@ deciding *when* and *for whom* to actually call it.
     `GET /api/stats_device/{id}/sawtooth/{metric}`) and plotted on the device
     statistics page - a downward sawtooth is a reboot, which also makes reboots
     easy to spot.
-  * *Raw deployed config files.* A sub-view of the device-detail page with one
-    collapsible section per config file the controller deploys (network, system,
-    wireless, usteer, ...), showing the exact rendered content. This is the same
-    `internal/configtemplate.Render*` output `apply_config` sends, so it needs
-    only a read API (e.g. `GET /api/devices/{id}/config` returning the rendered
-    files) - no new rendering logic - and it directly serves the "Config Apply /
-    Verification failed" flow in `docs_dev/Troubleshooting.md`.
+  * *Raw deployed config files.* A modal opened from a "View config" button on
+    the device-detail page, with one tab per config file the controller deploys
+    (System, Network, Wireless, usteer, ...) - each tab titled by its short name
+    with the full path (e.g. `/etc/config/system`) shown on hover - displaying
+    the exact rendered content. This is the same `internal/configtemplate.Render*`
+    output `apply_config` sends, so it needs only a read API (e.g.
+    `GET /api/devices/{id}/config` returning the rendered files) - no new
+    rendering logic - and it directly serves the "Config Apply / Verification
+    failed" flow in `docs_dev/Troubleshooting.md`. Values for sensitive keys
+    (`key`, `sae_password`, `option password`, ...) are **masked by default**; a
+    "Show secrets" toggle under the global System settings (General) gates
+    unmasking, so an admin opts in per view instead of leaking secrets by
+    default.
   Owner: **Either**; **Agent** can implement (small, read-only, well-scoped).
 
 * **D14 - Building / floor-plan maps.** Let users upload a building map (PNG/JPG)
@@ -918,3 +952,6 @@ deciding *when* and *for whom* to actually call it.
     endpoint shape once service management exists), so it is cheap after B17.
 24. **B27** - root password management; needs your scoping (generation/scope/
     exclusions), then reuses the system settings kind + apply/verify path as-is.
+25. **B28** - raw/extra config options; depends on B6's template/rendering (raw
+    pairs must merge into the same render path), so it slots in once B6/E14 give
+    config a real desired-state to render against.

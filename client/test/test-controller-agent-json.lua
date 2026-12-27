@@ -1,6 +1,5 @@
--- Unit tests for controller-agent-json.lua (CHANGELOG.md v0.0.43). Run under the eco interpreter (decode
--- needs lua-cjson, which only exists on the Lua 5.4 / lua-eco side): see
--- scripts/dev/test_unit_client_service.sh.
+-- Unit tests for controller-agent-json.lua (CHANGELOG.md v0.0.43). Runs under `eco` (decode needs
+-- lua-cjson, which only exists on the Lua 5.4 / lua-eco side): scripts/dev/test_unit_client_service.sh.
 
 local module_dir = os.getenv("AGENT_MODULE_DIR") or "/mod"
 package.path = module_dir .. "/?.lua;" .. package.path
@@ -34,9 +33,9 @@ assert_eq("nil members are omitted", '{"a":1}', json.encode({ a = 1, b = nil }))
 assert_eq("string escapes survive a round trip", 'a"b\\c\n\t/é\1', json.decode(json.encode({ s = 'a"b\\c\n\t/é\1' })).s)
 assert_eq("a function is an error, not a silent drop", false, (pcall(json.encode, { f = print })))
 
--- Documented quirk (see docs_dev/client/agent.md#json): cjson cannot tell an empty list from an
--- empty object. This test pins the behavior down - if lua-cjson ever changes it, we want to know
--- (the agent leaves empty lists out of its messages precisely because of this).
+-- Documented quirk (docs_dev/client/agent.md#json): cjson cannot tell an empty list from an empty
+-- object. Pins the behavior so a lua-cjson change is caught (the agent leaves empty lists out of
+-- its messages precisely because of this).
 assert_eq("QUIRK: an empty table is encoded as an object, not a list", '{"changed":{}}', json.encode({ changed = {} }))
 
 print("=== encode: the agent's real message shapes (compared after decoding - key order is not stable) ===")

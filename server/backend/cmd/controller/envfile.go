@@ -6,11 +6,8 @@ import (
 	"strings"
 )
 
-// loadEnvFileFromArgs scans args for a -c/--config flag (the path as
-// the next argument, or after "=") and, when found, loads that file into the
-// process environment. The controller's config is otherwise read from the
-// environment, so this is the CLI alternative to systemd's EnvironmentFile or
-// shell-sourcing a file - e.g. `controller --config ~/.config/openwrt-controller/config`.
+// loadEnvFileFromArgs scans args for -c/--config (path as next arg or after "=") and loads that file
+// into the environment - the CLI alternative to systemd's EnvironmentFile.
 func loadEnvFileFromArgs(args []string) error {
 	path := ""
 	for i := 0; i < len(args); i++ {
@@ -34,12 +31,9 @@ func loadEnvFileFromArgs(args []string) error {
 	return loadEnvFile(path)
 }
 
-// loadEnvFile reads path as KEY=VALUE lines (the same systemd
-// EnvironmentFile shape the docs describe) and applies each to the process
-// environment. Blank lines and lines starting with "#" are ignored, as are
-// lines without a "=". A variable already present in the environment is never
-// overwritten - the env-file is a fallback for values not set directly,
-// matching the "an explicitly-set env var always wins" convention.
+// loadEnvFile applies path's KEY=VALUE lines (systemd EnvironmentFile shape) to the environment;
+// blank/#-comment/valueless lines are ignored. An existing env var is never overwritten - the file
+// is a fallback, matching "explicitly-set env wins".
 func loadEnvFile(path string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {

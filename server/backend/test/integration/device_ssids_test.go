@@ -11,9 +11,9 @@ import (
 	"controller/internal/types"
 )
 
-// The device list and the device carry the Wi-Fi networks the device is
-// configured to broadcast: from its group's wireless settings, on the radios
-// its model has, with the VLAN's ID.
+// The device list and the device carry the Wi-Fi networks the device
+// broadcasts: from its group's wireless settings, on the radios its model has,
+// with the VLAN's ID.
 func TestEndToEndDeviceSSIDs(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {

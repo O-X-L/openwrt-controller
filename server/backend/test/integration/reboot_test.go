@@ -21,8 +21,8 @@ func postReboot(t *testing.T, apiURL string, deviceID int) *http.Response {
 
 // A reboot is a generic task running `reboot` (allowed on an unmanaged
 // device): dispatched to a connected agent, finished by its end event, and
-// listed under management with its command. A device that is not connected
-// is refused with 409 instead of leaving a task that can only time out.
+// listed under management with its command. An unconnected device is refused
+// with 409 instead of leaving a task that can only time out.
 func TestEndToEndReboot(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {

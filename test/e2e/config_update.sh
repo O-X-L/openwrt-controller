@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# E2E test case: dispatches a config-update (Design.md's "Config-Update"
-# section) to a single device and verifies the happy path - new file content
-# gets deployed, the verify command passes, and no rollback occurs - through
-# the whole real pipeline (the merged api container's embedded broker -> its
-# own API, backed by SQLite by default), the same way
-# config_update_rollback.sh verifies the failure path.
+# E2E test case: dispatches a config-update (Design.md's "Config-Update" section)
+# to a single device and verifies the happy path - new file content gets deployed,
+# the verify command passes, and no rollback occurs - through the whole real pipeline
+# (the merged api container's embedded broker -> its own API, backed by SQLite), the
+# same way config_update_rollback.sh verifies the failure path.
 #
-# See broadcast_task.sh's header for the shared "device" notes - this test
-# case relies on the same test-device image (via utils.sh).
+# See broadcast_task.sh's header for the shared "device" notes - this relies on the
+# same test-device image (via utils.sh).
 
 set -euo pipefail
 

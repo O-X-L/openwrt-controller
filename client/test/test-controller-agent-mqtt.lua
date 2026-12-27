@@ -1,13 +1,11 @@
 #!/usr/bin/lua5.4
 
--- Unit tests for controller-agent-mqtt.lua (CHANGELOG.md v0.0.43). The module runs on lua-eco's Lua 5.4
--- interpreter, so unlike test-controller-agent.lua these run under Lua 5.4.
+-- Unit tests for controller-agent-mqtt.lua (CHANGELOG.md v0.0.43); runs under Lua 5.4.
 --
--- Everything lua-eco provides (scheduler, mqtt client, dns, socket) is replaced by a fake
--- "world" with VIRTUAL time, injected through the module's `deps` argument - so reconnect
--- backoff, watchdogs and timeouts are tested in milliseconds and deterministically. The real
--- lua-eco 3.x/4.x behavior is covered by scripts/dev/test_integration_device_network.sh and
--- scripts/dev/test_integration_device_tls.sh, which run the same module against both versions.
+-- Everything lua-eco provides (scheduler, mqtt, dns, socket) is replaced by a fake "world" with
+-- VIRTUAL time (injected via `deps`), so backoff/watchdogs/timeouts are tested deterministically.
+-- Real lua-eco 3.x/4.x is covered by scripts/dev/test_integration_device_network.sh and
+-- scripts/dev/test_integration_device_tls.sh.
 
 local module_dir = os.getenv("AGENT_MODULE_DIR") or "/mod"
 package.path = module_dir .. "/?.lua;" .. package.path

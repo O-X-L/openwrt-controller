@@ -1,21 +1,18 @@
 #!/usr/bin/env bash
-# E2E test case: broadcasts a "cpu-load status" task to DEVICE_COUNT devices
-# and verifies each one's result comes back through the whole real pipeline
-# (the merged api container's embedded broker -> its own API, backed by
-# SQLite by default) - see Design.md's
-# "Example Flow: Broadcasting a Task". Driven from outside exactly the way an
-# admin/device would: HTTPS and real mTLS both go straight to the merged
-# `api` container - there's no reverse-proxy/haproxy component at all.
+# E2E test case: broadcasts a "cpu-load status" task to DEVICE_COUNT devices and
+# verifies each result comes back through the whole real pipeline (the merged api
+# container's embedded broker -> its own API, backed by SQLite by default) - see
+# Design.md's "Example Flow: Broadcasting a Task". Driven from outside exactly as an
+# admin/device would: HTTPS and real mTLS go straight to the merged `api` container -
+# no reverse-proxy/haproxy component.
 #
-# "Device" here (test/e2e/device/) is the real
-# client/package/controller-agent Lua agent, containerized - not a
-# reimplementation of it - fed the same on-disk cert layout and UCI-shaped
-# config a real onboarded device gets. See test/e2e/README.md.
+# "Device" here (test/e2e/device/) is the real client/package/controller-agent Lua
+# agent, containerized - not a reimplementation - fed the same on-disk cert layout and
+# UCI-shaped config a real onboarded device gets. See test/e2e/README.md.
 #
-# Normally run as part of scripts/dev/test_e2e.sh, which brings up the dev-stack
-# and builds the test-device image first. This script only assumes both
-# already exist, so it's also runnable directly (e.g. re-running just this
-# test case against a stack you already have up).
+# Normally run as part of scripts/dev/test_e2e.sh, which brings up the dev-stack and
+# builds the test-device image first. This script only assumes both already exist, so
+# it's also runnable directly against a stack you already have up.
 
 set -euo pipefail
 

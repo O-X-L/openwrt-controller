@@ -43,9 +43,7 @@ func TestStatsRetentionJobDeletesPerGroupUsingResolvedRetention(t *testing.T) {
 	if len(gotCutoffs) != 2 {
 		t.Fatalf("expected DeleteStatsOlderThanForGroup called once per group, got %+v", gotCutoffs)
 	}
-	// Group 1's 24h retention cutoff must be earlier (further in the past)
-	// than group 2's 1h retention cutoff - each group's own resolved value
-	// was actually used, not one shared cutoff for both.
+	// Group 1's 24h cutoff must be earlier than group 2's 1h - each group's own resolved value was used.
 	if !gotCutoffs[1].Before(gotCutoffs[2]) {
 		t.Errorf("expected group 1's cutoff (%v) to be before group 2's (%v)", gotCutoffs[1], gotCutoffs[2])
 	}

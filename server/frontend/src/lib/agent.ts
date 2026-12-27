@@ -1,20 +1,21 @@
 import type { AgentStatus } from './types';
 
-// The short description for a device's agent-version status. `expectedVersion`
-// is the controller-agent *compatibility line* (major.minor, e.g. "1.2"), so it
-// is shown as "<line>.*" - the controller expects any patch release on that
-// line, not one exact version.
-export function agentStatusText(status?: AgentStatus, expectedVersion?: string): string {
-	const expected = expectedVersion ? `${expectedVersion}.*` : '?';
+// Agent-version status text. `latestVersion` is the newest patch confirmed in
+// the apk repo; unknown until first discovery, so `expectedVersion` (the
+// compatibility line, e.g. "1.2") is shown as "<line>.*" meanwhile.
+export function agentStatusText(status?: AgentStatus, expectedVersion?: string, latestVersion?: string): string {
+	const latest = latestVersion || (expectedVersion ? `${expectedVersion}.*` : '?');
 	switch (status) {
 		case 'up-to-date':
 			return 'Agent is up-to-date';
 		case 'update-available':
-			return `Update available - latest: ${expected}`;
+			return `Update available - latest: ${latest}`;
 		case 'outdated':
-			return `Outdated - latest: ${expected}`;
+			return `Outdated - latest: ${latest}`;
 		case 'very-old':
-			return `Very Outdated - latest: ${expected}`;
+			return `Very Outdated - latest: ${latest}`;
+		case 'unsupported':
+			return 'Unsupported by controller';
 		default:
 			return '';
 	}

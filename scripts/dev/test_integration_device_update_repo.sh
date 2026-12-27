@@ -1,29 +1,26 @@
 #!/usr/bin/env bash
 # Builds the client apk-package fresh (scripts/build_device_package.sh) and
-# exercises update_repo.sh inside a throwaway, real OpenWrt userland container
-# (built via client/test/build_openwrt_rootfs_image.sh) - the same "real device"
+# exercises update_repo.sh in a throwaway, real OpenWrt userland container (built
+# via client/test/build_openwrt_rootfs_image.sh) - the same "real device"
 # environment the other device integration tests use, so assertions run against
 # the real busybox apk/base64, not the host's GNU tools.
 #
 # Three things are checked:
-#
-#   1. Argument validation (pure parsing, no device): missing args print usage
-#      and exit non-zero; `public <url>` is rejected (a custom URL is always
-#      `internal`); an unknown kind is rejected.
-#   2. `internal <url> <repo-pubkey-b64>`: the operator-supplied base64 key is
-#      decoded, written to /etc/apk/keys/controller-agent.pem, the URL to
+#   1. Argument validation (pure parsing, no device): missing args print usage and
+#      exit non-zero; `public <url>` is rejected (a custom URL is always `internal`);
+#      an unknown kind is rejected.
+#   2. `internal <url> <repo-pubkey-b64>`: the operator-supplied base64 key is decoded,
+#      written to /etc/apk/keys/controller-agent.pem, the URL to
 #      /etc/apk/repositories.d/controller-agent.list, and the trailing
-#      `apk update && apk list controller-agent` succeeds against a locally
-#      served, dev-signed feed - proving the re-pointed repo actually works.
-#   3. `internal <url>` without a pubkey: the script falls back to the baked-in
-#      project key, prints a notice, and still writes the URL/key (the trailing
-#      apk update then fails against the dev-signed feed, as expected - the
-#      project key doesn't sign it).
+#      `apk update && apk list controller-agent` succeeds against a locally served,
+#      dev-signed feed - proving the re-pointed repo actually works.
+#   3. `internal <url>` without a pubkey: falls back to the baked-in project key, prints
+#      a notice, and still writes the URL/key (the trailing apk update then fails against
+#      the dev-signed feed, as expected - the project key doesn't sign it).
 #
 # Usage: scripts/dev/test_integration_device_update_repo.sh [openwrt-rootfs-url]
-#   openwrt-rootfs-url is forwarded as-is to
-#   client/test/build_openwrt_rootfs_image.sh, whose own default applies
-#   when omitted.
+#   openwrt-rootfs-url is forwarded as-is to client/test/build_openwrt_rootfs_image.sh,
+#   whose own default applies when omitted.
 
 set -euo pipefail
 
@@ -42,9 +39,9 @@ if [ ! -f "${SIGNING_KEY}" ] || [ ! -f "${SIGNING_PUB}" ]; then
 fi
 
 echo "### Building the package fresh ###"
-# Pin the dev keypair explicitly so a stale APK_REPO_SIGNING_KEY/_PUB in the
-# environment can't point the build at a different (or missing) key, and so the
-# dev-signed feed below matches the REPO_PUBKEY_B64 passed in Check 2.
+# Pin the dev keypair explicitly so a stale APK_REPO_SIGNING_KEY/_PUB in the env
+# can't point the build at a different (or missing) key, and so the dev-signed
+# feed below matches the REPO_PUBKEY_B64 passed in Check 2.
 APK_REPO_SIGNING_KEY="${SIGNING_KEY}" APK_REPO_SIGNING_PUB="${SIGNING_PUB}" \
   "${REPO_ROOT}/scripts/build_device_package.sh"
 
@@ -87,8 +84,8 @@ REPO_PUBKEY_B64=$(base64 -w0 < "${SIGNING_PUB}")
 
 echo
 echo "### Check 2: internal <url> with a custom signing key (end-to-end) ###"
-# Deliberately no $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id): the
-# script writes to root-owned /etc/apk/..., so it needs a real root session.
+# Deliberately no $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id): the script
+# writes to root-owned /etc/apk/..., so it needs a real root session.
 "$CONTAINER_ENGINE" run --rm --network=host \
   -e HTTP_PORT="${HTTP_PORT}" \
   -e REPO_PUBKEY_B64="${REPO_PUBKEY_B64}" \

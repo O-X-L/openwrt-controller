@@ -21,9 +21,9 @@ Dependencies
 
   * Min. 2MB free diskspace (Recommended: 3MB)
 
-  * Min. 8MB free RAM after OS-usage (Recommended: 16MB or more)
+  * Min. 10MB free RAM after OS-usage (Recommended: 20MB or more)
 
-    We have seen issues with the processing of management-tasks when the device has <100MB total RAM built-in.  (*because of usage spikes etc*)
+    We have seen issues with the processing of management-tasks when the device has <100MB total RAM built-in. (*because of usage spikes etc*)
 
   * For low-resource wireless-access-point devices we recommend using/flashing an OpenWRT-firmware 
     :ref:`that does have fewer packages pre-installed <usage_troubleshooting_low_mem>`

@@ -163,8 +163,8 @@ func HandleDeviceSSHDelete(store *db.DataStore) http.HandlerFunc {
 	}
 }
 
-// truncateForError shortens a rejected value for the error message - a key
-// is long, its start is what identifies it.
+// truncateForError shortens a rejected value for the error message - a key is
+// long, its start is what identifies it.
 func truncateForError(s string) string {
 	const max = 40
 	r := []rune(s)

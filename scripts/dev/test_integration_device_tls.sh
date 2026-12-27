@@ -1,43 +1,39 @@
 #!/usr/bin/env bash
-# TLS server-authentication conformance of the client agent's MQTT layer, against the REAL
-# controller (embedded mochi-mqtt broker) restarted with a crafted server certificate per
-# case, on a real OpenWrt userland per release - so each release's own lua-eco is what gets
-# tested (CHANGELOG.md v0.0.43). A feed upgrade that silently weakens server authentication must
-# fail here instead of shipping.
+# TLS server-authentication conformance of the client agent's MQTT layer against
+# the REAL controller (mochi-mqtt broker) restarted with a crafted server cert per
+# case, on a real OpenWrt userland per release (each release's own lua-eco is what
+# gets tested, CHANGELOG.md v0.0.43). A feed upgrade that silently weakens server
+# auth must fail here instead of shipping.
 #
-# Why per-version expectations: found while spiking A6 (observed, not assumed) - lua-eco 3.x
-# (OpenWrt 25.12.x) does NOT verify the server hostname/IP against the certificate (and
-# exposes no peer-cert API to check it ourselves); 4.x does, given `server_name`. Both reject
-# expired certs, unknown CAs, and certs without the server-auth key usage. The accepted
-# consequence (docs_dev/client/mqtt-module.md, "Trust model"): on 3.x any cert the trusted CA signed for server use is accepted,
-# so the PKI invariant is that the root CA handed to devices only ever issues the controller's
-# server cert(s). Device certs carry the client-auth key usage only.
+# Per-version expectations (observed, not assumed, while spiking A6): lua-eco 3.x
+# (25.12.x) does NOT verify the server hostname/IP against the cert (and exposes no
+# peer-cert API to check it); 4.x does, given `server_name`. Both reject expired
+# certs, unknown CAs, and non-server-auth certs. Accepted consequence
+# (docs_dev/client/mqtt-module.md, "Trust model"): on 3.x any cert the trusted CA
+# signed for server use is accepted, so the root CA handed to devices must only ever
+# issue the controller's server cert(s). Device certs carry client-auth only.
 #
-# Per case the test asserts the connection outcome AND that a rejected server never saw the
-# device's credentials (no "mqtt device authenticated" in the controller log) - the MQTT
-# username/password are only sent after the TLS handshake, so a wrongly *accepted* server
-# receives them.
+# Each case also asserts a rejected server never saw the device's credentials (no
+# "mqtt device authenticated" in the controller log) - username/password are sent
+# only after the TLS handshake, so a wrongly accepted server would receive them.
 #
 # Cases (expectation on lua-eco 3.x / 4.x):
 #   control-dns     dev server cert, server=localhost                     connect / connect
 #   control-ip      dev server cert, server=127.0.0.1 (IP SAN)            connect / connect
 #   san-mismatch    CA-signed server cert for another hostname            connect* / reject
 #   san-mismatch-ip CA-signed cert with only a DNS SAN, server=127.0.0.1  connect* / reject
-#   client-eku      device-style (client-auth only) cert as the server,
-#                   SAN matching                                          reject  / reject
+#   client-eku      device-style (client-auth only) cert, SAN matching    reject  / reject
 #   expired         otherwise valid, expired                              reject  / reject
 #   unknown-ca      valid server cert signed by an unrelated CA           reject  / reject
-#   (* = documented 3.x limitation: reported as WARN, not a failure. Any OTHER deviation from
-#      this table - in either direction for strict cases - fails the test.)
+#   (* = documented 3.x limitation, reported as WARN. Any other deviation fails.)
 #
 # Usage: scripts/dev/test_integration_device_tls.sh
-# Env:   OPENWRT_RELEASES  space-separated releases to test (default "25.12.6 snapshot")
+# Env:   OPENWRT_RELEASES  releases to test (default "25.12.6 snapshot")
 #        CASES             subset of the cases above (default: all)
-#        PARALLEL=0        run the releases one after another instead of at the same time (default:
-#                          parallel - each release gets its own controller and ports)
+#        PARALLEL=0        run releases one after another (default: parallel)
 #        API_PORT / MQTT_PORT  (base ports, default 28443 / 28883; +10 per release)
-# Needs: podman or docker, go, curl, jq, openssl (>= 1.1.1; an already-expired test cert is minted with
-#        `x509 -not_before/-not_after` where available (OpenSSL >= 3.4), else with `openssl ca -startdate/-enddate`).
+# Needs: podman or docker, go, curl, jq, openssl (>= 1.1.1; an already-expired test cert is
+#        minted via `x509 -not_before/-not_after` where available, else `openssl ca -startdate/-enddate`).
 # Takes roughly 2 minutes per release.
 
 set -euo pipefail
@@ -63,8 +59,8 @@ net_onboard_device
 CERTS="${WORK}/certs"
 mkdir -p "$CERTS"
 
-# dev/certs/subca.crt is a bundle (root first, then the sub-CA), and openssl only reads the
-# first cert in a file - pull out the one that actually matches subca.key.
+# dev/certs/subca.crt is a bundle (root first, then the sub-CA), and openssl only
+# reads the first cert in a file - pull out the one that matches subca.key.
 SUBCA_CRT="${CERTS}/subca-only.crt"
 awk -v d="$CERTS" '/BEGIN CERTIFICATE/ { n++ } { print > (d "/bundle-part-" n ".pem") }' "${WORK}/pki/subca.crt"
 want="$(openssl pkey -in "${WORK}/pki/subca.key" -pubout)"
@@ -73,11 +69,11 @@ for part in "${CERTS}"/bundle-part-*.pem; do
 done
 [ -s "$SUBCA_CRT" ] || { echo "ERROR: no cert in dev/certs/subca.crt matches subca.key"; exit 1; }
 
-# sign_leaf <name> <ca_crt> <ca_key> <valid|expired> - signs ${CERTS}/<name>.csr (extensions from <name>.ext)
-# into ${CERTS}/<name>.leaf. "expired" means a validity window that ended in 2020. OpenSSL >= 3.4 can
-# set that with `x509 -req -not_before/-not_after`; older versions cannot, but `openssl ca
-# -startdate/-enddate` has existed for ages - hence the fallback. TLS_TEST_FORCE_OPENSSL_CA=1 forces
-# the fallback (to test it on a new OpenSSL).
+# sign_leaf <name> <ca_crt> <ca_key> <valid|expired> - signs ${CERTS}/<name>.csr
+# (extensions from <name>.ext) into ${CERTS}/<name>.leaf. "expired" = a validity
+# window ending in 2020. OpenSSL >= 3.4 sets that via `x509 -req -not_before/-not_after`;
+# older versions can't, but `openssl ca -startdate/-enddate` has existed for ages -
+# hence the fallback. TLS_TEST_FORCE_OPENSSL_CA=1 forces the fallback.
 sign_leaf() {
   local name="$1" ca_crt="$2" ca_key="$3" validity="$4"
   if [ "$validity" != "expired" ]; then
@@ -110,9 +106,9 @@ EOF
 }
 
 # gen_cert <name> <san> <eku> <valid|expired> <subca|rogue>
-# Leaf signed by the device sub-CA (dev/certs/subca.*, the chain real device certs use; the
-# broker presents leaf+subca so the device can build the path up to the root it trusts) or by an
-# unrelated rogue CA. Writes ${CERTS}/<name>.crt (chain) and ${CERTS}/<name>.key.
+# Leaf signed by the device sub-CA (dev/certs/subca.*, the chain real device certs use;
+# the broker presents leaf+subca so the device builds the path to the root it trusts) or
+# by an unrelated rogue CA. Writes ${CERTS}/<name>.crt (chain) and ${CERTS}/<name>.key.
 gen_cert() {
   local name="$1" san="$2" eku="$3" validity="$4" signer="$5" ca_crt ca_key
   if [ "$signer" = "subca" ]; then ca_crt="$SUBCA_CRT"; ca_key="${WORK}/pki/subca.key"
@@ -159,7 +155,7 @@ run_case() {
   heading "[$REL] ${c}: server=${host}, expectation on eco ${ECO_MAJOR}.x: ${expect}"
   if [ "$cert" = "default" ]; then net_start_controller; else net_start_controller "${cert}.crt" "${cert}.key"; fi
 
-  # Guard against a vacuous test: the broker must really be presenting the intended certificate.
+  # Guard against a vacuous test: the broker must really present the intended certificate.
   local want_cn="$c"; [ "$cert" = "default" ] && want_cn="api"
   local got_cn; got_cn="$(net_presented_cn)"
   if [ "$got_cn" != "$want_cn" ]; then
@@ -170,8 +166,8 @@ run_case() {
   local auth_before; auth_before="$(net_auth_count)"
   net_start_sim "$IMAGE" "$host" "$MQTT_PORT" 20
 
-  # decide as soon as there is evidence: connected, or a first TLS error (then give a few
-  # more seconds so a reject is not just the first of several attempts that would succeed)
+  # Decide as soon as there is evidence: connected, or a first TLS error (then allow
+  # a few more seconds so a reject is not just the first of several attempts).
   local deadline=$((SECONDS + 16)) saw_error=0
   while [ "$SECONDS" -lt "$deadline" ]; do
     net_sim_has 'connected to ' && break
@@ -181,7 +177,7 @@ run_case() {
   local connected=0 delta
   net_sim_has 'connected to ' && connected=1
   delta=$(( $(net_auth_count) - auth_before ))
-  # (|| true: no error line at all is the normal case when connected - must not trip set -e/pipefail)
+  # (|| true: no error line at all is normal when connected - must not trip set -e/pipefail)
   local why; why="$(net_sim_log | grep 'mqtt error' | grep -v ': closed' | head -1 | sed 's/^\[[^]]*\] //' || true)"
 
   case "$expect" in

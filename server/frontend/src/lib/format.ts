@@ -12,10 +12,8 @@ export function formatDateTime(iso: string): string {
 }
 
 /**
- * Relative for anything under a day ("just now", "seconds ago", "3 min ago",
- * "5 h ago"), a short absolute date and time beyond that. A timestamp in
- * the future (clock skew between controller and browser) reads as "just
- * now".
+ * Relative under a day ("just now", "seconds ago", "3 min ago", "5 h ago"),
+ * else a short absolute date+time. A future timestamp (clock skew) = "just now".
  */
 export function formatTimestamp(iso: string, now: number): string {
 	const t = new Date(iso).getTime();
@@ -28,11 +26,7 @@ export function formatTimestamp(iso: string, now: number): string {
 	return shortFormat.format(new Date(t));
 }
 
-/**
- * A duration in seconds as the two largest units: "3 d 4 h", "4 h 12 min",
- * "5 min", "30 s". Unknown (0 or negative - the agent has not reported one)
- * is "-".
- */
+/** Duration as its two largest units ("3 d 4 h", "4 h 12 min", "5 min", "30 s"); 0/negative = "-". */
 export function formatUptime(seconds: number | undefined): string {
 	if (!seconds || seconds <= 0) return '-';
 	const d = Math.floor(seconds / 86400);

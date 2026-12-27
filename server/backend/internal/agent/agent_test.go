@@ -41,7 +41,8 @@ func TestClassify(t *testing.T) {
 		{"1.2.0-r1", "1.2.0", StatusUpToDate},
 		{"1.2.3", "1.2.0", StatusUpToDate}, // ahead (unusual)
 		{"1.3.0", "1.2.0", StatusUpToDate}, // ahead on the minor
-		{"2.0.0", "1.2.0", StatusUpToDate}, // ahead on the major
+
+		{"2.0.0", "1.2.0", StatusUnsupported}, // ahead on the major
 
 		{"1.2.1", "1.2.3", StatusUpdateAvailable},
 		{"1.2.0", "1.2.1", StatusUpdateAvailable},
@@ -89,8 +90,7 @@ func TestSupportsApkPin(t *testing.T) {
 }
 
 func TestClassifyAgainstExpected(t *testing.T) {
-	// The real expected version is a fixed constant; sanity-check the tiers
-	// that can actually occur against it.
+	// Sanity-check the tiers that can occur against the fixed constant.
 	if got := Classify(ExpectedVersion); got != StatusUpToDate {
 		t.Errorf("Classify(ExpectedVersion) = %q, want %q", got, StatusUpToDate)
 	}
@@ -100,7 +100,59 @@ func TestClassifyAgainstExpected(t *testing.T) {
 	if got := Classify("0.9.0"); got != StatusVeryOld {
 		t.Errorf("Classify(\"0.9.0\") = %q, want %q", got, StatusVeryOld)
 	}
+	if got := Classify("2.0.0"); got != StatusUnsupported {
+		t.Errorf("Classify(\"2.0.0\") = %q, want %q", got, StatusUnsupported)
+	}
 	if got := Classify(""); got != StatusUnknown {
 		t.Errorf("Classify(\"\") = %q, want %q", got, StatusUnknown)
+	}
+}
+
+func TestClassifyBootstrap(t *testing.T) {
+	defer resetLatest(t)
+
+	// Before discovery, no bootstrap latest -> unknown.
+	if got := ClassifyBootstrap("1.0.0"); got != StatusUnknown {
+		t.Errorf("ClassifyBootstrap with no latest = %q, want %q", got, StatusUnknown)
+	}
+
+	setLatestBootstrap("1.0.1")
+	if got := ClassifyBootstrap("1.0.1"); got != StatusUpToDate {
+		t.Errorf("ClassifyBootstrap(1.0.1) = %q, want %q", got, StatusUpToDate)
+	}
+	if got := ClassifyBootstrap("1.0.2"); got != StatusUpToDate {
+		t.Errorf("ClassifyBootstrap(1.0.2, ahead) = %q, want %q", got, StatusUpToDate)
+	}
+	if got := ClassifyBootstrap("1.0.0"); got != StatusUpdateAvailable {
+		t.Errorf("ClassifyBootstrap(1.0.0) = %q, want %q", got, StatusUpdateAvailable)
+	}
+	if got := ClassifyBootstrap(""); got != StatusUnknown {
+		t.Errorf("ClassifyBootstrap(\"\") = %q, want %q", got, StatusUnknown)
+	}
+	if got := ClassifyBootstrap("garbage"); got != StatusUnknown {
+		t.Errorf("ClassifyBootstrap(garbage) = %q, want %q", got, StatusUnknown)
+	}
+}
+
+func TestBootstrapUpdateAvailable(t *testing.T) {
+	defer resetLatest(t)
+
+	// No discovery yet -> nothing to update to, so never chain.
+	if BootstrapUpdateAvailable("1.0.0") {
+		t.Error("BootstrapUpdateAvailable with no latest = true, want false")
+	}
+
+	setLatestBootstrap("1.0.1")
+	if BootstrapUpdateAvailable("1.0.1") {
+		t.Error("BootstrapUpdateAvailable(1.0.1) = true, want false (up to date)")
+	}
+	if BootstrapUpdateAvailable("1.0.2") {
+		t.Error("BootstrapUpdateAvailable(1.0.2, ahead) = true, want false")
+	}
+	if !BootstrapUpdateAvailable("1.0.0") {
+		t.Error("BootstrapUpdateAvailable(1.0.0) = false, want true (behind)")
+	}
+	if BootstrapUpdateAvailable("") {
+		t.Error("BootstrapUpdateAvailable(\"\") = true, want false")
 	}
 }

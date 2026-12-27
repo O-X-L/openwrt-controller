@@ -7,7 +7,7 @@
 	const width = $derived(Math.max(0, Math.min(percent, 100)));
 </script>
 
-<!-- The fill carries severity (accent -> warning -> critical); the track is the same colour, lightened. The value is always printed beside it. -->
+<!-- The fill's colour carries severity; the track is the same colour lightened. The value is always printed beside it. -->
 <div
 	class="meter {level}"
 	role="meter"

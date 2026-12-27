@@ -1,12 +1,20 @@
 #!/bin/sh /etc/rc.common
-# Documentation: docs_dev/client/setup.md ("Firmware upgrades")
+# Documentation: docs_dev/client/setup.md
 
 START=98
+USE_PROCD=1
+PROG=/usr/sbin/controller-agent-bootstrap.sh
+BOOTSTRAP_MODE="reinstall"
 
-start() {
-	/usr/sbin/controller-agent-bootstrap.sh
+start_service() {
+	procd_open_instance
+	procd_set_param command /bin/sh "$PROG" "$BOOTSTRAP_MODE"
+	procd_close_instance
 }
 
-boot() {
+EXTRA_COMMANDS="upgrade"
+
+upgrade() {
+	BOOTSTRAP_MODE="upgrade"
 	start
 }

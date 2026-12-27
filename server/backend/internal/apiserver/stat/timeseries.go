@@ -99,12 +99,12 @@ func parseTimeseriesRange(w http.ResponseWriter, r *http.Request) (timeseriesRan
 	return timeseriesRange{granularity: granularity, tierIndex: tierIndex, tier: tier, from: from, to: to}, true
 }
 
-// buildTimeseriesPoints is the rollup read shared by the group and the device
-// endpoint: the requested tier's already-closed buckets in range come from
-// one bulk call, combined across deviceIDs and grouped by bucket_start; the
+// buildTimeseriesPoints is the rollup read shared by the group and device
+// endpoints: the requested tier's already-closed buckets in range come from one
+// bulk call, combined across deviceIDs and grouped by bucket_start; the
 // remaining tail (normally at most one bucket wide) is resolved by
-// statrollup.ResolveWindow, which recurses through progressively finer tiers
-// - and finally raw stats - for whatever part of that gap has itself already
+// statrollup.ResolveWindow, which recurses through progressively finer tiers -
+// and finally raw stats - for whatever part of that gap has itself already
 // closed, and is returned as exactly one extra point marked "partial" so the
 // caller can render it distinctly from a complete bucket.
 func buildTimeseriesPoints(store *db.DataStore, deviceIDs []int, cores map[int]int, monitorType string, rng timeseriesRange) ([]timeseriesPoint, error) {
@@ -163,8 +163,8 @@ func buildTimeseriesPoints(store *db.DataStore, deviceIDs []int, cores map[int]i
 
 // resolveTail is statrollup.ResolveWindowPerDevice over the open bucket,
 // returning one accumulator per device. For cpu-load each device's load
-// averages are turned into percentages (load / cores x 100) before the
-// caller combines them - per device, so each one's own core count is used.
+// averages are turned into percentages (load / cores x 100) before the caller
+// combines them - per device, so each one's own core count is used.
 func resolveTail(store *db.DataStore, deviceIDs []int, cores map[int]int, monitorType string, tierIndex int, from, to time.Time) ([]map[string]monitor.FieldAcc, error) {
 	perDevice, err := statrollup.ResolveWindowPerDevice(store, deviceIDs, monitorType, tierIndex, from, to)
 	if err != nil {
@@ -190,10 +190,9 @@ func coresOf(devices []types.Device) map[int]int {
 }
 
 // HandleGetTimeseries serves GET /api/stats_group/{id}/timeseries/{task}
-// ?granularity=5m|1h|1d&from=...&to=... - a graph over time for group {id}
-// (and every one of its sub-groups), backed by internal/statrollup's
-// multi-tier cascading rollup. See buildTimeseriesPoints for how the points
-// are assembled.
+// ?granularity=5m|1h|1d&from=...&to=... - a graph over time for group {id} (and
+// every one of its sub-groups), backed by internal/statrollup's multi-tier
+// cascading rollup. See buildTimeseriesPoints for how the points are assembled.
 func HandleGetTimeseries(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		monitorType := r.PathValue("task")

@@ -1,11 +1,10 @@
 //go:build integration
 
 // Package integration exercises the full stack against real, containerized
-// dependencies (see docker-compose.yml / run.sh in this directory): a real
-// Postgres, the actual apiserver and mqttservice wiring (including the real
-// embedded MQTT broker - no separate broker container needed), and a
-// simulated OpenWRT agent (a paho MQTT client, mTLS + username/password,
-// exactly like a real device) standing in for
+// dependencies (see run.sh in this directory): Postgres, the actual
+// apiserver/mqttservice wiring (including the real embedded MQTT broker), and a
+// simulated OpenWRT agent (a paho MQTT client with mTLS + username/password,
+// like a real device) standing in for
 // client/package/controller-agent/files/usr/sbin/controller-agent.lua.
 package integration
 
@@ -48,13 +47,9 @@ import (
 	"controller/internal/util"
 )
 
-// testAdminToken is the raw API token this suite's HTTP client presents as a
-// Bearer header. There is no seeded token anymore (auth is username+password
-// based now, see internal/db/seed_auth.go): setupStack logs in on the admin
-// user's behalf by creating an API token for it and stashing the raw value
-// here. testHTTPClient is every HTTP call this suite makes - see apiRequest
-// (group_test.go) plus every bare http.Get/http.Post/http.DefaultClient.Do
-// call site across this package, all switched to it.
+// testAdminToken is the raw API token testHTTPClient presents as a Bearer
+// header. Auth is username+password now (internal/db/seed_auth.go): setupStack
+// logs in as admin by creating an API token and stashing its raw value here.
 var testAdminToken string
 
 type testAuthTransport struct{}
@@ -66,12 +61,10 @@ func (testAuthTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 
 var testHTTPClient = &http.Client{Transport: testAuthTransport{}}
 
-// TestMain sets the same JSON slog handler cmd/controller/main.go installs
-// in production. This suite builds apiserver/mqttservice directly rather
-// than going through main() - without this, slog falls back to its
-// built-in default handler (plain "2006/01/02 ... INFO msg key=val" text),
-// which would make the one thing this package is meant to prove end-to-end
-// - that the real wiring's logs are actually JSON - false by omission.
+// TestMain sets the same JSON slog handler cmd/controller/main.go installs.
+// This suite builds apiserver/mqttservice directly (not via main()), so without
+// this slog falls back to its text default and the package's claim that the
+// real wiring logs JSON would be false by omission.
 func TestMain(m *testing.M) {
 	slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stdout, nil)))
 	adminHash, err := util.Argon2HashSecret("integration-admin-password")
@@ -79,14 +72,11 @@ func TestMain(m *testing.M) {
 		panic(fmt.Sprintf("failed to hash the integration admin password: %v", err))
 	}
 	os.Setenv(config.ENV_INITIAL_ADMIN_PWD_HASH, adminHash)
-	// Required (like the passphrase) for POST /api/devices (onboarding) to
-	// build the config blob - the controller validates it on startup in
-	// production, but this suite builds apiserver directly, so set it here.
+	// Required for onboarding to build the config blob; production validates
+	// it at startup, but this suite builds apiserver directly.
 	os.Setenv(config.ENV_DEVICE_CONTROLLER_ENDPOINT, "controller.test")
-	// Optional (db.GlobalSystemSettingsStore.ResolveEffectiveGlobalSystemSettings
-	// falls back to "" without it) - set anyway so POST /api/devices
-	// (onboarding) encrypts its config blob with a real, known passphrase
-	// rather than an empty one.
+	// Optional (ResolveEffectiveGlobalSystemSettings falls back to ""), set so
+	// onboarding encrypts its config blob with a known passphrase, not empty.
 	os.Setenv(config.ENV_DEVICE_ONBOARDING_PASSPHRASE, "test-onboarding-passphrase")
 	os.Exit(m.Run())
 }
@@ -108,7 +98,6 @@ func setEnvDefaults(t *testing.T) {
 	}
 }
 
-// freeTCPAddr picks a free localhost port by briefly binding to port 0.
 func freeTCPAddr(t *testing.T) string {
 	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
@@ -120,10 +109,9 @@ func freeTCPAddr(t *testing.T) string {
 	return addr
 }
 
-// signServerCert issues a throwaway server-auth leaf cert (SAN 127.0.0.1)
-// for the embedded broker's own listener, signed by ca. pki.CA only signs
-// client-auth certs (SignClientCert) since production code never touches
-// server-side certs (see internal/pki's package doc) - this is test-only.
+// signServerCert issues a throwaway server-auth cert for the embedded broker's
+// listener. pki.CA only signs client certs (production never handles
+// server-side certs - see internal/pki's doc), so this is test-only.
 func signServerCert(ca *pki.CA) (certPEM, keyPEM string, err error) {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -155,13 +143,11 @@ func signServerCert(ca *pki.CA) (certPEM, keyPEM string, err error) {
 	return certPEM, keyPEM, nil
 }
 
-// setupStack wires up a real DB (driver is "sqlite" - a fresh temp file, no
-// container needed - or "postgres" - the docker-compose container in this
-// directory) + the real embedded broker + the actual apiserver and
-// mqttservice packages, returning an httptest server for the public API
-// and a cleanup func. Both backends run through the exact same
-// GORM-mediated store code (internal/db) - this is what confirms the two
-// dialectors don't drift apart from each other.
+// setupStack wires up a real DB ("sqlite" = temp file, or "postgres" = the
+// docker-compose container) plus the real embedded broker, apiserver and
+// mqttservice, returning an httptest server and a cleanup func. Both backends
+// share the same GORM store code (internal/db), confirming the two dialects
+// don't drift apart.
 func setupStack(t *testing.T, driver string) (apiURL, mqttAddr string, clientTLSConfig *tls.Config, ca *pki.CA, store *db.DataStore, publisher mqttservice.Publisher, cleanup func()) {
 	t.Helper()
 	os.Setenv(config.ENV_DB_DRIVER, driver)
@@ -207,12 +193,16 @@ func setupStack(t *testing.T, driver string) (apiURL, mqttAddr string, clientTLS
 		SSHSettings:          &db.DefaultDeviceSSHSettingsStore{DB: gormDB},
 		WirelessSettings:     &db.DefaultDeviceWirelessSettingsStore{DB: gormDB},
 		OnlineTransition:     &db.DefaultOnlineTransitionStore{DB: gormDB},
+		Sawtooth:             &db.DefaultSawtoothStore{DB: gormDB},
+		WifiClient:           &db.DefaultWifiClientStore{DB: gormDB},
+		WifiSSIDStat:         &db.DefaultWifiSSIDStatStore{DB: gormDB},
 		FirmwareImage:        &db.DefaultFirmwareImageStore{DB: gormDB},
+		AgentRelease:         &db.DefaultAgentReleaseStore{DB: gormDB},
+		Packages:             &db.DefaultDevicePackageStore{DB: gormDB},
 	}
 
-	// Create the admin user's API token this suite's HTTP client uses. The
-	// admin user itself was seeded by db.InitDB (from
-	// OWC_INITIAL_ADMIN_PWD_HASH, set in TestMain).
+	// The admin user was seeded by db.InitDB (from OWC_INITIAL_ADMIN_PWD_HASH,
+	// set in TestMain); create its API token for this suite's HTTP client.
 	admin, err := store.Auth.GetUserByUsername(db.AdminUsername)
 	if err != nil {
 		t.Fatalf("failed to get the seeded admin user: %v", err)
@@ -229,10 +219,8 @@ func setupStack(t *testing.T, driver string) (apiURL, mqttAddr string, clientTLS
 		t.Fatalf("failed to create CA: %v", err)
 	}
 
-	// Throwaway server cert for the embedded broker's own listener, and a
-	// throwaway client cert for the simulated agent - both signed by the
-	// same test CA (production keeps root/sub-CA separate, but a single
-	// CA is enough here).
+	// Throwaway broker server cert + agent client cert, both signed by one
+	// test CA (production separates root/sub-CA; a single CA is enough here).
 	serverCertPEM, serverKeyPEM, err := signServerCert(ca)
 	if err != nil {
 		t.Fatalf("failed to sign broker server cert: %v", err)
@@ -293,24 +281,20 @@ func setupStack(t *testing.T, driver string) (apiURL, mqttAddr string, clientTLS
 	return httpAPISrv.URL, mqttAddr, clientTLSConfig, ca, store, publisher, cleanup
 }
 
-// simulatedAgent stands in for client/package/controller-agent/files/usr/sbin/controller-agent.lua: it
-// connects to the same embedded broker as a distinct MQTT client, over
-// mTLS + username/password exactly like a real device, and reacts to
-// rx/task messages exactly like the real agent's handle_generic_task would.
+// simulatedAgent stands in for client/package/controller-agent/files/usr/sbin/controller-agent.lua:
+// it connects to the embedded broker as a distinct MQTT client over mTLS +
+// username/password like a real device, and reacts to rx/task messages like
+// the real agent's handle_generic_task would.
 type simulatedAgent struct {
 	client mqtt_client.Client
 }
 
-// connectSimulatedAgent connects with paho's own defaults, which includes
-// AutoReconnect(true) - fine for every normal single-connection test case
-// here, but not for deliberately simulating a session-takeover: paho
-// reconnecting the *evicted* client would immediately re-evict the new one
-// right back, turning a single takeover event into the real
-// reconnect-thrashing loop Design.md's "Device Identity" section describes
-// for an accidentally-duplicated onboarding command - a real behavior, but
-// not what a takeover-race test wants to isolate. configureOpts (optional)
-// lets a caller override client options, e.g. SetAutoReconnect(false) via
-// connectSimulatedAgentWithOptions, before Connect() is called.
+// connectSimulatedAgent uses paho defaults, including AutoReconnect(true) -
+// fine for normal cases, but wrong for simulating a session-takeover: paho
+// reconnecting the evicted client would re-evict the new one, turning a single
+// takeover into the reconnect-thrashing loop Design.md's "Device Identity"
+// describes for a duplicated onboarding. Override options (e.g.
+// SetAutoReconnect(false)) via connectSimulatedAgentWithOptions.
 func connectSimulatedAgent(t *testing.T, addr string, tlsConfig *tls.Config, connectID, connectKey string) *simulatedAgent {
 	t.Helper()
 	return connectSimulatedAgentWithOptions(t, addr, tlsConfig, connectID, connectKey, nil)
@@ -349,10 +333,8 @@ func (a *simulatedAgent) respondToGenericTasks(connectID string) {
 }
 
 // respondToMonitoringTasks reacts like respondToGenericTasks, but returns
-// realistic canned output for the specific shell commands
-// internal/monitor.Tasks dispatches - used by
-// TestEndToEndMonitoringScheduleAndStatsAPI to exercise the actual
-// internal/monitor.Parse path, not just "the round trip happened".
+// realistic canned output for internal/monitor.Tasks' commands, so the real
+// internal/monitor.Parse path is exercised (not just the round trip).
 func (a *simulatedAgent) respondToMonitoringTasks(connectID string) {
 	topic := config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_TASK
 	a.client.Subscribe(topic, 1, func(_ mqtt_client.Client, msg mqtt_client.Message) {
@@ -390,6 +372,8 @@ func (a *simulatedAgent) respondToMonitoringTasks(connectID string) {
 			result = "4\n"
 		case "ip -o addr show scope global":
 			result = "2: br-lan    inet 192.168.1.5/24 brd 192.168.1.255 scope global br-lan\n"
+		case "apk list --installed | cut -d ' ' -f1":
+			result = "controller-agent-1.3.6-r1\ncontroller-agent-bootstrap-1.0.0-r1\nbase-files-1573-r17684\n"
 		default:
 			result = "ok:" + payload.Task
 		}
@@ -404,9 +388,8 @@ func (a *simulatedAgent) publishHeartbeat(connectID string, uptime int64) {
 	a.client.Publish(config.MQTT_TOPIC_PREFIX+connectID+config.MQTT_TOPIC_TX_HEARTBEAT, 0, false, payload)
 }
 
-// publishFirmwareHeartbeat publishes a heartbeat that also carries the device's
-// firmware version (`fw`) - the signal the server uses to close an in-flight
-// firmware-upgrade task once the device reconnects on the target version.
+// publishFirmwareHeartbeat is publishHeartbeat plus the firmware version, the
+// signal that closes an in-flight upgrade once the device is on the target.
 func (a *simulatedAgent) publishFirmwareHeartbeat(connectID, firmwareVersion string) {
 	payload, _ := json.Marshal(types.AgentHeartbeat{
 		Type: "heartbeat", Uptime: 1, Mem: map[string]any{"total": 65536}, FirmwareVersion: firmwareVersion,
@@ -414,11 +397,9 @@ func (a *simulatedAgent) publishFirmwareHeartbeat(connectID, firmwareVersion str
 	a.client.Publish(config.MQTT_TOPIC_PREFIX+connectID+config.MQTT_TOPIC_TX_HEARTBEAT, 0, false, payload)
 }
 
-// respondToUpgradeTasks reacts to rx/upgrade messages the way the real agent's
-// handle_system_upgrade does: it walks the event sequence (rcv -> start ->
-// preflight -> apply) over tx/upgrade_response, so the server's
-// HandleUpgradeResponse advances the task to "upgrading" - the status it holds
-// until the device reconnects on the target firmware version.
+// respondToUpgradeTasks walks the upgrade event sequence (rcv -> start ->
+// preflight -> apply) like the real handle_system_upgrade, driving the task to
+// "upgrading" until the device reconnects on the target firmware version.
 func (a *simulatedAgent) respondToUpgradeTasks(connectID string) {
 	topic := config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_UPGRADE
 	a.client.Subscribe(topic, 1, func(_ mqtt_client.Client, msg mqtt_client.Message) {
@@ -502,9 +483,8 @@ func TestEndToEndGenericTaskDispatchAndResponse(t *testing.T) {
 	}
 }
 
-// terminalTaskStatuses is every status pollUntilTerminal accepts as "done,
-// one way or another" - callers assert which specific one they expect
-// themselves, this just stops polling once any of them is reached.
+// terminalTaskStatuses are the statuses pollUntilTerminal stops on; callers
+// assert which one they expect.
 var terminalTaskStatuses = map[string]bool{
 	config.TASK_STATUS_FINISHED:           true,
 	config.TASK_STATUS_FAILED:             true,
@@ -531,13 +511,11 @@ func pollUntilTerminal(t *testing.T, apiURL, taskID string) types.Task {
 	return types.Task{}
 }
 
-// TestEndToEndDeletedDeviceRejectedAtTLSHandshake proves A3's requirement
-// directly: a revoked device must never get to speak MQTT at all, not just
-// fail the separate connect_id/connect_key application-layer check. It
-// dials the raw TLS connection itself (not through paho, which would only
-// tell us the connect attempt failed *somewhere*) so the assertion is
-// specifically about tls.Dial's handshake step - completed synchronously,
-// before any MQTT CONNECT packet could ever be sent.
+// TestEndToEndDeletedDeviceRejectedAtTLSHandshake proves A3's requirement: a
+// revoked device must never reach MQTT at all, not just fail the
+// connect_id/connect_key application check. It dials raw TLS (not via paho,
+// which would only say the attempt failed *somewhere*) so the assertion is
+// specifically on tls.Dial's synchronous handshake, before any CONNECT packet.
 func TestEndToEndDeletedDeviceRejectedAtTLSHandshake(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -547,11 +525,9 @@ func TestEndToEndDeletedDeviceRejectedAtTLSHandshake(t *testing.T) {
 			deviceID, connectID, connectKey := createDevice(t, apiURL, "it-router-revoke")
 
 			// Revocation is checked by the client-cert's CommonName, which
-			// real onboarding always sets to connect_id (see
-			// internal/onboarding.IssueDeviceConfig -> ca.SignClientCert)
-			// - unlike every other test in this file, this one needs a
-			// cert whose CN actually matches the device being deleted,
-			// not the shared "simulated-agent" test cert.
+			// onboarding sets to connect_id (internal/onboarding.IssueDeviceConfig
+			// -> ca.SignClientCert) - unlike other tests here, this one needs a
+			// cert whose CN matches the deleted device, not "simulated-agent".
 			deviceCertPEM, deviceKeyPEM, err := ca.SignClientCert(connectID)
 			if err != nil {
 				t.Fatalf("failed to sign device-specific client cert: %v", err)
@@ -564,16 +540,11 @@ func TestEndToEndDeletedDeviceRejectedAtTLSHandshake(t *testing.T) {
 				Certificates: []tls.Certificate{deviceCert},
 				RootCAs:      sharedTLSConfig.RootCAs,
 				ServerName:   sharedTLSConfig.ServerName,
-				// TLS 1.3 lets the server finish its own handshake flight
-				// (and a client's Dial() return) before it has processed
-				// the client's Certificate/Finished flight - client-cert
-				// verification then only surfaces lazily on the server's
-				// first Read, not synchronously inside Handshake(). Pinning
-				// the client to 1.2 here (test-only - production sets no
-				// version floor/ceiling at all) makes the full
-				// Certificate-then-Finished exchange synchronous again, so
-				// a rejection is guaranteed to fail tls.Dial itself below -
-				// exactly what this test is asserting.
+				// TLS 1.3 finishes the server's flight (and client Dial) before
+				// verifying the client cert, surfacing rejection lazily on the
+				// server's first Read. Pinning to 1.2 (test-only; production
+				// sets no floor/ceiling) makes the exchange synchronous, so a
+				// rejection fails tls.Dial itself - what this test asserts.
 				MaxVersion: tls.VersionTLS12,
 			}
 
@@ -639,15 +610,11 @@ func TestEndToEndHeartbeatUpdatesDevice(t *testing.T) {
 }
 
 // TestEndToEndMonitoringScheduleAndStatsAPI exercises Vision.md's
-// "Gathering device-stats" flow end-to-end: internal/scheduler dispatches
-// every internal/monitor.Tasks entry as an ordinary handle_generic_task,
-// the (simulated) device responds with realistic command output,
-// mqttservice.HandleTaskResponse parses it via internal/monitor.Parse and
-// stores it, and the new GET /api/stats_device/{id}/last/{task} API returns it. Uses
-// a fast (10ms) interval instead of monitor.Tasks' real 60s ones - only the
-// interval differs from production wiring, scheduler.New/Start's dispatch
-// logic and the parsing/storage path it triggers are exactly what
-// cmd/controller runs.
+// "Gathering device-stats" flow end-to-end: scheduler dispatches
+// internal/monitor.Tasks entries, the simulated device answers with realistic
+// output, and mqttservice.HandleTaskResponse parses/stores it via
+// internal/monitor.Parse. Uses fast (10ms) intervals instead of the real 60s;
+// only the interval differs from production wiring.
 func TestEndToEndMonitoringScheduleAndStatsAPI(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -684,9 +651,8 @@ func TestEndToEndMonitoringScheduleAndStatsAPI(t *testing.T) {
 				}
 			}
 
-			// cpu-load specifically: confirm the value stored is really
-			// the *parsed* structured output (internal/monitor.Parse),
-			// not just "some non-empty stat got written".
+			// cpu-load: confirm the stored value is the *parsed* structured
+			// output (internal/monitor.Parse), not just some non-empty stat.
 			stats := pollUntilStatsRecorded(t, apiURL, monitor.TypeCPULoad, deviceID)
 			if !bytes.Contains([]byte(stats[0].ValueJSON), []byte(`"load1":0.15`)) {
 				t.Errorf("expected parsed cpu-load stat to contain load1=0.15, got: %s", stats[0].ValueJSON)
@@ -695,11 +661,9 @@ func TestEndToEndMonitoringScheduleAndStatsAPI(t *testing.T) {
 	}
 }
 
-// TestEndToEndIdentityTasksFillModelAndMACAfterOnboarding runs the real
-// default task set: a freshly onboarded device reports its hardware model
-// first, and only once that is linked is its MAC address read (from the
-// file that model names); the CPU count needs no model - all land on the
-// device without any manual step.
+// TestEndToEndIdentityTasksFillModelAndMACAfterOnboarding runs the real default
+// task set: the device reports its model first, and only once that's linked is
+// its MAC read (from the model-named file); the CPU count needs no model.
 func TestEndToEndIdentityTasksFillModelAndMACAfterOnboarding(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -751,10 +715,9 @@ func TestEndToEndIdentityTasksFillModelAndMACAfterOnboarding(t *testing.T) {
 	}
 }
 
-// createDeviceInGroup is createDevice plus an explicit group_id - used to
-// prove the scheduler's group-organized dispatch (Roadmap.md's E13) still
-// reaches devices in a nested (non-default) group, not just the default one
-// every other test in this file relies on implicitly.
+// createDeviceInGroup is createDevice plus an explicit group_id, to prove
+// group-organized dispatch (Roadmap.md's E13) reaches nested groups, not just
+// the default one every other test here relies on.
 func createDeviceInGroup(t *testing.T, apiURL, name string, groupID int) (id int, connectID, connectKey string) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]any{"name": name, "group_id": groupID})
@@ -771,13 +734,10 @@ func createDeviceInGroup(t *testing.T, apiURL, name string, groupID int) (id int
 	return onboarding.Device.ID, onboarding.Device.ConnectID, onboarding.ConnectKey
 }
 
-// TestEndToEndMonitoringDispatchReachesNestedGroups proves E13's
-// group-organized scheduler dispatch against a real DB and a real nested
-// group tree - not just the mock-based double-dispatch guard in
-// internal/scheduler/scheduler_test.go. One device sits in a parent group,
-// another in that group's own child - both must still receive monitoring
-// tasks, since the scheduler now loops over every group's direct members
-// rather than one flat device list.
+// TestEndToEndMonitoringDispatchReachesNestedGroups proves E13's group dispatch
+// against a real DB and nested group tree (not the mock-based guard in
+// internal/scheduler/scheduler_test.go): a device in a parent group and one in
+// its child both still receive monitoring tasks.
 func TestEndToEndMonitoringDispatchReachesNestedGroups(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -840,14 +800,11 @@ func pollUntilStatsRecorded(t *testing.T, apiURL, monitorType string, deviceID i
 }
 
 // TestEndToEndStatsRetentionJobPurgesOldStats proves internal/cleanup's
-// stats-retention job actually removes expired rows from a real DB (both
-// drivers) and leaves fresh ones alone - not just that its Run func calls
-// the right store method (see internal/cleanup/stats_test.go for that, with
-// a mock store). Retention is resolved per group now (Roadmap.md's B5), so
-// this sets an explicit 24h override on the device's own ("default") group
-// via the real settings API rather than passing a fixed duration - see
-// TestEndToEndGroupScopedStatsRetention for proof that two groups with
-// different overrides are purged independently.
+// stats-retention job removes expired rows from a real DB and leaves fresh ones
+// (not just that Run calls the right store method - see
+// internal/cleanup/stats_test.go). Retention is per group now (Roadmap.md B5),
+// so it sets a 24h override on the default group via the real API; see
+// TestEndToEndGroupScopedStatsRetention for independent per-group purging.
 func TestEndToEndStatsRetentionJobPurgesOldStats(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -890,10 +847,9 @@ func TestEndToEndStatsRetentionJobPurgesOldStats(t *testing.T) {
 }
 
 // TestEndToEndTaskRetentionJobPurgesOldTasks proves internal/cleanup's
-// task-retention job actually removes expired rows from a real DB (both
-// drivers) and leaves fresh ones alone - not just that its Run func calls
-// the right store method (see internal/cleanup/tasks_test.go for that,
-// with a mock store).
+// task-retention job removes expired rows from a real DB and leaves fresh ones
+// (not just that Run calls the right store method - see
+// internal/cleanup/tasks_test.go).
 func TestEndToEndTaskRetentionJobPurgesOldTasks(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -905,10 +861,9 @@ func TestEndToEndTaskRetentionJobPurgesOldTasks(t *testing.T) {
 			oldTask := dispatchGenericTask(t, apiURL, deviceID, "echo old")
 			recentTask := dispatchGenericTask(t, apiURL, deviceID, "echo recent")
 
-			// AddTask/the create-task API have no way to set created_at
-			// directly (GORM stamps it at insert time) - backdating it
-			// afterward, straight through the underlying DB, is the only
-			// way to exercise the cutoff without an actual 48h wait.
+			// The create-task API can't set created_at (GORM stamps it) -
+			// backdating straight through the DB is the only way to exercise
+			// the cutoff without a real 48h wait.
 			taskStore, ok := store.Task.(*db.DefaultTaskStore)
 			if !ok {
 				t.Fatalf("expected store.Task to be *db.DefaultTaskStore, got %T", store.Task)
@@ -941,12 +896,10 @@ func TestEndToEndTaskRetentionJobPurgesOldTasks(t *testing.T) {
 }
 
 // TestEndToEndTaskTimeoutSweepJobMarksStuckTasksTimedOut proves
-// internal/cleanup's task-timeout-sweep job actually corrects a stuck task
-// via a real DB (both drivers) - not just that its Run func calls the right
-// store method (see internal/cleanup/tasks_test.go for that, with a mock
-// store). No simulated agent is connected here at all: the dispatched task
-// never receives any response, exactly the "device went silent" scenario
-// the sweep exists for.
+// internal/cleanup's timeout-sweep job corrects a stuck task via a real DB
+// (not just that Run calls the right store method - see
+// internal/cleanup/tasks_test.go). No agent is connected: the dispatched task
+// never gets a response, the "device went silent" case the sweep exists for.
 func TestEndToEndTaskTimeoutSweepJobMarksStuckTasksTimedOut(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -956,10 +909,8 @@ func TestEndToEndTaskTimeoutSweepJobMarksStuckTasksTimedOut(t *testing.T) {
 			deviceID, _, _ := createDevice(t, apiURL, "it-router-task-timeout")
 			stuckTask := dispatchGenericTask(t, apiURL, deviceID, "echo stuck")
 
-			// AddTask/SetTaskStatus have no way to backdate updated_at
-			// directly (GORM stamps it at write time) - backdating it
-			// afterward, straight through the underlying DB, is the only
-			// way to exercise the cutoff without an actual wait.
+			// No way to backdate updated_at via the API (GORM stamps it) -
+			// backdate straight through the DB to exercise the cutoff now.
 			taskStore, ok := store.Task.(*db.DefaultTaskStore)
 			if !ok {
 				t.Fatalf("expected store.Task to be *db.DefaultTaskStore, got %T", store.Task)
@@ -990,11 +941,10 @@ func TestEndToEndTaskTimeoutSweepJobMarksStuckTasksTimedOut(t *testing.T) {
 	}
 }
 
-// TestEndToEndStatAggregateAndTimeseries proves Roadmap.md's B9 against a
-// real DB and a real nested group tree: a live snapshot across a group's
-// devices (HandleGetAggregate), and a rolled-up graph over time
-// (HandleGetTimeseries), backed by internal/statrollup's real cascading job
-// - not just the mock-based unit/package tests for either.
+// TestEndToEndStatAggregateAndTimeseries proves Roadmap.md's B9 against a real
+// DB and nested group tree: live aggregate (HandleGetAggregate) and rolled-up
+// timeseries (HandleGetTimeseries) backed by internal/statrollup's real job -
+// not just the mock-based unit/package tests.
 func TestEndToEndStatAggregateAndTimeseries(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -1008,10 +958,9 @@ func TestEndToEndStatAggregateAndTimeseries(t *testing.T) {
 			parentDeviceID, _, _ := createDeviceInGroup(t, apiURL, "it-router-b9-parent", parent.ID)
 			childDeviceID, _, _ := createDeviceInGroup(t, apiURL, "it-router-b9-child", child.ID)
 
-			// A safely-closed historical hour, so both the rollup job's
-			// "fully closed bucket" cutoff and the timeseries endpoint's
-			// own tail-fill cutoff treat every seeded value as historical -
-			// no partial/live tail involved in the timeseries assertion.
+			// A safely-closed historical hour, so the rollup job's "fully closed
+			// bucket" and the timeseries endpoint's tail-fill cutoffs treat every
+			// seeded value as historical (no live tail in the assertion).
 			hourStart := time.Now().UTC().Add(-3 * time.Hour).Truncate(time.Hour)
 
 			seed := func(deviceID int, load1 float64, at time.Time) {
@@ -1020,13 +969,12 @@ func TestEndToEndStatAggregateAndTimeseries(t *testing.T) {
 				}
 			}
 			seed(parentDeviceID, 0.1, hourStart.Add(time.Minute))
-			seed(parentDeviceID, 0.2, hourStart.Add(2*time.Minute)) // parent device's latest raw value
-			seed(childDeviceID, 0.3, hourStart.Add(time.Minute))    // child device's latest (and only) raw value
+			seed(parentDeviceID, 0.2, hourStart.Add(2*time.Minute)) // parent's latest raw value
+			seed(childDeviceID, 0.3, hourStart.Add(time.Minute))    // child's latest (only) raw value
 
 			// --- Live snapshot: HandleGetAggregate ---
-			// Combines each device's single *latest* raw value: parent
-			// device contributes 0.2 (its most recent), child contributes
-			// 0.3 - sum=0.5, count=2, min=0.2, max=0.3.
+			// Each device's *latest* raw value: parent 0.2 + child 0.3 =
+			// sum 0.5, count 2, min 0.2, max 0.3.
 			aggResp, err := testHTTPClient.Get(fmt.Sprintf("%s/api/stats_group/%d/aggregate/%s", apiURL, parent.ID, monitor.TypeCPULoad))
 			if err != nil {
 				t.Fatalf("failed to fetch aggregate: %v", err)
@@ -1054,15 +1002,13 @@ func TestEndToEndStatAggregateAndTimeseries(t *testing.T) {
 			}
 
 			// --- Time-series: HandleGetTimeseries ---
-			// Combines *every* raw value across the hour, across both
-			// devices: sum=0.1+0.2+0.3=0.6, count=3, min=0.1, max=0.3.
+			// *Every* raw value across the hour, both devices: sum 0.6,
+			// count 3, min 0.1, max 0.3.
 			from := hourStart.Add(-time.Minute)
 			to := hourStart.Add(time.Hour)
-			// url.QueryEscape matters here, not just cosmetic: an RFC3339
-			// timestamp outside UTC ("...+02:00") contains a literal "+",
-			// which url.ParseQuery would otherwise decode as a space (the
-			// application/x-www-form-urlencoded convention), corrupting
-			// the timestamp before it ever reaches time.Parse.
+			// url.QueryEscape matters: a non-UTC RFC3339 timestamp contains a
+			// literal "+", which url.ParseQuery decodes as a space, corrupting
+			// the timestamp before time.Parse.
 			tsURL := fmt.Sprintf("%s/api/stats_group/%d/timeseries/%s?granularity=1h&from=%s&to=%s",
 				apiURL, parent.ID, monitor.TypeCPULoad,
 				url.QueryEscape(from.Format(time.RFC3339)), url.QueryEscape(to.Format(time.RFC3339)))
@@ -1102,8 +1048,6 @@ func TestEndToEndStatAggregateAndTimeseries(t *testing.T) {
 	}
 }
 
-// dispatchGenericTask dispatches a handle_generic_task via the public API
-// and returns the decoded, newly-created task.
 func dispatchGenericTask(t *testing.T, apiURL string, deviceID int, cmd string) types.Task {
 	t.Helper()
 	body, _ := json.Marshal(types.GenericTaskRequest{Task: cmd, Triggers: []string{"end"}})
@@ -1120,11 +1064,9 @@ func dispatchGenericTask(t *testing.T, apiURL string, deviceID int, cmd string) 
 	return task
 }
 
-// pollDeviceOnline polls GET /api/devices/{id} until its Online field
-// matches want, or fails the test after 10s - device online/offline
-// (Roadmap.md's B11) is written asynchronously off the embedded broker's
-// own connect/disconnect hooks (internal/mqttservice/auth_hook.go), not
-// synchronously with connect()/disconnect() returning.
+// pollDeviceOnline polls GET /api/devices/{id} until Online matches want.
+// Online (Roadmap.md's B11) is written asynchronously off the broker's
+// connect/disconnect hooks, not with connect()/disconnect() returning.
 func pollDeviceOnline(t *testing.T, apiURL string, deviceID int, want bool) types.Device {
 	t.Helper()
 	deadline := time.Now().Add(10 * time.Second)
@@ -1148,9 +1090,8 @@ func pollDeviceOnline(t *testing.T, apiURL string, deviceID int, want bool) type
 	return types.Device{}
 }
 
-// onlineHistoryResult mirrors internal/apiserver/stat.onlineHistoryResponse/
-// onlineHistoryPeriod (both unexported) - a local decode target for GET
-// /api/stats_device/{id}/timeseries/online.
+// onlineHistoryResult mirrors internal/apiserver/stat's unexported
+// onlineHistoryResponse/Period - a decode target for the online timeseries.
 type onlineHistoryResult struct {
 	DeviceID           int        `json:"device_id"`
 	Online             bool       `json:"online"`
@@ -1178,14 +1119,11 @@ func getOnlineHistory(t *testing.T, apiURL string, deviceID int) onlineHistoryRe
 	return result
 }
 
-// TestEndToEndDeviceOnlineOfflineViaConnectDisconnect proves Roadmap.md's
-// B11 against the real embedded broker and its real
-// mqttservice.deviceAuthHook - not just the hook-level unit tests
-// (internal/mqttservice/auth_hook_test.go, mocked store) or the
-// store-level ones (internal/db/store_device_test.go, no broker at all).
-// A real MQTT connect/clean-disconnect/reconnect cycle must move
-// types.Device.Online and open/close a types.OnlineTransition row exactly
-// as the unit tests predict, through the real DB.
+// TestEndToEndDeviceOnlineOfflineViaConnectDisconnect proves Roadmap.md's B11
+// against the real broker and its mqttservice.deviceAuthHook - not just the
+// hook-level (auth_hook_test.go, mocked store) or store-level
+// (store_device_test.go, no broker) unit tests. A real connect/disconnect/
+// reconnect cycle must move Device.Online and open/close a transition row.
 func TestEndToEndDeviceOnlineOfflineViaConnectDisconnect(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -1212,8 +1150,7 @@ func TestEndToEndDeviceOnlineOfflineViaConnectDisconnect(t *testing.T) {
 				t.Errorf("expected online=true with no transitions yet, got %+v", hist)
 			}
 
-			// A clean disconnect (not a session takeover) must record the
-			// device offline and open a transition.
+			// A clean disconnect (not a takeover) records offline + open transition.
 			agent.disconnect()
 			pollDeviceOnline(t, apiURL, deviceID, false)
 
@@ -1248,19 +1185,14 @@ func TestEndToEndDeviceOnlineOfflineViaConnectDisconnect(t *testing.T) {
 	}
 }
 
-// TestEndToEndSessionTakeoverNeverFlipsDeviceOffline proves the race
-// mqttservice.deviceAuthHook.OnDisconnect's doc comment describes doesn't
-// actually happen against the real broker: a second real connection with
-// the same connect_id (Design.md's duplicate-onboarding-protection
-// scenario) must never leave a visible offline blip - the new connection's
-// OnConnectAuthenticate always wins, and the old connection's own
-// OnDisconnect(ErrSessionTakenOver) must skip writing offline. A fixed-size
-// poll for "never went false" would be flaky/racy to assert directly, so
-// this instead checks the history's own transitions list after everything
-// has settled: even a single instantaneous false-then-true flip would have
-// left a closed types.OnlineTransition row behind (SetDeviceOffline always
-// inserts one), so "zero transitions" is a deterministic, non-flaky proof
-// that the flip never happened at all.
+// TestEndToEndSessionTakeoverNeverFlipsDeviceOffline proves the race in
+// mqttservice.deviceAuthHook.OnDisconnect's doc doesn't happen on the real
+// broker: a second connection with the same connect_id (Design.md's duplicate-
+// onboarding scenario) must leave no offline blip - OnConnectAuthenticate wins
+// and OnDisconnect(ErrSessionTakenOver) skips writing offline. Instead of a
+// racy "never went false" poll, it checks the settled transitions list: even an
+// instant false-then-true flip would leave a closed transition row (offline
+// always inserts one), so zero transitions deterministically proves no flip.
 func TestEndToEndSessionTakeoverNeverFlipsDeviceOffline(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -1269,24 +1201,22 @@ func TestEndToEndSessionTakeoverNeverFlipsDeviceOffline(t *testing.T) {
 
 			deviceID, connectID, connectKey := createDevice(t, apiURL, "it-router-online-takeover")
 
-			// AutoReconnect disabled on this first connection deliberately -
-			// see connectSimulatedAgent's doc comment: this test isolates a
-			// single takeover event, not the real reconnect-thrashing loop
-			// two genuinely-live duplicate clients would produce.
+			// AutoReconnect disabled deliberately - see connectSimulatedAgent's
+			// doc: this isolates a single takeover, not the reconnect-thrashing
+			// loop two live duplicate clients would produce.
 			connectSimulatedAgentWithOptions(t, mqttAddr, tlsConfig, connectID, connectKey, func(o *mqtt_client.ClientOptions) {
 				o.SetAutoReconnect(false)
 			})
 			pollDeviceOnline(t, apiURL, deviceID, true)
 
-			// A second connection with the same connect_id while the first
-			// is still connected - the broker disconnects the first with
-			// ErrSessionTakenOver (see server.go's inheritClientSession).
+			// Second connection, same connect_id, first still connected - the
+			// broker disconnects the first with ErrSessionTakenOver (server.go's
+			// inheritClientSession).
 			agent2 := connectSimulatedAgent(t, mqttAddr, tlsConfig, connectID, connectKey)
 			defer agent2.disconnect()
 
-			// Let both connections' hooks settle (agent1's own OnDisconnect
-			// fires asynchronously, in its own goroutine, sometime after
-			// agent2's OnConnectAuthenticate already returned).
+			// Let both hooks settle (agent1's OnDisconnect fires async, after
+			// agent2's OnConnectAuthenticate returned).
 			time.Sleep(1 * time.Second)
 
 			final := pollDeviceOnline(t, apiURL, deviceID, true)
@@ -1301,16 +1231,13 @@ func TestEndToEndSessionTakeoverNeverFlipsDeviceOffline(t *testing.T) {
 }
 
 // TestEndToEndOnlineHeartbeatFallbackJobMarksStaleDeviceOffline proves
-// Roadmap.md's B11 heartbeat-fallback safety net (internal/cleanup.
+// Roadmap.md's B11 heartbeat-fallback net (internal/cleanup's
 // NewOnlineHeartbeatFallbackJob) against the real store - the "missed
-// heartbeats" half of what this test file's disconnect-based tests above
-// don't cover: the simulated agent here stays connected to the real broker
-// throughout (never calls disconnect()), so mqttservice.deviceAuthHook's
-// OnDisconnect never fires - only a stale LastHeartbeatAt should be able to
-// mark this device offline, exactly like a real dead link the MQTT
-// keepalive hasn't noticed yet. Runs the job directly (same pattern as
-// TestEndToEndTaskTimeoutSweepJobMarksStuckTasksTimedOut) rather than
-// waiting out its real 30s ticker.
+// heartbeats" case the disconnect tests above don't cover: the agent stays
+// connected (never disconnect()), so deviceAuthHook.OnDisconnect never fires
+// and only a stale LastHeartbeatAt marks the device offline, like a dead link
+// MQTT keepalive hasn't noticed. Runs the job directly (like the timeout-sweep
+// test) rather than waiting out its 30s ticker.
 func TestEndToEndOnlineHeartbeatFallbackJobMarksStaleDeviceOffline(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -1338,19 +1265,11 @@ func TestEndToEndOnlineHeartbeatFallbackJobMarksStaleDeviceOffline(t *testing.T)
 				t.Fatalf("device %d never received the heartbeat in time", deviceID)
 			}
 
-			// Backdate the heartbeat straight through the DB - no way to
-			// actually wait out OWC_ONLINE_HEARTBEAT_TIMEOUT_SEC'
-			// default (120s) for real, same reasoning as the task-timeout
-			// test's own backdating comment. .UTC() matters here, not just
-			// cosmetic - see internal/db's DefaultStatStore.AddStat doc
-			// comment: SQLite's TEXT-based storage compares two time.Time
-			// values representing the exact same instant as *unequal* if
-			// they carry different Locations, so a non-UTC time.Now() here
-			// would make ListStaleOnlineDevices' UTC-zoned cutoff silently
-			// never match on any host whose local timezone isn't already
-			// UTC - this exact gap is what caused this test to hang for
-			// the full 10s pollDeviceOnline timeout below on a non-UTC
-			// machine while passing fine in a UTC one.
+			// Backdate through the DB (can't wait out the 120s timeout for real).
+			// .UTC() matters - see DefaultStatStore.AddStat's doc: SQLite TEXT
+			// storage compares same-instant times with different Locations as
+			// unequal, so non-UTC here silently never matches the UTC cutoff on a
+			// non-UTC host (this caused the test to hang there, pass on UTC).
 			old := time.Now().Add(-time.Hour).UTC()
 			deviceStore, ok := store.Device.(*db.DefaultDeviceStore)
 			if !ok {
@@ -1371,8 +1290,8 @@ func TestEndToEndOnlineHeartbeatFallbackJobMarksStaleDeviceOffline(t *testing.T)
 			if len(hist.Transitions) != 1 {
 				t.Fatalf("expected exactly one transition after the fallback sweep, got %+v", hist.Transitions)
 			}
-			// Backdated to the device's own last-known-good heartbeat, not
-			// to "now" - see NewOnlineHeartbeatFallbackJob's doc comment.
+			// Backdated to the last-known-good heartbeat, not "now" - see
+			// NewOnlineHeartbeatFallbackJob's doc.
 			if diff := hist.Transitions[0].WentOfflineAt.Sub(old).Abs(); diff > time.Second {
 				t.Errorf("expected went_offline_at to be backdated to ~%v, got %v (diff %v)", old, hist.Transitions[0].WentOfflineAt, diff)
 			}

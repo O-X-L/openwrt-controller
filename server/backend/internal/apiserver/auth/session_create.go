@@ -17,10 +17,9 @@ type SessionCreateRequest struct {
 	Password string `json:"password" validate:"required"`
 }
 
-// HandleSessionCreate logs a user in with a username + password, exchanging
-// them for a browser session - the credential exchange itself, so unlike
-// every other route in this package it is deliberately left outside
-// apiserver.AuthMiddleware (see route.go).
+// HandleSessionCreate exchanges username+password for a browser session - the
+// credential exchange itself, so deliberately outside apiserver.AuthMiddleware
+// (see route.go).
 func HandleSessionCreate(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req SessionCreateRequest

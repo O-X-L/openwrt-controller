@@ -1,26 +1,22 @@
 #!/usr/bin/env bash
-# Renders internal/configtemplate.Cases' network/system/wireless/usteer/dropbear config
-# files (test/configtemplates/gen) for the main hardware shapes
-# internal/config/openwrt_models.OpenWRTModel distinguishes - DSA-style
-# with a single NIC, DSA-style with multiple bridged NICs, and
-# swconfig-style (a Switch chip with SwitchPorts) - and validates every
-# rendered file is actually well-formed UCI by loading it with the real
-# `uci` binary inside a throwaway, real OpenWrt userland container (same
-# rootfs-container approach as test_integration_device_setup.sh), plus a
-# handful of spot-checks per case confirming the hardware-shape-specific
-# branches (switch/switch_vlan sections, one "list ports" per NIC, ...)
-# actually rendered.
+# Renders internal/configtemplate.Cases' network/system/wireless/usteer/dropbear
+# config files (test/configtemplates/gen) for the main hardware shapes
+# internal/config/openwrt_models.OpenWRTModel distinguishes - DSA single-NIC,
+# DSA multi-NIC bridged, and swconfig-style (Switch chip + SwitchPorts) - then
+# validates every rendered file is well-formed UCI by loading it with the real
+# `uci` binary in a throwaway, real OpenWrt userland container (same approach as
+# test_integration_device_setup.sh), plus spot-checks per case confirming the
+# hardware-shape-specific branches (switch/switch_vlan sections, one "list ports"
+# per NIC, ...) actually rendered.
 #
-# This is a real, load-bearing check, not a formality: it's what caught a
-# genuine bug during development - a VLAN/WIFI "UID" containing a hyphen
-# produced a wifi-iface section name `uci` itself rejects with "invalid
-# character in name field," undetected by go test alone since nothing
+# Load-bearing, not a formality: this caught a real bug - a VLAN/WIFI "UID"
+# containing a hyphen produced a wifi-iface section name `uci` itself rejects
+# ("invalid character in name field"), undetected by go test alone since nothing
 # there parses the rendered output with the real UCI parser.
 #
 # Usage: scripts/dev/test_integration_device_config_templates.sh [openwrt-rootfs-url]
-#   openwrt-rootfs-url is forwarded as-is to
-#   client/test/build_openwrt_rootfs_image.sh, whose own default applies
-#   when omitted - see that script for the actual URL/version-pinning
+#   openwrt-rootfs-url is forwarded as-is to client/test/build_openwrt_rootfs_image.sh,
+#   whose own default applies when omitted - see that script for the URL/version-pinning
 #   rationale (kept in one place, not duplicated per caller).
 
 set -euo pipefail
@@ -41,9 +37,8 @@ echo
 echo "### Building a real, current OpenWrt userland image ###"
 ROOTFS_IMAGE=$("${REPO_ROOT}/client/test/build_openwrt_rootfs_image.sh" "${ROOTFS_URL}")
 
-# Checks common to every case: all three files are valid UCI at all, both
-# VLANs and at least one wifi-iface actually rendered, and the device
-# identity made it into the system config.
+# Common to every case: all three files are valid UCI, both VLANs and at least
+# one wifi-iface rendered, and the device identity made it into system config.
 BASE_CHECKS='
     set -e
     mkdir -p /tmp/ucicheck
@@ -77,10 +72,9 @@ BASE_CHECKS='
       || { echo "FAIL: dropbear PasswordAuth mismatch"; exit 1; }
 '
 
-# DSA-style hardware (Model.Switch == false): a software bridge (named
-# "switch", the DSA convention) with bridge-vlan sections - but never a
-# hardware `config switch` or `switch_vlan` section (those are swconfig-style
-# only).
+# DSA-style hardware (Model.Switch == false): a software bridge (named "switch",
+# the DSA convention) with bridge-vlan sections - never a hardware `config switch`
+# or `switch_vlan` section (those are swconfig-style only).
 DSA_CHECKS='
     uci -c /tmp/ucicheck show network | grep -q "=switch$" \
       && { echo "FAIL: unexpected hardware switch section for a DSA-style model"; exit 1; }
@@ -98,8 +92,8 @@ SWITCH_CHECKS='
       || { echo "FAIL: expected the native/untagged switch_vlan section"; exit 1; }
 '
 
-# Static management IP on VLAN 10, everything else a dumb bridge: real uci
-# must see exactly the proto/ipaddr/gateway/dns the template promises.
+# Static management IP on VLAN 10, everything else a dumb bridge: real uci must
+# see exactly the proto/ipaddr/gateway/dns the template promises.
 STATIC_CHECKS_EXTRA='
     n() { uci -c /tmp/ucicheck get "network.$1"; }
     [ "$(n vlan_a1b2c3.proto)" = "static" ] || { echo "FAIL: vlan_10 not static"; exit 1; }
@@ -118,13 +112,10 @@ validate_case() {
 
   echo
   echo "### Validating case: ${case_name} ###"
-  # Deliberately NOT $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id) -
-  # the only mount is read-only and BASE_CHECKS below writes into /tmp/
-  # inside the container, never back to a host path, so there's no
-  # host-ownership concern here - and --userns=keep-id runs the container's
-  # process as the host's own UID instead of root (confirmed elsewhere in
-  # this repo - see test_integration_device_cleanup.sh's own comment on
-  # this), which can break real-root-assuming operations for no benefit.
+  # Deliberately NOT $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id): the only
+  # mount is read-only and BASE_CHECKS writes into /tmp/ inside the container,
+  # never back to a host path - and --userns=keep-id runs the process as the host
+  # UID instead of root, which can break real-root-assuming operations for no benefit.
   "$CONTAINER_ENGINE" run --rm -e "CASE_NAME=${case_name}" -v "${case_dir}:/rendered:ro" "${ROOTFS_IMAGE}" sh -c '
     '"${BASE_CHECKS}"'
     '"${extra_checks}"'

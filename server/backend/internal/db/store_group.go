@@ -40,13 +40,10 @@ func (s *DefaultGroupStore) AddGroup(parentID int, prettyName string) (types.Gro
 	return g, nil
 }
 
-// groupChainToRoot returns groupID's own row plus every ancestor up to (and
-// including) the root, nearest-first. No recursive SQL - matches this
-// codebase's existing style of plain application-level logic (see
-// store_device.go's hand-written revoke+delete transaction) - cheap in
-// practice since MaxGroupDepth bounds the walk. Shared by AddGroup's depth
-// check and store_general_settings.go's inheritance resolver - both need
-// the same "walk parent_id pointers" logic.
+// groupChainToRoot returns groupID's own row plus every ancestor up to the
+// root, nearest-first. No recursive SQL (plain app-level logic), cheap since
+// MaxGroupDepth bounds the walk. Shared by AddGroup's depth check and the
+// settings inheritance resolvers.
 func groupChainToRoot(db *gorm.DB, groupID int) ([]types.Group, error) {
 	var g types.Group
 	if err := db.First(&g, groupID).Error; err != nil {
@@ -56,12 +53,9 @@ func groupChainToRoot(db *gorm.DB, groupID int) ([]types.Group, error) {
 	chain := []types.Group{g}
 	cur := g
 	for cur.ParentID != nil {
-		// A fresh struct per iteration is deliberate, not incidental:
-		// passing a dest that already has a non-zero ID (like reusing `g`
-		// here would) makes GORM add that old ID as an extra implicit
-		// condition, ANDed with the new one - the next lookup would
-		// silently become "WHERE id = <new> AND id = <old>", matching
-		// nothing.
+		// A fresh struct per iteration is deliberate: reusing `g` (with its
+		// non-zero ID) makes GORM add that old ID as an extra implicit
+		// condition, ANDed with the new one - silently matching nothing.
 		var parent types.Group
 		if err := db.First(&parent, *cur.ParentID).Error; err != nil {
 			return nil, err
@@ -77,11 +71,9 @@ func groupChainToRoot(db *gorm.DB, groupID int) ([]types.Group, error) {
 	return chain, nil
 }
 
-// ListDescendantGroupIDs returns groupID plus every descendant group
-// (children, grandchildren, ...) - the mirror image of groupChainToRoot
-// (which walks up to the root; this walks down to the leaves). No recursive
-// SQL, matching this codebase's existing style. Bounded in practice by
-// config.MaxGroupDepth's max tree depth, so cheap even as a multi-query BFS.
+// ListDescendantGroupIDs returns groupID plus every descendant group - the
+// mirror image of groupChainToRoot. Bounded by config.MaxGroupDepth's max
+// tree depth, so cheap even as a multi-query BFS.
 func (s *DefaultGroupStore) ListDescendantGroupIDs(groupID int) ([]int, error) {
 	if _, err := s.GetGroupByID(groupID); err != nil {
 		return nil, err
@@ -135,10 +127,9 @@ func (s *DefaultGroupStore) RenameGroup(id int, prettyName string) error {
 	return checkAffected(res.RowsAffected)
 }
 
-// DeleteGroup checks protection status first, unconditionally - "global"
+// DeleteGroup checks protection first, unconditionally - "global"
 // (ParentID == nil) and "default" (IsDefault) can never be deleted, even
-// when empty of children/devices, since both invariants this feature
-// relies on (a rooted tree, every device always resolving to some group)
+// when empty, since the rooted-tree/every-device-in-a-group invariants
 // depend on them always existing.
 func (s *DefaultGroupStore) DeleteGroup(id int) error {
 	var g types.Group

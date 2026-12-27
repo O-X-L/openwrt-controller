@@ -9,11 +9,8 @@ import (
 	"controller/internal/types"
 )
 
-// TestRollupTierCascadeIsTransitivelyCorrect proves the whole design's core
-// correctness property: rolling up raw stats into 5m buckets, then those 5m
-// buckets into 1h buckets, produces the exact same combined sum/count/min/
-// max as accumulating every raw value directly in one pass. If this drifts,
-// every coarser tier silently reports wrong numbers.
+// TestRollupTierCascadeIsTransitivelyCorrect proves the design's core property: cascading
+// raw→5m→1h equals one direct accumulation pass; if it drifts, coarser tiers report wrong numbers.
 func TestRollupTierCascadeIsTransitivelyCorrect(t *testing.T) {
 	hourStart := time.Date(2026, 1, 1, 10, 0, 0, 0, time.UTC)
 	rawValues := []string{
@@ -93,8 +90,7 @@ func TestRollupTierCascadeIsTransitivelyCorrect(t *testing.T) {
 		},
 	}
 
-	// Spread the 4 raw values across two different 5-minute buckets within
-	// the same hour, all for one device.
+	// Spread the 4 raw values across two 5-minute buckets within the hour, one device.
 	for i, v := range rawValues {
 		storedRaw = append(storedRaw, types.Stat{
 			DeviceID: 1, MonitorType: "cpu-load", ValueJSON: v,
@@ -154,9 +150,7 @@ func TestRollupTierNoSourceDataIsNoop(t *testing.T) {
 }
 
 func TestRollupTierRespectsMaxBucketsPerRun(t *testing.T) {
-	// Force a huge backfill (watermark far in the past) and confirm the job
-	// caps how many buckets it processes in one run rather than doing all
-	// of them at once.
+	// A far-past watermark forces a huge backfill; confirm the job caps buckets per run.
 	var addCalls int
 	tier := Tiers[0] // 5m
 
@@ -187,9 +181,8 @@ func TestRollupTierRespectsMaxBucketsPerRun(t *testing.T) {
 	}
 }
 
-// The rollup job works on stats rows. The identity tasks (hardware-model,
-// mac-address, cpu-cores) never write any - looking for their data every run
-// is wasted queries.
+// Identity tasks (hardware-model, mac-address, cpu-cores) never write stats; querying them every run
+// is wasted work.
 func TestRollupJobOnlyTouchesTheTypesThatRecordStats(t *testing.T) {
 	asked := map[string]bool{}
 	store := &db.DataStore{

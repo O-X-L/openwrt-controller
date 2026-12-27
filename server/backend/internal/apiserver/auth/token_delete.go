@@ -12,9 +12,8 @@ import (
 	"controller/internal/types"
 )
 
-// HandleTokenDelete revokes an APIToken. Ownership is enforced: a user may
-// only revoke their own tokens, while an admin may revoke any (see
-// reqctx/RequireRole - the caller's user and role are in the request
+// HandleTokenDelete revokes an APIToken. A user may only revoke their own
+// tokens; an admin may revoke any (caller's user/role are in the request
 // context).
 func HandleTokenDelete(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

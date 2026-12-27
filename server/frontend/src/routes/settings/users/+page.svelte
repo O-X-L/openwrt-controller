@@ -5,8 +5,7 @@
 	import SettingsTabs from '$lib/components/SettingsTabs.svelte';
 	import UsersManager from '$lib/components/UsersManager.svelte';
 
-	// The "users" tab is admin-only; send a non-admin to the API-keys tab (the
-	// one every user can access).
+	// Admin-only; send non-admins to the API-keys tab.
 	$effect(() => {
 		if (authState.user && !authState.isAdmin) {
 			goto('/settings/api-keys');

@@ -16,10 +16,10 @@ type CreateRequest struct {
 	PrettyName string `json:"pretty_name" validate:"required,max=255"`
 }
 
-// HandleCreate creates a new group under an existing parent. There is no
-// path here to create a root group - "global" and "default" are seeded
-// once at startup (see db.seedDefaultGroups) and are the only groups
-// without this constraint.
+// HandleCreate creates a new group under an existing parent. There's no path
+// here to create a root group - "global" and "default" are seeded once at
+// startup (see db.seedDefaultGroups) and are the only groups without this
+// constraint.
 func HandleCreate(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req CreateRequest

@@ -86,6 +86,44 @@ func TestComputeRawBucketGroupsByDeviceSSIDBand(t *testing.T) {
 	}
 }
 
+func TestComputeRawBucketRecordsZeroClientSSIDPresence(t *testing.T) {
+	now := time.Now().UTC()
+	sample2 := now.Add(30 * time.Second)
+	store := &db.DataStore{WifiClient: &db.TestMockWifiClientStore{
+		GetWifiClientsInRangeFunc: func(from, to time.Time) ([]types.WifiClient, error) {
+			return []types.WifiClient{
+				// "Office" has 2 clients in sample 1, none (presence row) in sample 2.
+				{DeviceID: 1, SSID: "Office", Band: "2g", MAC: "aa", Signal: -60, RecordedAt: now},
+				{DeviceID: 1, SSID: "Office", Band: "2g", MAC: "bb", Signal: -70, RecordedAt: now},
+				{DeviceID: 1, SSID: "Office", Band: "2g", MAC: "", Signal: 0, RecordedAt: sample2},
+			}, nil
+		},
+	}}
+
+	rows, err := computeRawBucket(store, now, now.Add(time.Minute))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	by := map[[3]string]map[string]monitor.FieldAcc{}
+	for _, r := range rows {
+		acc, err := monitor.ParseFieldAccs(r.ValueJSON)
+		if err != nil {
+			t.Fatalf("bad value_json: %v", err)
+		}
+		by[[3]string{r.SSID, r.Band, strconv.Itoa(r.DeviceID)}] = acc
+	}
+
+	office := by[[3]string{"Office", "2g", "1"}]
+	// The zero-client presence sample must be counted, so the average is over
+	// both samples (2 + 0) / 2 = 1, not 2 / 1.
+	if office["count"].Sum != 2 || office["count"].Count != 2 || office["count"].Min != 0 || office["count"].Max != 2 {
+		t.Errorf("Office/2g count should be 2 clients over 2 samples (min 0), got %+v", office["count"])
+	}
+	if office["signal"].Count != 2 {
+		t.Errorf("Office/2g signal should cover only the 2 real clients, got %+v", office["signal"])
+	}
+}
+
 func TestComputeBucketRollupsCombinesFinerTier(t *testing.T) {
 	store := &db.DataStore{WifiSSIDStat: &db.TestMockWifiSSIDStatStore{
 		GetWifiSSIDStatsInRangeFunc: func(granularity string, from, to time.Time) ([]types.WifiSSIDStat, error) {

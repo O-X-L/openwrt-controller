@@ -46,8 +46,8 @@ func (r NetworkMACsPutRequest) validate() error {
 	return nil
 }
 
-// HandleDeviceNetworkMACsGet returns the device's own per-network MAC
-// overrides (never inherited - they are device-specific).
+// HandleDeviceNetworkMACsGet returns the device's own per-network MAC overrides
+// (never inherited - they are device-specific).
 func HandleDeviceNetworkMACsGet(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

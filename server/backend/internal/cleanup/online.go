@@ -7,29 +7,16 @@ import (
 	"controller/internal/db"
 )
 
-// onlineHeartbeatFallbackCheckInterval is short relative to the
-// hourly/minute-scale jobs elsewhere in this package - the agent
-// heartbeats every 10s, so a device actually going stale is detectable
-// quickly, and this is only ever a fallback behind the event-driven
-// mqttservice.deviceAuthHook.OnDisconnect signal anyway.
+// onlineHeartbeatFallbackCheckInterval is short because agents heartbeat every 10s; this is only a
+// fallback behind mqttservice's OnDisconnect signal.
 const onlineHeartbeatFallbackCheckInterval = 30 * time.Second
 
-// NewOnlineHeartbeatFallbackJob marks a device offline (Roadmap.md's B11)
-// when it's still marked online but has gone quiet for longer than
-// timeout - a safety net for a disconnect that mqttservice's OnDisconnect
-// hook never cleanly observed (a dead link the MQTT keepalive hasn't timed
-// out yet). The offline transition is backdated to the device's own
-// LastHeartbeatAt (db.DeviceStore.ListStaleOnlineDevices' selection) rather
-// than stamped as "now" - the last moment there's actual evidence the
-// device was alive, which is both a more honest history record and, not
-// incidentally, exactly what makes this job self-correct after a server
-// restart with no special-cased startup logic: every device's
-// LastHeartbeatAt is a persisted, absolute timestamp, so a device that
-// reconnects within timeout of the restart is never touched (its last real
-// heartbeat is still "recent enough"), while one that was already stale
-// before the crash - or went offline during the server's own downtime -
-// gets caught on this job's very first pass, which cleanup.Runner already
-// runs immediately on Start() rather than waiting a full interval.
+// NewOnlineHeartbeatFallbackJob marks a still-online device offline (Roadmap.md's B11) once it's
+// been quiet past timeout - a safety net when mqttservice's OnDisconnect never fires (dead link the
+// MQTT keepalive hasn't timed out). The transition is backdated to LastHeartbeatAt (the last evidence
+// of life) rather than "now", which also makes the job self-correct after a restart with no special
+// startup logic: a device that reconnects within timeout is untouched, one already stale is caught on
+// the first pass (Runner runs immediately on Start).
 func NewOnlineHeartbeatFallbackJob(store *db.DataStore, timeout time.Duration) Job {
 	return Job{
 		Name:     "online-heartbeat-fallback",
@@ -44,9 +31,8 @@ func NewOnlineHeartbeatFallbackJob(store *db.DataStore, timeout time.Duration) J
 			for _, dev := range stale {
 				wentOfflineAt := dev.LastHeartbeatAt
 				if wentOfflineAt == nil {
-					// Connected but never sent a heartbeat at all (see
-					// ListStaleOnlineDevices' doc comment) - fall back to
-					// when it connected, still more honest than "now".
+				// Never heartbeated (see ListStaleOnlineDevices' doc comment) - fall back to when it
+				// connected, more honest than "now".
 					wentOfflineAt = dev.LastOnlineChangeAt
 				}
 				if wentOfflineAt == nil {
@@ -65,10 +51,8 @@ func NewOnlineHeartbeatFallbackJob(store *db.DataStore, timeout time.Duration) J
 	}
 }
 
-// NewOnlineTransitionRetentionJob purges closed OnlineTransition rows
-// (Roadmap.md's B11 history) older than retention - same hourly cadence
-// and "never touch an open/ongoing row" guarantee as
-// db.OnlineTransitionStore.DeleteOnlineTransitionsOlderThan's doc comment.
+// NewOnlineTransitionRetentionJob purges closed OnlineTransition rows (B11 history) older than
+// retention - same "never touch an open row" guarantee as the store's doc comment.
 func NewOnlineTransitionRetentionJob(store *db.DataStore, retention time.Duration) Job {
 	return Job{
 		Name:     "online-transition-retention",

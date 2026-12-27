@@ -1,26 +1,28 @@
 #!/usr/bin/env bash
-# The onboarding blob decryption on the device (apk/setup.sh's decrypt_config; CHANGELOG.md v0.0.43),
-# on a real OpenWrt userland per release, against a blob produced by the REAL controller.
+# The onboarding blob decryption on the device (apk/setup.sh's decrypt_config;
+# CHANGELOG.md v0.0.43), on a real OpenWrt userland per release, against a blob
+# produced by the REAL controller.
 #
-# Why this exists: setup.sh used to decrypt with `openssl enc`, which pulls libopenssl3 (~6.3 MiB) onto the
-# device - even if only transiently during onboarding. It now derives the key with PBKDF2 in lua-eco and runs the
-# AES step in uencrypt (mbedTLS). That has to reproduce the OpenSSL container format the backend's
-# internal/util.EncryptAES256OpenSSL writes, byte for byte, on every release - and OpenSSL must never reach
-# the device. This test fetches an onboarding command from the real controller (POST /api/devices), extracts
-# the exact decrypt_config function from apk/setup.sh (what ships, not a copy), installs the same
-# transient packages setup.sh does into the release's rootfs and checks:
-#   - the real blob decrypts, and every field matches what the API returned (ids, key, all three PEMs)
-#   - a wrong passphrase, an empty one, a non-base64 blob, a base64 blob that is not an encrypted blob, and
-#     a truncated blob each fail with a clear message and print nothing on stdout
+# Why: setup.sh used to decrypt with `openssl enc`, pulling libopenssl3 (~6.3 MiB)
+# onto the device. It now derives the key with PBKDF2 in lua-eco and runs AES in
+# uencrypt (mbedTLS), which must reproduce the OpenSSL container format
+# internal/util.EncryptAES256OpenSSL writes, byte for byte, on every release - and
+# OpenSSL must never reach the device. This fetches an onboarding command from the
+# real controller (POST /api/devices), extracts the exact decrypt_config from
+# apk/setup.sh (what ships, not a copy), installs the same transient packages
+# setup.sh does, and checks:
+#   - the real blob decrypts, every field matches what the API returned (ids, key, three PEMs)
+#   - wrong/empty passphrase, non-base64 blob, base64 that is not an encrypted blob, and
+#     a truncated blob each fail clearly and print nothing on stdout
 #   - no OpenSSL package is installed at any point (libopenssl3 / libcrypto / openssl-util)
-# and reports how long the key derivation takes and how much disk the tool chain needs.
+# and reports the key-derivation time and the tool-chain disk footprint.
 #
-# The full onboarding flow (apk trust, package install, transient-package removal, failing onboarding
-# leaving nothing behind) is covered by scripts/dev/test_integration_device_setup.sh, which needs the SDK-built package.
+# The full onboarding flow is covered by scripts/dev/test_integration_device_setup.sh
+# (which needs the SDK-built package).
 #
 # Usage: scripts/dev/test_integration_device_decrypt.sh
-# Env:   OPENWRT_RELEASES  space-separated releases to test (default "25.12.6 snapshot")
-#        PARALLEL=0        run the releases one after another instead of at the same time
+# Env:   OPENWRT_RELEASES  releases to test (default "25.12.6 snapshot")
+#        PARALLEL=0        run releases one after another
 # Needs: podman or docker, go, curl, jq. Takes about a minute.
 
 set -euo pipefail
@@ -41,9 +43,9 @@ net_onboard_device
 # The real onboarding command, and the exact function that ships
 # ---------------------------------------------------------------------------
 ONBOARDING_JSON="${WORK}/dev/onboarding.json"
-# The API returns the encrypted blob directly (onboarding_blob), the same
-# value the chunked onboarding command reassembles on the device - no need to
-# parse it back out of the (now printf-chunked) command.
+# The API returns the encrypted blob directly (onboarding_blob), the same value
+# the chunked onboarding command reassembles on the device - no need to parse it
+# back out of the (now printf-chunked) command.
 BLOB="$(jq -r .onboarding_blob "$ONBOARDING_JSON")"
 { [ -n "$BLOB" ] && [ "$BLOB" != "null" ]; } || { fail "the API response has no onboarding_blob"; exit 1; }
 

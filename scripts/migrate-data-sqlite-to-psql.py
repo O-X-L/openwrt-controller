@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
+# NOTICE: AI GENERATED
 """
-NOTICE: AI GENERATED
 Copy all openwrt-controller data from SQLite into its PostgreSQL database.
 
 The PostgreSQL connection (OWC_PSQL_*) is read from the controller's config file.
@@ -167,3 +167,7 @@ def main():
     for t in order:
         print(f"{counts[t]:>10}  {t}")
     print("Done. Row counts verified for every table.")
+
+
+if __name__ == '__main__':
+    main()

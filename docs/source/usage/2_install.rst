@@ -271,6 +271,10 @@ Preparation
           # devices will have to be able to connect to this DNS/IP (optimally you have a DHCP reservation set-up for you computer)
           echo "OWC_DEVICE_CONTROLLER_ENDPOINT=<YOUR-COMPUTER-IP>" >> ~/.config/openwrt-controller
 
+          # and optionally lower the monitoring-interval
+          echo "OWC_MONITOR_INTERVAL_SEC=3600" >> ~/.config/openwrt-controller
+          echo "OWC_MONITOR_WIRELESS_INTERVAL_SEC=3600" >> ~/.config/openwrt-controller
+
 ----
 
 Install

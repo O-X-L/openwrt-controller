@@ -19,15 +19,16 @@ type wifiSSIDSeries struct {
 	Band   string                 `json:"band"`
 	Count  monitor.FieldAggregate `json:"count"`
 	Signal monitor.FieldAggregate `json:"signal"`
+	Sum float64 `json:"sum"`
 }
 
 type wifiSSIDBucket struct {
 	BucketStart time.Time        `json:"bucket_start"`
 	SSIDs       []wifiSSIDSeries `json:"ssids"`
 	// Total is the whole device (or group) aggregate across every SSID×band -
-	// the total clients + signal, derived from the same rows, so the old
-	// "Wireless clients" / "signal quality" charts read the same source as the
-	// per-SSID breakdown instead of the flat stats table.
+	// total clients + signal, derived from the same rows, so the old "Wireless
+	// clients" / "signal quality" charts read the same source as the per-SSID
+	// breakdown instead of the flat stats table.
 	Total wifiSSIDTotal `json:"total"`
 }
 
@@ -49,8 +50,8 @@ type wifiSSIDResponse struct {
 
 // buildWifiSSIDPoints reads the already-closed rollup buckets for the device
 // set and combines them per (bucket, ssid, band) - a simple GROUP BY over the
-// precomputed wifi_ssid_stats buckets, never a per-point scan of raw rows.
-// The still-open bucket is intentionally omitted (no tail fill): the per-SSID
+// precomputed wifi_ssid_stats buckets, never a per-point scan of raw rows. The
+// still-open bucket is intentionally omitted (no tail fill): the per-SSID
 // series lags the live total by up to one bucket, and an SSID with no clients
 // in a window simply has no bucket (it reads as "no line", not 0).
 func buildWifiSSIDPoints(store *db.DataStore, deviceIDs []int, rng timeseriesRange) ([]wifiSSIDBucket, error) {
@@ -127,6 +128,7 @@ func buildWifiSSIDPoints(store *db.DataStore, deviceIDs []int, rng timeseriesRan
 				Band:   k.band,
 				Count:  fields["count"],
 				Signal: fields["signal"],
+				Sum:    monitor.SumAcrossDevices(byBucket[t][k])["count"],
 			})
 		}
 		total := monitor.ToFieldAggregates(monitor.CombineFieldAccs(totalByBucket[t]))

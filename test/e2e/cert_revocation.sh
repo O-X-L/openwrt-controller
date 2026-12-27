@@ -1,23 +1,20 @@
 #!/usr/bin/env bash
-# E2E test case: proves Roadmap.md's A3 end-to-end - deleting a device via
-# the API permanently revokes its client-certificate, and the device can
-# never reconnect afterward. Checks both sides: the device's (it never
-# prints "Connected to broker as:" again) and the broker's
-# (internal/mqttservice's VerifyPeerCertificate hook logs the exact
-# rejection reason) - see server/backend/test/integration's
-# TestEndToEndDeletedDeviceRejectedAtTLSHandshake for the equivalent
-# in-process check against a raw TLS dial; this one drives the real,
+# E2E test case: proves Roadmap.md's A3 end-to-end - deleting a device via the API
+# permanently revokes its client-certificate, and the device can never reconnect. Checks
+# both sides: the device's (it never prints "Connected to broker as:" again) and the
+# broker's (internal/mqttservice's VerifyPeerCertificate hook logs the exact rejection
+# reason) - see server/backend/test/integration's TestEndToEndDeletedDeviceRejectedAtTLSHandshake
+# for the equivalent in-process check against a raw TLS dial; this one drives the real,
 # containerized Lua agent instead.
 #
-# Deliberately doesn't touch the device's already-live connection from
-# before revocation - A3 only covers rejecting new handshakes, not kicking
-# an already-connected session (see CHANGELOG.md's "Known gaps" for that
-# one). So this test removes and restarts the device container to force a
-# brand-new TLS handshake against its now-revoked cert, rather than relying
-# on the connection it made before deletion.
+# Deliberately doesn't touch the device's already-live connection from before revocation -
+# A3 only covers rejecting new handshakes, not kicking an already-connected session (see
+# CHANGELOG.md's "Known gaps"). So this removes and restarts the device container to force
+# a brand-new TLS handshake against its now-revoked cert, rather than relying on the
+# connection it made before deletion.
 #
-# See broadcast_task.sh's header for the shared "device" notes - this test
-# case relies on the same test-device image (via utils.sh).
+# See broadcast_task.sh's header for the shared "device" notes - this relies on the
+# same test-device image (via utils.sh).
 
 set -euo pipefail
 
@@ -65,12 +62,11 @@ fi
 pass "  OK: revoked device never reconnected (no 'Connected to broker as:' after revocation)"
 
 echo "### Verifying the rejection happened at the TLS layer (broker-side log) ###"
-# Two independent substring checks rather than one regex matching the exact
-# log line: slog's text handler quotes the whole error value (since it
-# contains spaces) and backslash-escapes the connect_id's own quotes inside
-# it (`\"...\"`) - matching that escaping exactly would make this assertion
-# fragile against slog formatting/handler changes for no real benefit; the
-# two substrings together are just as specific to *this* rejection.
+# Two independent substring checks rather than one regex matching the exact log line:
+# slog's text handler quotes the whole error value (it contains spaces) and backslash-
+# escapes the connect_id's own quotes (`\"...\"`) - matching that exactly would make
+# this assertion fragile against slog formatting changes for no benefit; the two
+# substrings together are just as specific to *this* rejection.
 api_logs="$(docker logs owrt_controller_api 2>&1)"
 if echo "$api_logs" | grep -q "has been revoked" && echo "$api_logs" | grep -q "${CONNECT_ID[1]}"; then
   pass "  OK: broker logged the revoked client-certificate rejection for ${CONNECT_ID[1]}"

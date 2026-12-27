@@ -5,12 +5,10 @@ type fakeBroker struct {
 	SubscribeErr  error
 	published     []publishedMsg
 	subscriptions map[string]func(topic string, payload []byte)
-	// connected backs IsDeviceConnected. A nil map (the zero value) reports
-	// every device connected - the harmless/happy-path default every other
-	// test double in this codebase also defaults to. Once a test sets this
-	// to a non-nil map, it becomes an explicit allowlist: any connectID not
-	// a true-valued key in it reports disconnected - not "connected unless
-	// explicitly marked false".
+	// connected backs IsDeviceConnected. A nil map (zero value) reports every
+	// device connected - the happy-path default every test double here uses.
+	// A non-nil map is an explicit allowlist: any connectID without a true
+	// value reports disconnected.
 	connected map[string]bool
 }
 

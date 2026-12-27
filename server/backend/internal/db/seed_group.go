@@ -9,18 +9,15 @@ import (
 	"controller/internal/types"
 )
 
-// seedDefaultGroups idempotently ensures the two structurally-required
-// groups exist: "global" (the tree root, ParentID nil - identified
-// structurally rather than by name) and "default" (its child, IsDefault
-// true - every device that doesn't specify a group at onboarding lands
-// here, see InitDB's post-migrate backfill). Both are permanently
+// seedDefaultGroups idempotently ensures the two structurally-required groups
+// exist: "global" (tree root, ParentID nil) and "default" (its child,
+// IsDefault true - every device that doesn't specify a group at onboarding
+// lands here, see InitDB's post-migrate backfill). Both are permanently
 // undeletable (store_group.go's DeleteGroup).
 //
 // Called once at every startup (see InitDB) - check-then-create rather than
-// a DB-level uniqueness guard, which is fine given this project's
-// single-binary/single-execution model (see Vision.md's "Example Flow"
-// section): there's no concurrent second instance racing this at the same
-// time.
+// a DB-level uniqueness guard, fine given the single-binary/single-execution
+// model (Vision.md's "Example Flow"): no concurrent second instance races it.
 func seedDefaultGroups(gormDB *gorm.DB) (types.Group, error) {
 	var global types.Group
 	err := gormDB.Where("parent_id IS NULL").First(&global).Error

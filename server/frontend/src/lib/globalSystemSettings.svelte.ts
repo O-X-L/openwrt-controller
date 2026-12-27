@@ -2,12 +2,9 @@ import { api } from './api';
 import type { GlobalSystemSettingsResponse } from './types';
 
 /**
- * Shared, reactive cache of GET /api/settings/global_system - a true
- * singleton on the backend, so one fetch's result is good for every reader:
- * +layout.svelte's nav warning badge and settings/+page.svelte's own form
- * both read from here instead of each doing their own independent fetch,
- * so saving the form updates the nav badge immediately (via refresh())
- * rather than only on the next full page load.
+ * Shared reactive cache of GET /api/settings/global_system (a backend
+ * singleton). The nav badge and the settings form both read it, so saving the
+ * form updates the badge immediately via refresh().
  */
 class GlobalSystemSettingsState {
 	response = $state<GlobalSystemSettingsResponse | null>(null);
@@ -20,9 +17,7 @@ class GlobalSystemSettingsState {
 		try {
 			this.response = await api.get<GlobalSystemSettingsResponse>('/api/settings/global_system');
 		} catch {
-			// A transient fetch failure (not logged in yet, controller
-			// unreachable) shouldn't flip the nav badge off - leave the
-			// last-known state as-is.
+			// A transient failure shouldn't flip the nav badge off - keep last-known state.
 		}
 		return this.response;
 	}

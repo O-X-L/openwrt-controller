@@ -1,20 +1,8 @@
-// Command admin-password-reset resets the built-in "admin" user's password by
-// writing a fresh Argon2 hash directly into the controller's database - no
-// restart needed, since the backend reads password_hash from the DB on every
-// login. It is the direct CLI counterpart to the OWC_INITIAL_ADMIN_PWD_HASH
-// seeding flow (which only applies when the stored hash is empty).
-//
-// It targets whichever backend the controller itself is configured for:
-//
-//   - OWC_DB_DRIVER=postgres -> connects via OWC_PSQL_HOST/PORT/USER/PASSWORD/
-//     DB/SSLMODE (the exact same DSN config.GetPSQLConnection builds).
-//   - otherwise sqlite -> opens $DB_PATH (default /var/local/openwrt-controller/
-//     controller_sqlite.db, docs_dev/Install.md's host bind-mount path) with the same
-//     driver/pragmas the backend uses (db.SQLiteDSN).
-//
-// Normally invoked via scripts/admin-password-reset.sh (which prompts for the
-// password with echo hidden and pipes it over stdin), but can be run directly
-// too:
+// Command admin-password-reset writes a fresh Argon2 hash for the "admin" user directly into the
+// controller's DB - no restart needed, since password_hash is read on every login. It targets the
+// backend the controller is configured for: postgres (OWC_DB_DRIVER) via the same DSN as
+// config.GetPSQLConnection, else sqlite at $DB_PATH with db.SQLiteDSN. Normally invoked via
+// scripts/admin-password-reset.sh:
 //
 //	go run ./cmd/admin-password-reset
 package main
@@ -64,8 +52,8 @@ func main() {
 	fmt.Println("Admin password updated.")
 }
 
-// openDB opens the same backend the controller is configured for (see the
-// package doc comment) - so the reset can't point at the wrong store.
+// openDB opens the same backend the controller uses (see package comment), so the reset can't hit the
+// wrong store.
 func openDB() (*gorm.DB, error) {
 	var dialector gorm.Dialector
 	switch config.GetDBDriver() {
@@ -76,8 +64,7 @@ func openDB() (*gorm.DB, error) {
 		if path == "" {
 			path = config.GetSQLitePath()
 		}
-		// Same DSN the backend uses, so opening the DB while the controller is
-		// running - and holding it in WAL mode - doesn't fail with SQLITE_BUSY.
+		// Same DSN the backend uses, so opening while the controller runs (WAL) doesn't hit SQLITE_BUSY.
 		dialector = glebarezsqlite.Open(db.SQLiteDSN(path))
 	default:
 		return nil, fmt.Errorf("unknown DB driver %q (expected \"sqlite\" or \"postgres\")", config.GetDBDriver())
@@ -85,8 +72,8 @@ func openDB() (*gorm.DB, error) {
 	return gorm.Open(dialector, &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
 }
 
-// resetAdminPassword writes hash into the "admin" user's password_hash column
-// and returns the number of rows it affected (1 = success).
+// resetAdminPassword writes hash to the "admin" user's password_hash, returning rows affected
+// (1 = success).
 func resetAdminPassword(gormDB *gorm.DB, hash string) (int64, error) {
 	res := gormDB.Model(&types.User{}).Where("username = ?", db.AdminUsername).Update("password_hash", hash)
 	return res.RowsAffected, res.Error

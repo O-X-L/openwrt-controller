@@ -10,11 +10,11 @@ import (
 	"controller/internal/types"
 )
 
-// attachActiveTasks fills ActiveTask of the given devices with the kind of an
-// in-flight reboot/upgrade task ("upgrade" / "reboot"), leaving it empty when
-// the device has none - one batch query for all of them. The WebUI greys out a
-// device's action buttons while it is set. An upgrade takes priority over a
-// reboot if both were somehow running at once.
+// attachActiveTasks fills ActiveTask with the kind of an in-flight
+// reboot/upgrade/package-upgrade task ("upgrade" / "reboot" / "package-upgrade"),
+// empty when none - one batch query for all devices. The WebUI greys out a
+// device's action buttons while set. A firmware upgrade wins over a package
+// upgrade, which wins over a reboot if more than one somehow ran at once.
 func attachActiveTasks(store *db.DataStore, devices []types.Device) {
 	if store.Task == nil || len(devices) == 0 {
 		return
@@ -33,6 +33,8 @@ func attachActiveTasks(store *db.DataStore, devices []types.Device) {
 	for _, t := range tasks {
 		if t.Kind == config.TASK_KIND_SYSTEM_UPGRADE {
 			byDevice[t.DeviceID] = "upgrade"
+		} else if t.Kind == config.TASK_KIND_PACKAGE_UPGRADE {
+			byDevice[t.DeviceID] = "package-upgrade"
 		}
 	}
 	for _, t := range tasks {

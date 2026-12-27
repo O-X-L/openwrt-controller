@@ -31,6 +31,7 @@ import {
 	wifiSSIDSeries,
 	wifiTotalCountSeries,
 	wifiTotalSignalPoints,
+	wifiGroupClientsSeries,
 	RANGES,
 	RAW_SAMPLE_LIMIT
 } from './stats.ts';
@@ -295,6 +296,24 @@ test('wifiSSIDSeries pivots buckets into one series per SSID, bands combined, wi
 	assert.ok(series[0].slot >= 1 && series[0].slot <= 4, 'slot stays within the 4 colours');
 });
 
+test('wifiSSIDSeries uses the per-SSID sum across devices, not the device average', () => {
+	// A group with the same SSID on two devices: 2 + 5 clients = 7 total, but a
+	// 3.5 average. The per-SSID line must show the 7 that adds up to the total.
+	const field = (avg: number) => ({ avg, min: 0, max: 0, count: 1 });
+	const buckets = [
+		{
+			bucket_start: at(0),
+			ssids: [
+				{ ssid: 'Office', band: '2g', count: field(3.5), sum: 7 }
+			],
+			total: { count: field(3.5), sum: 7 }
+		}
+	];
+	const series = wifiSSIDSeries(buckets);
+	assert.deepEqual(series.map((s) => s.points.map((p) => p.v)), [[7]]);
+	assert.equal(series[0].points[0].note, '7 Office (7x 2GHz)');
+});
+
 test('wifiTotalCountSeries reads the bucket total count', () => {
 	const f = (avg: number) => ({ avg, min: 0, max: 0, count: 1 });
 	const buckets = [
@@ -314,4 +333,27 @@ test('wifiTotalSignalPoints reads avg/best/worst across SSIDs', () => {
 	assert.deepEqual(s.avg.map((p) => p.v), [-60, -65]);
 	assert.deepEqual(s.max.map((p) => p.v), [-50, -55]);
 	assert.deepEqual(s.min.map((p) => p.v), [-70, -75]);
+});
+
+test('wifiGroupClientsSeries sums total.sum, not the sample-time count.sum', () => {
+	// count.sum is the sum over every sample in the bucket (inflated for a
+	// gauge); total.sum is the group total across devices. The "Sum" series
+	// must use total.sum.
+	const buckets = [
+		{
+			bucket_start: at(0),
+			ssids: [],
+			total: { count: { avg: 10, min: 9, max: 11, sum: 300, count: 30 }, sum: 10 }
+		},
+		{
+			bucket_start: at(5),
+			ssids: [],
+			total: { count: { avg: 4, min: 3, max: 5, sum: 120, count: 30 }, sum: 4 }
+		}
+	];
+	const series = wifiGroupClientsSeries(buckets);
+	const byID = Object.fromEntries(series.map((s) => [s.id, s.points.map((p) => p.v)]));
+	assert.deepEqual(byID.avg, [10, 4]);
+	assert.deepEqual(byID.max, [11, 5]);
+	assert.deepEqual(byID.sum, [10, 4]);
 });

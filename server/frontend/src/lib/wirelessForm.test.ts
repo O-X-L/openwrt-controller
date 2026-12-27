@@ -81,7 +81,7 @@ test('a stored SSID shows its fallbacks: all bands, isolated, recommended encryp
 	assert.equal(w.macFilterType, 'disable');
 });
 
-test('the legacy psk3 encryption is shown as the default', () => {
+test('the psk3 encryption is shown as the default', () => {
 	const f = wirelessFormFrom(raw({ wifis: [stored({ encryption: 'psk3' })] }), eff({ wifis: [stored({ encryption: 'psk3' })] }));
 	assert.equal(f.wifis[0].encryption, 'sae-mixed');
 });

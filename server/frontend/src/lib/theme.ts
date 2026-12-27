@@ -1,5 +1,4 @@
-// Light / dark mode: the user's choice ("system" follows the OS) and what it
-// resolves to. Pure - unit-tested; theme.svelte.ts applies it to the page.
+// Theme choice ("system" follows the OS) and what it resolves to. theme.svelte.ts applies it.
 
 export type ThemeChoice = 'system' | 'light' | 'dark';
 

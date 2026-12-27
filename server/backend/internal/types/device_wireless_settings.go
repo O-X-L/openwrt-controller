@@ -6,25 +6,23 @@ import "time"
 
 // APPLY_COMMANDS_WIRELESS is the minimal apply for a wireless-only change:
 // `wifi reload` re-reads /etc/config/wireless and (re)starts just the radios,
-// without touching the wired network. deviceconfig.ApplyCommands wraps it in a
-// guard so it only runs when /etc/config/wireless changed AND /etc/config/
-// network did not (a `network restart` already re-reads the wireless config).
+// leaving the wired network alone. deviceconfig.ApplyCommands guards it to run
+// only when /etc/config/wireless changed and /etc/config/network did not (a
+// `network restart` already re-reads wireless).
 var APPLY_COMMANDS_WIRELESS = []string{"wifi reload && echo ok"}
 
-// DeviceWirelessWIFISettings is one SSID/AP definition, belonging to
-// exactly one DeviceWirelessSettings row (see DeviceWirelessSettingsID).
-// Unlike DeviceWirelessSettings' own fields, a WIFI entry's fields aren't
-// independently resolved up the group-inheritance chain - the WIFIs list
-// as a whole either comes from this group or is inherited wholesale from
-// an ancestor (same "nil = inherit, non-nil = full replace" rule as every
-// other list here). SSID/Key are the only two fields with no fallback,
-// matching OpenWRT itself: an AP with no SSID isn't a valid config.
+// DeviceWirelessWIFISettings is one SSID/AP definition belonging to one
+// DeviceWirelessSettings row (see DeviceWirelessSettingsID). A WIFI entry's
+// fields aren't resolved up the inheritance chain individually - the WIFIs list
+// comes whole from this group or an ancestor (same "nil = inherit, non-nil =
+// full replace" rule). SSID/Key are the only fields with no fallback, matching
+// OpenWRT: an AP with no SSID isn't valid config.
 type DeviceWirelessWIFISettings struct {
 	ID int `json:"id" gorm:"column:id;primaryKey"`
 
 	// DeviceWirelessSettingsID is the has-many side of
-	// DeviceWirelessSettings.WIFIs - see DeviceVLANSettings' identical
-	// pattern for why this needs its own explicit FK column.
+	// DeviceWirelessSettings.WIFIs (see DeviceVLANSettings.DeviceNetworkSettingsID
+	// for why it needs an explicit FK column).
 	DeviceWirelessSettingsID int `json:"-" gorm:"column:device_wireless_settings_id;not null;index"`
 
 	UID string `json:"uid" gorm:"column:uid;not null"` // unique-ID hex
@@ -33,18 +31,17 @@ type DeviceWirelessWIFISettings struct {
 	Wifi5G *bool `json:"wifi_5g" gorm:"column:wifi_5g"` // fallback: true
 	Wifi6G *bool `json:"wifi_6g" gorm:"column:wifi_6g"` // fallback: true
 
-	// Usteer: whether this network takes part in client steering between the
-	// access points (see device_usteer_settings.go); fallback: true.
+	// Usteer: whether this network takes part in client steering (see
+	// device_usteer_settings.go); fallback: true.
 	Usteer *bool `json:"usteer" gorm:"column:usteer"`
 
 	NetworkUntagged *bool `json:"network_untagged" gorm:"column:network_untagged"` // fallback: false
-	// NetworkVLANUID is the uid (not a DB foreign key) of an entry in this
-	// group's own effective DeviceNetworkSettings.VLANs - required if
-	// NetworkUntagged is false. By uid rather than VID so that changing a
-	// VLAN's ID doesn't orphan the reference. Validated against the resolved
-	// VLAN list at write-time (see internal/apiserver/settings's wireless
-	// PUT handler) - Vision.md's "network-vlan required if referenced/used
-	// in wireless-config" constraint.
+	// NetworkVLANUID is the uid (not a DB FK) of an entry in this group's
+	// effective DeviceNetworkSettings.VLANs, required if NetworkUntagged is
+	// false. By uid rather than VID so changing a VLAN's ID doesn't orphan the
+	// reference; validated against the resolved VLAN list at write-time (see
+	// the wireless PUT handler, Vision.md's "network-vlan required if
+	// referenced/used in wireless-config").
 	NetworkVLANUID *string `json:"network_vlan_uid" gorm:"column:network_vlan_uid"`
 	Isolate        *bool   `json:"isolate" gorm:"column:isolate"` // fallback: true
 
@@ -77,41 +74,31 @@ type DeviceWirelessSettings struct {
 	Wifi6GHTMode   *string `json:"wifi_6g_ht_mode" gorm:"column:wifi_6g_ht_mode"`
 	Wifi6GChannels []int   `json:"wifi_6g_channels" gorm:"column:wifi_6g_channels;serializer:json"` // valid range: 1-233
 
-	// Usteer settings are a sub-option of the wireless settings, see
-	// device_usteer_settings.go.
+	// Usteer settings are a sub-option of the wireless settings (see
+	// device_usteer_settings.go).
 	UsteerSettings
 
-	// WIFIs is nil when this group doesn't override the WIFI/SSID list at
-	// all (inherit from the nearest ancestor that does) - same convention
-	// as DeviceNetworkSettings.VLANs.
+	// WIFIs: nil = inherit from the nearest ancestor that sets it (same
+	// convention as DeviceNetworkSettings.VLANs).
 	WIFIs []DeviceWirelessWIFISettings `json:"wifis" gorm:"foreignKey:DeviceWirelessSettingsID;references:ID;constraint:OnDelete:CASCADE"`
 
-	// WIFIsInherit records whether WIFIs is nil because this row inherits
-	// the list (true) rather than overriding it with an explicitly-empty
-	// list (false) - same purpose as DeviceNetworkSettings.VLANsInherit:
-	// GORM's Preload turns an absent has-many into an empty (non-nil) slice,
-	// so the DB can't tell "inherit" from "empty override" from the rows
-	// alone. Not serialized to JSON.
+	// WIFIsInherit records whether WIFIs is nil from inheriting (true) vs. an
+	// explicitly-empty override (false) - same purpose as VLANsInherit: GORM's
+	// Preload turns an absent has-many into an empty slice, so the rows alone
+	// can't distinguish the two. Not serialized.
 	WIFIsInherit bool `json:"-" gorm:"column:wifis_inherit;not null;default:false"`
 
-	// Group is never populated/queried by application code - it exists
-	// purely so AutoMigrate emits a real group_id -> groups(id) ON DELETE
-	// CASCADE constraint, matching this codebase's established convention
-	// for a device-side FK (see Task.Device / Stat.Device's doc comments):
-	// deleting a group automatically drops its one DeviceWirelessSettings
-	// row (and, via the WIFIs association above, its WIFI rows) with it,
-	// no manual cascade code needed.
+	// Group exists only so AutoMigrate emits the group_id -> groups(id) ON DELETE
+	// CASCADE constraint (see Task.Device/Stat.Device), dropping this row and its
+	// WIFI rows with the group.
 	Group Group `json:"-" gorm:"foreignKey:GroupID;references:ID;constraint:OnDelete:CASCADE"`
 }
 
 // EffectiveDeviceWirelessSettings is the fully-resolved result of walking a
-// group's ancestor chain. CountryCode has no fallback tag - required, but
-// nothing in this layer enforces that (see Roadmap.md's B6: a real
-// required-field constraint belongs to that layer, not this one); resolving
-// to "" here just means "wireless isn't configured for this group," a
-// legitimate state. The *Channels fields have no fallback tag either -
-// nothing in the chain setting them resolves to nil (auto channel select),
-// not an error.
+// group's ancestor chain. CountryCode has no fallback tag - required, but not
+// enforced here (see Roadmap.md B6); "" just means "wireless isn't configured
+// for this group". The *Channels fields have no fallback tag either - nothing
+// setting them resolves to nil (auto channel select), not an error.
 type EffectiveDeviceWirelessSettings struct {
 	CountryCode string `json:"country_code" fallback:""`
 	LogLevel    int    `json:"log_level" fallback:"2"`

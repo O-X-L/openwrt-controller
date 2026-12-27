@@ -17,9 +17,9 @@ type UpdateRequest struct {
 	PrettyName string `json:"pretty_name" validate:"required,max=255"`
 }
 
-// HandleUpdate renames a group. There is deliberately no way to change
-// parent_id here - reparenting is out of scope for now (would need cycle
-// detection and re-validating the whole moved subtree's depth).
+// HandleUpdate renames a group. Deliberately no way to change parent_id here -
+// reparenting is out of scope (would need cycle detection and re-validating the
+// whole moved subtree's depth).
 func HandleUpdate(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")

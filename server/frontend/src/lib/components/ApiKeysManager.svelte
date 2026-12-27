@@ -13,8 +13,7 @@
 	let error = $state('');
 	let newLabel = $state('');
 	let creating = $state(false);
-	// The raw token is returned exactly once, on creation - shown here until
-	// the user copies it, never persisted client-side.
+	// Returned once on creation - shown until copied, never persisted client-side.
 	let freshToken = $state('');
 
 	async function load() {

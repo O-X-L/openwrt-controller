@@ -14,14 +14,13 @@ import (
 )
 
 type VLANRequest struct {
-	// UID gets spliced directly into a UCI section name in the network
-	// config template (e.g. "vlan_device_{{.UID}}") - UCI section names
-	// may only contain digits, letters, and underscores, so this is
-	// restricted to hex (matching its documented "unique-ID hex" purpose)
-	// rather than an arbitrary string. Caught by
+	// UID gets spliced into a UCI section name in the network config template
+	// (e.g. "vlan_device_{{.UID}}") - UCI section names may only contain
+	// digits, letters, and underscores, so this is restricted to hex rather
+	// than an arbitrary string. Caught by
 	// scripts/dev/test_integration_device_config_templates.sh's real-`uci`
-	// validation: a hyphen here previously produced a config `uci` itself
-	// rejects with "invalid character in name field."
+	// validation: a hyphen here previously produced a config `uci` rejects with
+	// "invalid character in name field."
 	UID string `json:"uid" validate:"required,hexadecimal"`
 	// VID: 1 is reserved - the network config template hardcodes
 	// switch-VLAN-ID 1 for the native/untagged VLAN on swconfig-style
@@ -39,9 +38,9 @@ type VLANRequest struct {
 }
 
 type NetworkPutRequest struct {
-	// VLANs nil (the JSON key omitted) means "inherit from the nearest
-	// ancestor group that sets this" - a present-but-empty "vlans": []
-	// means "no VLANs here, don't inherit any either." See
+	// VLANs nil (the JSON key omitted) means "inherit from the nearest ancestor
+	// group that sets this" - a present-but-empty "vlans": [] means "no VLANs
+	// here, don't inherit any either." See
 	// db.DeviceNetworkSettingsStore.UpsertNetworkSettings.
 	VLANs []VLANRequest `json:"vlans" validate:"omitempty,dive"`
 	// UntaggedDHCP nil = inherit; see types.DeviceNetworkSettings.
@@ -49,8 +48,8 @@ type NetworkPutRequest struct {
 }
 
 // HandleDeviceNetworkGet returns a group's own raw network-settings overrides -
-// see settings.HandleGeneralGet's doc comment for why a group with none yet gets
-// a synthesized all-nil object instead of a 404.
+// see settings.HandleGeneralGet's doc comment for why a group with none gets a
+// synthesized all-nil object instead of a 404.
 func HandleDeviceNetworkGet(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")
@@ -111,9 +110,9 @@ func HandleDeviceNetworkPut(store *db.DataStore, v *validator.Validate) http.Han
 			return
 		}
 
-		// A nil req.VLANs must stay nil through this conversion (make()
-		// with a zero length would otherwise silently turn it into a
-		// non-nil empty slice, losing the "inherit" signal).
+		// A nil req.VLANs must stay nil through this conversion (make() with a
+		// zero length would silently turn it into a non-nil empty slice, losing
+		// the "inherit" signal).
 		var vlans []types.DeviceVLANSettings
 		if req.VLANs != nil {
 			vlans = make([]types.DeviceVLANSettings, len(req.VLANs))

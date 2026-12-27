@@ -144,6 +144,15 @@ describe('OpenWRT Controller WebUI', () => {
 
     await expect($('button=Reboot')).toBeDisabled();
 
+    // The package-management control. It can't be dispatched here - the
+    // device never connects (offline, and no agent version reported), so the
+    // agent-upgrade button is disabled, and the packages list is empty.
+    await expect($('button=Agent Upgrade')).toBeDisabled();
+
+    // The package list is collapsed by default; expand it to see the empty state.
+    await $('#packages-toggle').click();
+    await expect($('p=No installed packages reported yet.')).toBeDisplayed();
+
     // The statistics card starts collapsed; its charts (incl. the new
     // "Uptime" sawtooth) are only rendered after clicking Show. Its toggle has
     // a stable id (#stats-toggle) because the page has another Show/Hide button
@@ -153,6 +162,36 @@ describe('OpenWRT Controller WebUI', () => {
     await $('h3=Uptime').waitForDisplayed({ timeout: 10000 });
     await $('#stats-toggle').click();
     await expect($('h3=Uptime')).not.toBeDisplayed();
+  });
+
+  const renamedDevice = `${deviceName}-renamed`;
+
+  it('renames the device from the device-details page', async () => {
+    await browser.url('/devices');
+    await $(`a*=${deviceName}`).click();
+    await browser.waitUntil(async () => (await browser.getUrl()).includes('/devices/'), {
+      timeout: 10000,
+      timeoutMsg: 'expected navigation to the device detail page'
+    });
+
+    await $('button=Rename Device').click();
+    await $('#device-name').waitForDisplayed({ timeout: 10000 });
+    await $('#device-name').setValue(renamedDevice);
+    await $('#device-name-save').click();
+
+    // The dialog closes and the header title reflects the new name.
+    await browser.waitUntil(async () => !(await $('#device-name').isExisting()), {
+      timeout: 10000,
+      timeoutMsg: 'expected the rename dialog to close after saving'
+    });
+    await browser.waitUntil(async () => (await browser.getTitle()).includes(renamedDevice), {
+      timeout: 10000,
+      timeoutMsg: 'expected the page title to reflect the new device name'
+    });
+
+    // The device list re-reads the device every second and shows the new name.
+    await browser.url('/devices');
+    await $(`a*=${renamedDevice}`).waitForDisplayed({ timeout: 10000 });
   });
 
   it('saves a VLAN with a name and description on the group', async () => {
@@ -206,7 +245,13 @@ describe('OpenWRT Controller WebUI', () => {
     await $('label*=Override the list of networks').$('input[type="checkbox"]').click();
     await $('button=Add network').click();
     await $('[id^="ssid-"]').setValue('e2e-wifi');
-    await $('[id^="enc-"]').selectByVisibleText('Open (no encryption)');
+
+    // Encryption is a SingleSelect (custom listbox), not a native <select>
+    // anymore: open the "Security" dropdown and pick the option by its text.
+    await $('button[aria-label="Security"]').click();
+    const openEncryption = $('button=Open (no encryption)');
+    await openEncryption.waitForDisplayed({ timeout: 10000 });
+    await openEncryption.click();
 
     await $('button=Save').click();
     await browser.waitUntil(async () => (await $('p*=Saved').isDisplayed()), {
@@ -236,6 +281,66 @@ describe('OpenWRT Controller WebUI', () => {
       timeout: 10000,
       timeoutMsg: 'expected the deleted group to disappear from the group tree'
     });
+  });
+
+  it('interacts with the device-list group filter (MultiSelect)', async () => {
+    await browser.url('/devices');
+
+    // The MultiSelect trigger is a button whose text is its label ("Group");
+    // the options are checkbox labels inside its listbox.
+    const groupFilter = $('button*=Group');
+    await groupFilter.waitForDisplayed({ timeout: 10000 });
+    await groupFilter.click();
+
+    const firstOption = $$('[role="listbox"][aria-label="Group"] label')[0];
+    await firstOption.waitForDisplayed({ timeout: 10000 });
+    await firstOption.click();
+
+    // Selecting one group updates the trigger's count badge.
+    await expect(await groupFilter.getText()).toContain('(1)');
+  });
+
+  it('selects the apk-repository mirror and edits the repository URL', async () => {
+    await browser.url('/settings/apk-repository');
+
+    // SingleSelect: the trigger carries the field's label as its aria-label,
+    // and the options are buttons with role="option".
+    const mirror = $('button[aria-label="Repository mirror"]');
+    await mirror.waitForDisplayed({ timeout: 10000 });
+    await mirror.click();
+    const codeberg = $('button=codeberg');
+    await codeberg.waitForDisplayed({ timeout: 10000 });
+    await codeberg.click();
+    await expect(await mirror.getText()).toContain('codeberg');
+
+    const repoUrl = $('#repo-url');
+    await repoUrl.setValue('https://repo.example.org:8444');
+    await expect(await repoUrl.getValue()).toBe('https://repo.example.org:8444');
+  });
+
+  it('creates a user with a role picked from the role dropdown', async () => {
+    await browser.url('/settings/users');
+    const username = `e2e-user-${Date.now()}`;
+
+    await $('input[placeholder="username"]').setValue(username);
+    await $('input[placeholder="password (min 8 chars)"]').setValue('a-secret-password');
+
+    // RoleSelect: the new-user row defaults to read-only; open it and pick
+    // read-write (the option is the only "read-write" button while open). The
+    // trigger's text is the role plus a "▾" caret (aria-hidden), so match by
+    // substring - "button=read-only" would not match "read-only▾".
+    await $('button*=read-only').click();
+    const readWrite = $('button=read-write');
+    await readWrite.waitForDisplayed({ timeout: 10000 });
+    await readWrite.click();
+
+    await $('button=Create').click();
+    await browser.waitUntil(async () => (await $('p=User created').isDisplayed()), {
+      timeout: 10000,
+      timeoutMsg: 'expected the user creation notice'
+    });
+    await expect($(`td=${username}`)).toBeDisplayed();
+    await expect($('button*=read-write')).toBeDisplayed();
   });
 
   it('logs out and returns to the login page', async () => {

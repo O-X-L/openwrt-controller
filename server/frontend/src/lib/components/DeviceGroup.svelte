@@ -23,8 +23,7 @@
 
 	const name = $derived(groups.find((g) => g.id === device.group_id)?.pretty_name ?? `#${device.group_id}`);
 
-	// "Default" (is_default) first, then alphabetical - same order as the
-	// device-list view's group dropdown.
+	// "Default" first, then alphabetical - same order as the device-list dropdown.
 	const sortedGroups = $derived(
 		[...groups].sort((a, b) => {
 			if (a.is_default !== b.is_default) return a.is_default ? -1 : 1;

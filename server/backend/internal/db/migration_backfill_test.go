@@ -12,10 +12,9 @@ import (
 	"controller/internal/types"
 )
 
-// legacyDevice mirrors types.Device exactly as it was before GroupID was
-// added - migrated via GORM itself (not hand-written SQL) so its resulting
-// table/index DDL matches what a real pre-existing installation's AutoMigrate
-// would actually have produced, down to the same generated index names.
+// legacyDevice mirrors types.Device as it was before GroupID - migrated via
+// GORM (not hand-written SQL) so its DDL matches what a real pre-existing
+// installation's AutoMigrate would have produced, down to index names.
 type legacyDevice struct {
 	ID        int       `gorm:"column:id;primaryKey"`
 	Name      string    `gorm:"column:name;not null"`
@@ -33,12 +32,10 @@ type legacyDevice struct {
 func (legacyDevice) TableName() string { return "devices" }
 
 // TestGroupIDBackfillOnPreExistingDevices simulates upgrading a database
-// that predates the groups feature: an "devices" table with no group_id
-// column at all, already holding a row. This is the exact risk flagged
-// while planning this feature - GORM's AutoMigrate can add a NOT NULL
-// column to a populated table only because types.Device.GroupID carries an
-// explicit `default:0`, and InitDB's own backfill step (not AutoMigrate)
-// is what turns that placeholder 0 into a real group ID afterward.
+// that predates groups: a "devices" table with no group_id column, already
+// holding a row. AutoMigrate can add the NOT NULL column only because
+// types.Device.GroupID has `default:0`; InitDB's backfill step (not
+// AutoMigrate) turns that 0 into a real group ID.
 func TestGroupIDBackfillOnPreExistingDevices(t *testing.T) {
 	dsn := filepath.Join(t.TempDir(), "legacy.db") + "?_pragma=foreign_keys(1)"
 	gormDB, err := gorm.Open(glebarezsqlite.Open(dsn), &gorm.Config{

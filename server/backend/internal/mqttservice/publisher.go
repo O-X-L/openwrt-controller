@@ -8,24 +8,20 @@ import (
 
 var errUnknownTaskKind = errors.New("unknown task kind")
 
-// Publisher hands a task/config payload off for delivery to a device's rx
-// topic - the interface internal/apiserver's task handlers depend on, kept
-// separate from Broker since callers only need "publish for this device",
-// not raw topic-level pub/sub.
+// Publisher delivers task/config payloads to a device's rx topic - the
+// interface internal/apiserver depends on, split from Broker since callers
+// only need per-device publish.
 type Publisher interface {
 	Publish(connectID, kind, payloadJSON string) error
-	// IsDeviceConnected reports whether connectID currently holds a live
-	// broker connection - see EmbeddedBroker.IsDeviceConnected's doc
-	// comment. internal/scheduler uses this to skip dispatching a
-	// monitoring-task to a device that isn't there to receive it.
+	// IsDeviceConnected reports whether connectID holds a live connection;
+	// internal/scheduler uses it to skip tasks for absent devices (see
+	// EmbeddedBroker.IsDeviceConnected).
 	IsDeviceConnected(connectID string) bool
 }
 
-// LocalPublisher implements Publisher by resolving the topic and publishing
-// directly against the embedded broker in-process - the single-binary
-// replacement for the HTTP hop to a separate mqtt-service process this
-// project used before the API server and the broker ran in the same
-// process.
+// LocalPublisher implements Publisher by publishing in-process against the
+// embedded broker - the replacement for the HTTP hop to a separate
+// mqtt-service process this project once used.
 type LocalPublisher struct {
 	Broker Broker
 }
@@ -48,9 +44,7 @@ func (p *LocalPublisher) IsDeviceConnected(connectID string) bool {
 
 func rxTopicForKind(connectID, kind string) (string, error) {
 	switch kind {
-	case config.TASK_KIND_GENERIC, config.TASK_KIND_APK_PIN:
-		// apk_pin rides the same rx/task topic as generic - the agent routes it
-		// to handle_apk_pin based on the payload shape (see types.AgentApkPinPayload).
+	case config.TASK_KIND_GENERIC, config.TASK_KIND_APK_PIN, config.TASK_KIND_PACKAGE_UPGRADE:
 		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_TASK, nil
 	case config.TASK_KIND_CONFIG:
 		return config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_CONFIG, nil

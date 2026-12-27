@@ -58,15 +58,13 @@ func pairState(cert, key string) (present bool, err error) {
 	}
 }
 
-// Bootstrap creates whatever of the PKI is missing and leaves what exists
-// untouched, so it is safe to run on every start: a first start creates all
-// three (root CA, sub-CA, server certificate), a later one does nothing, and
-// deleting only the server certificate and key re-issues just that (e.g. for a
-// new hostname) - devices keep trusting the same root. It refuses to continue
-// when a pair is half there, or when the root CA is gone but anything signed by
-// it is not: a new root would not match the sub-CA or server certificate.
-// hosts are the DNS names and IP addresses the server certificate is valid for.
-// created lists the files it wrote.
+// Bootstrap creates whatever of the PKI is missing and leaves what exists, so it's
+// safe to run on every start: first start creates the root CA, sub-CA and server
+// certificate; later runs do nothing; deleting only the server cert+key re-issues just
+// that (e.g. a new hostname) while devices keep trusting the same root. It refuses to
+// continue when a pair is half there, or the root CA is gone but anything signed by it
+// isn't (a new root wouldn't match the sub-CA or server cert). hosts are the DNS names
+// and IPs the server cert is valid for; created lists the files it wrote.
 func Bootstrap(p BootstrapPaths, hosts []string) (created []string, err error) {
 	// The root CA's key may be absent on purpose: an external PKI keeps it offline and
 	// hands over only ca.crt. That is fine as long as nothing is left to sign.

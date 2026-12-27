@@ -10,9 +10,8 @@ import (
 
 // HandleList returns every group as a flat list (parent_id ties them into a
 // tree client-side) - no pagination, matching device.HandleList. Each group
-// also carries which settings categories it overrides (see
-// types.Group.Overrides), so the WebUI's group tree can mark non-inheriting
-// groups.
+// carries which settings categories it overrides (see types.Group.Overrides),
+// so the WebUI's group tree can mark non-inheriting groups.
 func HandleList(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		groups, err := store.Group.ListGroups()
@@ -31,10 +30,10 @@ func HandleList(store *db.DataStore) http.HandlerFunc {
 	}
 }
 
-// overrideCategories returns the settings kinds this group has its own row
-// for (i.e. it overrides something of that kind, rather than inheriting it
-// wholesale). A settings store is only consulted if it is present - the
-// zero-value db.DataStore a test may build does not wire every store.
+// overrideCategories returns the settings kinds this group has its own row for
+// (i.e. it overrides something of that kind rather than inheriting it
+// wholesale). A settings store is only consulted if present - the zero-value
+// db.DataStore a test may build does not wire every store.
 func overrideCategories(store *db.DataStore, groupID int) []string {
 	var categories []string
 	if store.GeneralSettings != nil {

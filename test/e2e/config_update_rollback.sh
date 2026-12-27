@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
-# E2E test case: dispatches a config-update whose verify command always
-# fails, and checks the agent's automatic-rollback safety net actually
-# works - see Design.md's "Config-Update" section ("the system-status is
-# checked... after the config-change... if the check fails, the config is
-# rolled-back to the previous state"). This is arguably the single most
-# important behavior in the whole config-update path (a bad config-update
-# with no working rollback can strand a real device), so it gets its own
-# test case rather than only the happy path in config_update.sh.
+# E2E test case: dispatches a config-update whose verify command always fails, and
+# checks the agent's automatic-rollback safety net works - see Design.md's
+# "Config-Update" section. This is arguably the single most important behavior in the
+# config-update path (a bad update with no working rollback can strand a real device),
+# so it gets its own case rather than only the happy path in config_update.sh.
 #
-# See broadcast_task.sh's header for the shared "device" notes - this test
-# case relies on the same test-device image (via utils.sh).
+# See broadcast_task.sh's header for the shared "device" notes - this relies on the
+# same test-device image (via utils.sh).
 
 set -euo pipefail
 

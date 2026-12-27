@@ -41,7 +41,7 @@
 	// Data older than the monitor interval is no use to refresh: stats arrive once a minute by default.
 	const REFRESH_MS = 30_000;
 
-	let rangeId = $state<RangeId>('6h');
+	let rangeId = $state<RangeId>('1h');
 	const range = $derived(RANGES.find((r) => r.id === rangeId) ?? RANGES[1]);
 
 	let domain = $state<[number, number]>([Date.now() - 6 * 3600_000, Date.now()]);
@@ -69,19 +69,16 @@
 		return res.points;
 	};
 
-	// Per-SSID×band client counts come from the wifi_ssid rollup (5m/1h/1d),
-	// so even the "raw" ranges (1h/6h) use the finest 5m tier.
+	// Per-SSID×band counts come from the wifi_ssid rollup, so even the "raw"
+	// ranges (1h/6h) use the finest 5m tier.
 	const wifiSSIDTask = async (granularity: string, from: number, to: number): Promise<WifiSSIDBucket[]> => {
 		const query = `granularity=${granularity}&from=${encodeURIComponent(new Date(from).toISOString())}&to=${encodeURIComponent(new Date(to).toISOString())}`;
 		const res = await api.get<{ points: WifiSSIDBucket[] }>(`/api/stats_device/${deviceId}/wifi_ssid?${query}`);
 		return res.points;
 	};
 
-	// Uptime is a compressed sawtooth series (types.StatSawtooth), not a
-	// regular stat - the endpoint always returns the whole turning-point
-	// history, so the points still have to be narrowed to the selected window
-	// like every other chart (otherwise the oldest turning point is plotted
-	// off the left edge, into the axis legend).
+	// Uptime is a compressed sawtooth (types.StatSawtooth) that returns the
+	// whole history, so narrow it to the window like every other chart.
 	const sawtoothUptime = async (from: number, to: number): Promise<Point[]> => {
 		const res = await api.get<SawtoothResponse>(`/api/stats_device/${deviceId}/sawtooth/uptime`);
 		return res.points
@@ -149,9 +146,8 @@
 			// The uptime sawtooth covers the same window as the other charts.
 			nextUptime = uptimeSeries(await safe(sawtoothUptime(from, to), [] as Point[]));
 
-			// All Wi-Fi client stats (total + per-SSID + signal) come from the
-			// same wifi_ssid rollup (5m/1h/1d), so the "raw" ranges still use
-			// the finest tier.
+			// All Wi-Fi client stats come from the same wifi_ssid rollup, so the
+			// "raw" ranges still use the finest tier.
 			const wifiBuckets = await safe(wifiSSIDTask(r.granularity ?? '5m', from, to), [] as WifiSSIDBucket[]);
 			nextWifiSSIDs = wifiSSIDSeries(wifiBuckets);
 			nextWifiCount = wifiTotalCountSeries(wifiBuckets);
@@ -198,9 +194,8 @@
 		{ id: 'tx', label: 'Sent', slot: 2, points: bytesToBits(tx) }
 	];
 
-	// Signal strength is negative dBm (-100 .. -30): shifted into a positive
-	// plot range so the axis maths still works, and shifted back for display -
-	// "higher" on the chart = better (less negative) signal.
+	// dBm is negative: shift into positive for the axis maths, shift back for
+	// display - "higher" on the chart = better (less negative) signal.
 	const DBM_OFFSET = 100;
 	const dbmPlot = (points: Point[]): Point[] => points.map((p) => ({ t: p.t, v: p.v + DBM_OFFSET }));
 	const formatDbm = (v: number) => `${Math.round(v - DBM_OFFSET)} dBm`;
@@ -280,38 +275,22 @@
 		</div>
 		<div class="rounded-lg border border-border p-4">
 			<LineChart
-				title="Agent memory"
-				series={agentMemory}
-				{domain}
-				formatValue={formatKb}
-				formatTick={formatAgentMemoryTick}
-				{loading}
-				emptyText="No agent memory samples in this range yet."
-			/>
-		</div>
-		<div class="rounded-lg border border-border p-4">
-			<LineChart title="Disk usage" series={disk} {domain} yMax={100} formatValue={formatPercent} formatTick={formatPercentTick} {loading} />
-		</div>
-		<div class="rounded-lg border border-border p-4">
-			<LineChart
-				title="Network throughput"
-				series={network}
-				{domain}
-				minTop={MIN_NETWORK_SCALE_BPS}
-				formatValue={formatBitRate}
-				formatTick={formatNetworkTick}
-				{loading}
-				emptyText="No data in this range yet."
-			/>
-		</div>
-		<div class="rounded-lg border border-border p-4">
-			<LineChart
 				title="Wireless-Clients"
 				series={wifiCount}
 				{domain}
 				formatValue={(v) => String(Math.round(v))}
 				{loading}
 				emptyText="No connected Wi-Fi clients were reported in this range."
+			/>
+		</div>
+		<div class="rounded-lg border border-border p-4">
+			<LineChart
+				title="Wireless-Clients per SSID"
+				series={wifiSSIDs}
+				{domain}
+				formatValue={(v) => String(Math.round(v))}
+				{loading}
+				emptyText="No per-SSID client data in this range yet."
 			/>
 		</div>
 		<div class="rounded-lg border border-border p-4">
@@ -328,12 +307,28 @@
 		</div>
 		<div class="rounded-lg border border-border p-4">
 			<LineChart
-				title="Wirelesss-Clients per SSID"
-				series={wifiSSIDs}
+				title="Network throughput"
+				series={network}
 				{domain}
-				formatValue={(v) => String(Math.round(v))}
+				minTop={MIN_NETWORK_SCALE_BPS}
+				formatValue={formatBitRate}
+				formatTick={formatNetworkTick}
 				{loading}
-				emptyText="No per-SSID client data in this range yet."
+				emptyText="No data in this range yet."
+			/>
+		</div>
+		<div class="rounded-lg border border-border p-4">
+			<LineChart title="Disk usage" series={disk} {domain} yMax={100} formatValue={formatPercent} formatTick={formatPercentTick} {loading} />
+		</div>
+		<div class="rounded-lg border border-border p-4">
+			<LineChart
+				title="Agent memory"
+				series={agentMemory}
+				{domain}
+				formatValue={formatKb}
+				formatTick={formatAgentMemoryTick}
+				{loading}
+				emptyText="No agent memory samples in this range yet."
 			/>
 		</div>
 		<div class="rounded-lg border border-border p-4">

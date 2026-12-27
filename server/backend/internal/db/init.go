@@ -58,6 +58,8 @@ func InitDB() (*gorm.DB, error) {
 		&types.StatSawtooth{},
 		&types.WifiClient{}, &types.WifiSSIDStat{},
 		&types.FirmwareImage{}, &types.FirmwareDownloadToken{},
+		&types.AgentRelease{},
+		&types.DevicePackage{},
 	); err != nil {
 		return nil, fmt.Errorf("DB-init: failed to auto-migrate schema: %w", err)
 	}

@@ -5,14 +5,12 @@ import (
 	"controller/internal/types"
 )
 
-// wifiSettings is one flattened, template-ready WIFI entry - every field a
-// plain value, defaults already applied (see flattenWifi). Go templates
-// only treat a pointer's own zero value (nil) as falsy in an {{if}} -
-// a non-nil *bool pointing at false is still truthy, so
-// types.DeviceWirelessWIFISettings' pointer fields (see its own doc
-// comment on why they aren't resolved via group-inheritance the way
-// EffectiveDeviceWirelessSettings' own fields are) can never be handed to
-// the template directly.
+// wifiSettings is one flattened, template-ready WIFI entry - plain values with
+// defaults applied (flattenWifi). Go templates treat only nil as falsy in an
+// {{if}}, so a non-nil *bool pointing at false is still truthy;
+// types.DeviceWirelessWIFISettings' pointer fields (see its doc comment on why
+// they're not group-inherited like EffectiveDeviceWirelessSettings' own fields) can
+// never be handed to a template directly.
 type wifiSettings struct {
 	UID string
 
@@ -164,11 +162,10 @@ func RenderWireless(model openwrt_models.OpenWRTModel, settings types.EffectiveD
 	return renderTemplate("wireless", "default", WirelessData{Model: model, Settings: wirelessView(settings)})
 }
 
-// RenderUsteer renders /etc/config/usteer: the usteer settings of the group's
-// wireless settings, with the Wi-Fi networks that take part, and network - the
-// interface the access points talk to each other on (see
-// deviceconfig.usteerNetwork). An inactive usteer renders a stub that only
-// says so, so that switching it off changes the file and is therefore applied.
+// RenderUsteer renders /etc/config/usteer: the group's usteer settings, the
+// participating Wi-Fi networks, and network - the interface the access points talk
+// to each other on (deviceconfig.usteerNetwork). An inactive usteer renders a stub
+// that says so, so switching it off changes the file and is therefore applied.
 func RenderUsteer(model openwrt_models.OpenWRTModel, settings types.EffectiveDeviceWirelessSettings, network string) (string, error) {
 	view := wirelessView(settings)
 	view.UsteerNetwork = network

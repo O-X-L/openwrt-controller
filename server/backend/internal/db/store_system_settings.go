@@ -21,12 +21,10 @@ func (s *DefaultDeviceSystemSettingsStore) GetSystemSettingsByGroup(groupID int)
 	return ss, nil
 }
 
-// systemSettingsIsEmpty reports whether fields overrides nothing at all -
-// the "delete the row outright" case in UpsertSystemSettings, matching
-// GeneralSettings' UpsertGeneralSettings (there, with only two fields, this
-// check was just "both nil"; here, with many independent fields, it's
-// spelled out field-by-field rather than via reflection, to keep a typo'd
-// omission a compile error instead of a silent no-op).
+// systemSettingsIsEmpty reports whether fields overrides nothing - the
+// "delete the row outright" case in UpsertSystemSettings. Spelled out
+// field-by-field rather than via reflection, so a typo'd omission is a
+// compile error, not a silent no-op.
 func systemSettingsIsEmpty(f types.DeviceSystemSettings) bool {
 	return f.Timezone == nil && f.TimezoneName == nil && f.URandomSeedFile == nil &&
 		f.RequireConsoleLogin == nil && f.SyslogForwarding == nil && f.SyslogProtocol == nil &&
@@ -36,10 +34,8 @@ func systemSettingsIsEmpty(f types.DeviceSystemSettings) bool {
 }
 
 // UpsertSystemSettings is a full-replace, not a partial patch: an omitted
-// field reverts to "inherit" (nil), never keeps its previous value -
-// matching GeneralSettings' UpsertGeneralSettings. Only GroupID is read
-// from the groupID argument; fields.ID/GroupID/CreatedAt/Group are ignored
-// on input and set internally.
+// field reverts to "inherit" (nil), never its previous value. Only GroupID
+// is read from the groupID argument; the other fields are set internally.
 func (s *DefaultDeviceSystemSettingsStore) UpsertSystemSettings(groupID int, fields types.DeviceSystemSettings) (types.DeviceSystemSettings, error) {
 	if systemSettingsIsEmpty(fields) {
 		if err := s.DeleteSystemSettings(groupID); err != nil {
@@ -78,11 +74,10 @@ func (s *DefaultDeviceSystemSettingsStore) DeleteSystemSettings(groupID int) err
 }
 
 // ResolveEffectiveSystemSettings walks groupID's ancestor chain (nearest
-// first, see groupChainToRoot) and takes the first non-nil value found per
-// field; whatever no group in the whole chain (including "global") sets
-// falls back to that field's hardcoded fallback - a struct tag for every
-// scalar field (see fallbackFor), a literal here for Timeservers, whose
-// multi-value default doesn't fit a single tag.
+// first, see groupChainToRoot) and takes the first non-nil value per field;
+// whatever no group sets falls back to the field's hardcoded fallback - a
+// struct tag for every scalar field (see fallbackFor), a literal here for
+// Timeservers, whose multi-value default doesn't fit a single tag.
 func (s *DefaultDeviceSystemSettingsStore) ResolveEffectiveSystemSettings(groupID int) (types.EffectiveDeviceSystemSettings, error) {
 	chain, err := groupChainToRoot(s.DB, groupID)
 	if err != nil {

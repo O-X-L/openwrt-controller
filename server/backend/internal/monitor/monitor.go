@@ -53,6 +53,11 @@ const (
 	// Only dispatched to AP devices - wifiClientsCommand returns "" for non-AP models.
 	TypeWifiClients = "wifi-clients"
 
+	// TypeInstalledPackages lists the device's installed apk packages
+	// (mqttservice.recordInstalledPackages). Never a stats row; recorded into the
+	// device_packages table once per GetInstalledPackagesIntervalSeconds.
+	TypeInstalledPackages = "installed-packages"
+
 	// TypeAgentMemory is the agent's own memory use, from its heartbeat
 	// (mqttservice.recordAgentMemory). A time-series stat but not a monitoring-task -
 	// in HeartbeatStatTypes, not Tasks.
@@ -80,11 +85,12 @@ func wifiClientsCommand(d types.Device) string {
 // IsValidType so the stats API never claims to query them. Wi-Fi clients live in their own
 // tables (types.WifiClient + WifiSSIDStat), so the total is derived from those instead.
 var nonStatTypes = map[string]bool{
-	TypeHardwareModel: true,
-	TypeMACAddress:    true,
-	TypeCPUCores:      true,
-	TypeIPAddresses:   true,
-	TypeWifiClients:   true,
+	TypeHardwareModel:     true,
+	TypeMACAddress:        true,
+	TypeCPUCores:          true,
+	TypeIPAddresses:       true,
+	TypeWifiClients:       true,
+	TypeInstalledPackages: true,
 }
 
 // MonitoringTask is one periodically-scheduled handle_generic_task dispatched to every
@@ -146,6 +152,9 @@ func buildTasks() []MonitoringTask {
 		// Wi-Fi clients (count + signal quality); AP models only, sampled
 		// faster than the rest (clients roam).
 		{Type: TypeWifiClients, CommandFor: wifiClientsCommand, Interval: time.Duration(config.GetMonitorWirelessIntervalSeconds()) * time.Second},
+		// Installed apk packages (name-version per line), sampled hourly - the
+		// WebUI's package-upgrade list reads from the last recorded inventory.
+		{Type: TypeInstalledPackages, Command: "apk list --installed | cut -d ' ' -f1", Interval: time.Duration(config.GetInstalledPackagesIntervalSeconds()) * time.Second},
 		{
 			Type: TypeHardwareModel, Command: "ubus call system board", Interval: interval,
 			Refresh: FirmwareRefreshInterval,

@@ -1,5 +1,4 @@
-// Pure logic of the device page's task history: the two categories shown as
-// tabs, the query for GET /api/devices/{id}/tasks, and paging by cursor.
+// Task-history logic: the two categories, the tasks query, and cursor paging.
 
 export type TaskCategory = 'management' | 'monitoring';
 
@@ -34,8 +33,7 @@ export function taskListQuery(p: TaskListParams): string {
 	return parts.join('&');
 }
 
-// Paging keeps the cursors of the pages walked so far: [] is the newest page,
-// [c1] the page after c1, ... Going "newer" is just popping the last one.
+// Cursors of the pages walked so far: [] = newest, [c1] = page after c1. "Newer" pops the last.
 
 export const currentBefore = (cursors: number[]): number | undefined => cursors[cursors.length - 1];
 export const pageNumber = (cursors: number[]): number => cursors.length + 1;

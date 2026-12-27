@@ -91,10 +91,8 @@ func TestOnConnectAuthenticateRejectsWillFlag(t *testing.T) {
 	}}
 	hook := newDeviceAuthHook(store)
 
-	// Otherwise-valid credentials, but WillFlag is set - this is the
-	// exact shape of a CONNECT packet that would otherwise let a device
-	// plant an LWT pointing at another device's rx/task topic (see this
-	// hook's doc comment).
+	// Valid credentials plus WillFlag: the shape that would let a device
+	// plant an LWT at another device's rx/task (see the hook's doc comment).
 	if ok := hook.OnConnectAuthenticate(&mqtt.Client{}, connectPacketWithWill("dev1", "s3cr3t", "openwrt/dev2/rx/task")); ok {
 		t.Error("expected a CONNECT with WillFlag set to be rejected even with valid connect_id/connect_key")
 	}
@@ -199,16 +197,12 @@ func TestOnDisconnectRecordsDeviceOffline(t *testing.T) {
 	}
 }
 
-// The session-takeover skip branch (cl.IsTakenOver()) has no unit-level
-// test here: mqtt.Client's isTakenOver flag is set by mochi-mqtt's own
-// server.go (inheritClientSession) and has no exported setter, so a
-// package-external test like this one can't construct a *mqtt.Client that
-// reports IsTakenOver() true - unlike the err parameter this branch used
-// to (incorrectly) key off, which a plain struct literal could fake. See
-// this method's own doc comment for why err itself can't be trusted here.
-// The real proof this branch works is
-// test/integration's TestEndToEndSessionTakeoverNeverFlipsDeviceOffline,
-// which drives an actual mochi-mqtt session takeover end-to-end.
+// The session-takeover skip branch (cl.IsTakenOver()) has no unit test:
+// mqtt.Client's isTakenOver flag is set by mochi's server.go and has no
+// exported setter, so a struct literal can't fake it (unlike the err param
+// this branch used to key off - see the method's doc comment for why err
+// can't be trusted). The real proof is test/integration's
+// TestEndToEndSessionTakeoverNeverFlipsDeviceOffline.
 
 func TestOnDisconnectWithoutBoundIdentityIsNoOp(t *testing.T) {
 	called := false
@@ -220,8 +214,7 @@ func TestOnDisconnectWithoutBoundIdentityIsNoOp(t *testing.T) {
 	}}
 	hook := newDeviceAuthHook(store)
 
-	// A connection that never made it through OnConnectAuthenticate has no
-	// Properties.Username bound - nothing to record.
+	// Never bound through OnConnectAuthenticate - no connect_id to record.
 	hook.OnDisconnect(&mqtt.Client{}, nil, false)
 
 	if called {

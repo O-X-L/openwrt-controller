@@ -23,12 +23,10 @@ func (s *DefaultDeviceNetworkSettingsStore) GetNetworkSettingsByGroup(groupID in
 	return ns, nil
 }
 
-// UpsertNetworkSettings is a full-replace, not a partial patch, matching
-// GeneralSettings' UpsertGeneralSettings: a nil vlans list means "VLANs not
-// overridden here, inherit" and a nil untaggedDHCP the same for that field;
-// with both nil the whole row is deleted outright. A non-nil (possibly
-// empty) vlans list always fully replaces whatever VLAN rows existed
-// before, never merges with them.
+// UpsertNetworkSettings is a full-replace, not a partial patch: a nil vlans
+// list means "inherit" and nil untaggedDHCP likewise; with both nil the row
+// is deleted. A non-nil (possibly empty) vlans list fully replaces existing
+// VLAN rows, never merges with them.
 func (s *DefaultDeviceNetworkSettingsStore) UpsertNetworkSettings(groupID int, vlans []types.DeviceVLANSettings, untaggedDHCP *bool) (types.DeviceNetworkSettings, error) {
 	if vlans == nil && untaggedDHCP == nil {
 		if err := s.DeleteNetworkSettings(groupID); err != nil {

@@ -12,15 +12,13 @@ if ! which docker >/dev/null; then
   exit 1
 fi
 
-# The frontend service's bind-mounted node_modules/ should stay owned by
-# the invoking host user, not root (see docker-compose.yml's `frontend`
-# service).
+# The frontend service's bind-mounted node_modules/ should stay owned by the
+# invoking host user, not root (see docker-compose.yml's `frontend` service).
 export DOCKER_UID="$(id -u)"
 export DOCKER_GID="$(id -g)"
 
 docker compose -f docker-compose.yml -p openwrt-controller down
 # Only the two services local development needs - `test-device` builds the
 # e2e-device image, whose base (localhost/owrt-controller-test-rootfs:local) is
-# only produced by scripts/dev/test_integration_e2e_device.sh; building it here
-# would fail without that image.
+# only produced by test_integration_e2e_device.sh; building it here would fail.
 docker compose -f docker-compose.yml -p openwrt-controller up --build api frontend

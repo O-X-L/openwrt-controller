@@ -1,6 +1,5 @@
-// Turns a failed task's stored events (the agent's MQTT responses, kept as a
-// JSON array on the task) into something a person can read: what failed, and
-// the output of the commands involved.
+// Failed task's stored events (agent MQTT responses) -> human-readable "what
+// failed" plus the command output.
 
 export const FAILED_STATUSES = ['failed', 'failed_rolled_back', 'timed_out'];
 
@@ -29,8 +28,7 @@ function parseEvents(raw: string): AgentEvent[] {
 	}
 }
 
-// The agent leaves empty lists out of its messages (an empty Lua table would
-// encode as an object), so anything that is not a list of strings is "none".
+// The agent omits empty lists (an empty Lua table would encode as an object).
 function strings(v: unknown): string[] {
 	return Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
 }
@@ -40,12 +38,9 @@ function section(title: string, lines: string[]): FailureSection[] {
 	return shown.length > 0 ? [{ title, lines: shown }] : [];
 }
 
-// The device-reported result of a config update: the pre-update warning from
-// the "start" event (if the pre-check failed - non-blocking, but worth
-// surfacing) and, from the "end" event, which files changed plus the
-// apply/verify/rollback command+output lists. Shared by describeFailure
-// (failed updates) and describeConfigDetails (successful ones) so both surface
-// the same information.
+// Config-update result: the "start" warning (non-blocking pre-check failure)
+// plus the "end" event's changed files and apply/verify/rollback output.
+// Shared by describeFailure and describeConfigDetails.
 function configSections(start: AgentEvent | undefined, end: AgentEvent | undefined): FailureSection[] {
 	const out: FailureSection[] = [];
 	if (start && typeof start.error === 'string' && start.error !== '') {
@@ -64,10 +59,8 @@ function configSections(start: AgentEvent | undefined, end: AgentEvent | undefin
 
 /**
  * What went wrong with a failed task, or null for one that did not fail.
- *
- * A config update that is rolled back always carries a rollback result; the
- * step that failed follows from which outputs exist - verification only runs
- * after a successful apply, so verify output means verify failed.
+ * The failed step follows from which outputs exist: verify only runs after a
+ * successful apply, so verify output means verify failed.
  */
 export function describeFailure(task: { status: string; kind: string; events: string }): FailureInfo | null {
 	if (!isFailedStatus(task.status)) return null;
@@ -125,10 +118,9 @@ export function describeFailure(task: { status: string; kind: string; events: st
 	return { headline: 'The task failed.', sections: [] };
 }
 
-// The device-reported progress of a system_upgrade task: the pre-flight, the
-// checksum verify and the sysupgrade -T compatibility verdict, plus any refusal
-// reason on the final "apply" event. Shared by describeFailure (failed) and
-// describeUpgradeDetails (successful/in-progress) so both surface the same info.
+// system_upgrade progress: pre-flight, checksum verify, sysupgrade -T compat
+// verdict, plus any refusal on the final "apply". Shared by describeFailure
+// and describeUpgradeDetails.
 function upgradeSections(events: AgentEvent[]): FailureSection[] {
 	const out: FailureSection[] = [];
 	const find = (name: string) => events.find((e) => e.event === name);
@@ -152,22 +144,16 @@ function upgradeSections(events: AgentEvent[]): FailureSection[] {
 	return out;
 }
 
-/**
- * The details worth showing for a system_upgrade task whatever its status - the
- * pre-flight/verify/compat output the agent reported (and the refusal reason on
- * a failed one). Empty for anything but a system_upgrade task.
- */
+/** system_upgrade task details (pre-flight/verify/compat + refusal), any status; empty otherwise. */
 export function describeUpgradeDetails(task: { kind: string; events: string }): FailureSection[] {
 	if (task.kind !== 'system_upgrade') return [];
 	return upgradeSections(parseEvents(task.events));
 }
 
 /**
- * The details worth showing for a *successful* config task - which files the
- * update changed, and the device's apply/verify output (the same sections
- * describeFailure shows for a failed one, minus the failure headline). Empty
- * for anything else, e.g. an update where nothing changed (the agent's "end"
- * event then carries no output).
+ * A successful config task's details - changed files and apply/verify output
+ * (same sections as describeFailure, minus the headline). Empty otherwise, e.g.
+ * an update where nothing changed.
  */
 export function describeConfigDetails(task: { kind: string; events: string }): FailureSection[] {
 	if (task.kind !== 'config') return [];

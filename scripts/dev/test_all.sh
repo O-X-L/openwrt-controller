@@ -16,10 +16,9 @@ set -u
 
 cd "$(dirname "$0")"
 
-# Everything (titles, verdicts and the full output of every test script) is also
-# written to a log file under <repo-root>/tmp/test.log, so a run can be reported
-# and diagnosed afterwards. The terminal stays quiet by default (verdicts only);
-# the log always captures the verbose detail. Override with LOG_FILE=<path>.
+# Everything (titles, verdicts and full per-test output) is also written to
+# <repo-root>/tmp/test.log for later reporting. Terminal stays quiet by default
+# (verdicts only); the log always captures verbose detail. Override LOG_FILE=<path>.
 REPO_ROOT="$(cd ../.. && pwd)"
 LOG_FILE="${LOG_FILE:-${REPO_ROOT}/tmp/test.log}"
 mkdir -p "$(dirname "$LOG_FILE")"
@@ -96,11 +95,12 @@ run_test 'Unit-Tests: Client Cleanup Script' ./test_unit_client_cleanup.sh
 run_test 'Unit-Tests: Client Reinstall Script' ./test_unit_client_reinstall.sh
 run_test 'Unit-Tests: Client MQTT Module' ./test_unit_client_mqtt.sh
 
-bash ./test_device_release_matrix.sh 2>&1 | tee -a "$LOG_FILE"
+LOG_FILE="$LOG_FILE" bash ./test_device_release_matrix.sh 2>&1 | tee -a "$LOG_FILE"
 
 #run_test 'Integration-Tests: Client Setup' ./test_integration_device_setup.sh
 #run_test 'Integration-Tests: Client Cleanup Script' ./test_integration_device_cleanup.sh
 #run_test 'Integration-Tests: Client Firmware Upgrade' ./test_integration_device_upgrade.sh
+#run_test 'Integration-Tests: Client Package Upgrade' ./test_integration_device_package_upgrade.sh
 #run_test 'Integration-Tests: Config Templates' ./test_integration_device_config_templates.sh
 #run_test 'Integration-Tests: Client Decrypt' ./test_integration_device_decrypt.sh
 #run_test 'Integration-Tests: Client Update Repo' ./test_integration_device_update_repo.sh

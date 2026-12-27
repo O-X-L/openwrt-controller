@@ -33,6 +33,21 @@ func TestLocalPublisherPublishesConfigToRXTopic(t *testing.T) {
 	}
 }
 
+func TestLocalPublisherPublishesPackageUpgradeToRXTaskTopic(t *testing.T) {
+	broker := &fakeBroker{}
+	pub := NewLocalPublisher(broker)
+
+	if err := pub.Publish("abc123", config.TASK_KIND_PACKAGE_UPGRADE, `{"id":"p1"}`); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(broker.published) != 1 {
+		t.Fatalf("expected 1 publish, got %d", len(broker.published))
+	}
+	if broker.published[0].Topic != "openwrt/abc123/rx/task" {
+		t.Errorf("package_upgrade must ride the rx/task topic like generic, got %s", broker.published[0].Topic)
+	}
+}
+
 func TestLocalPublisherRejectsUnknownKind(t *testing.T) {
 	broker := &fakeBroker{}
 	pub := NewLocalPublisher(broker)

@@ -21,14 +21,17 @@ type TestMockDeviceStore struct {
 	UpdateDeviceMACAddressFunc       func(connectID, mac string) error
 	UpdateDeviceIPAddressesFunc      func(deviceID int, ips []types.DeviceIP) error
 	UpdateDeviceCommentFunc          func(deviceID int, comment string) error
+	UpdateDeviceNameFunc             func(deviceID int, name string) error
 	UpdateDeviceGroupFunc            func(deviceID, groupID int) error
 	UpdateDeviceCPUCoresFunc         func(connectID string, cores int) error
 	UpdateDeviceLastConfigUpdateFunc func(connectID string, at time.Time, configHash string) error
 	UpdateDeviceModelFunc            func(deviceID int, model string) error
 	UpdateDeviceFirmwareVersionFunc  func(deviceID int, version string) error
 	UpdateDeviceAgentVersionFunc     func(connectID, version string) error
+	UpdateDeviceBootstrapVersionFunc func(connectID, version string) error
 	UpdateDeviceApkPinVersionFunc    func(deviceID int, compat string) error
 	ListDevicesWithStaleApkPinFunc   func(expected string) ([]types.Device, error)
+	ListAgentVersionsFunc            func() ([]string, error)
 	SetDeviceOnlineFunc              func(connectID string, at time.Time) error
 	SetDeviceOfflineFunc             func(connectID string, wentOfflineAt time.Time) error
 	ListStaleOnlineDevicesFunc       func(cutoff time.Time) ([]types.Device, error)
@@ -125,6 +128,13 @@ func (m *TestMockDeviceStore) UpdateDeviceComment(deviceID int, comment string) 
 	return nil
 }
 
+func (m *TestMockDeviceStore) UpdateDeviceName(deviceID int, name string) error {
+	if m.UpdateDeviceNameFunc != nil {
+		return m.UpdateDeviceNameFunc(deviceID, name)
+	}
+	return nil
+}
+
 func (m *TestMockDeviceStore) UpdateDeviceGroup(deviceID, groupID int) error {
 	if m.UpdateDeviceGroupFunc != nil {
 		return m.UpdateDeviceGroupFunc(deviceID, groupID)
@@ -167,6 +177,13 @@ func (m *TestMockDeviceStore) UpdateDeviceAgentVersion(connectID, version string
 	return nil
 }
 
+func (m *TestMockDeviceStore) UpdateDeviceBootstrapVersion(connectID, version string) error {
+	if m.UpdateDeviceBootstrapVersionFunc != nil {
+		return m.UpdateDeviceBootstrapVersionFunc(connectID, version)
+	}
+	return nil
+}
+
 func (m *TestMockDeviceStore) UpdateDeviceApkPinVersion(deviceID int, compat string) error {
 	if m.UpdateDeviceApkPinVersionFunc != nil {
 		return m.UpdateDeviceApkPinVersionFunc(deviceID, compat)
@@ -177,6 +194,13 @@ func (m *TestMockDeviceStore) UpdateDeviceApkPinVersion(deviceID int, compat str
 func (m *TestMockDeviceStore) ListDevicesWithStaleApkPin(expected string) ([]types.Device, error) {
 	if m.ListDevicesWithStaleApkPinFunc != nil {
 		return m.ListDevicesWithStaleApkPinFunc(expected)
+	}
+	return nil, nil
+}
+
+func (m *TestMockDeviceStore) ListAgentVersions() ([]string, error) {
+	if m.ListAgentVersionsFunc != nil {
+		return m.ListAgentVersionsFunc()
 	}
 	return nil, nil
 }
@@ -352,13 +376,15 @@ func (m *TestMockTaskStore) HasActiveTaskOfKind(deviceID int, kind string) (bool
 
 // TestMockStatStore implements db.StatStore for testing.
 type TestMockStatStore struct {
-	AddStatFunc                      func(deviceID int, monitorType, valueJSON string, recordedAt time.Time) error
-	GetLastStatsFunc                 func(deviceID int, monitorType string, limit int) ([]types.Stat, error)
-	GetLastStatsForDevicesFunc       func(deviceIDs []int, monitorType string) ([]types.Stat, error)
-	GetStatsInRangeFunc              func(monitorType string, from, to time.Time) ([]types.Stat, error)
-	GetStatsInRangeForDevicesFunc    func(deviceIDs []int, monitorType string, from, to time.Time) ([]types.Stat, error)
-	GetEarliestStatTimeFunc          func(monitorType string) (*time.Time, error)
-	DeleteStatsOlderThanForGroupFunc func(groupID int, cutoff time.Time) (int64, error)
+	AddStatFunc                           func(deviceID int, monitorType, valueJSON string, recordedAt time.Time) error
+	GetLastStatsFunc                      func(deviceID int, monitorType string, limit int) ([]types.Stat, error)
+	GetLastStatsForDevicesFunc            func(deviceIDs []int, monitorType string) ([]types.Stat, error)
+	GetLastStatsForDevicesForTypesFunc    func(deviceIDs []int, monitorTypes []string) ([]types.Stat, error)
+	GetStatsInRangeFunc                   func(monitorType string, from, to time.Time) ([]types.Stat, error)
+	GetStatsInRangeForDevicesFunc         func(deviceIDs []int, monitorType string, from, to time.Time) ([]types.Stat, error)
+	GetStatsInRangeForDevicesForTypesFunc func(deviceIDs []int, monitorTypes []string, from, to time.Time) ([]types.Stat, error)
+	GetEarliestStatTimeFunc               func(monitorType string) (*time.Time, error)
+	DeleteStatsOlderThanForGroupFunc      func(groupID int, cutoff time.Time) (int64, error)
 }
 
 func (m *TestMockStatStore) AddStat(deviceID int, monitorType, valueJSON string, recordedAt time.Time) error {
@@ -382,6 +408,13 @@ func (m *TestMockStatStore) GetLastStatsForDevices(deviceIDs []int, monitorType 
 	return nil, nil
 }
 
+func (m *TestMockStatStore) GetLastStatsForDevicesForTypes(deviceIDs []int, monitorTypes []string) ([]types.Stat, error) {
+	if m.GetLastStatsForDevicesForTypesFunc != nil {
+		return m.GetLastStatsForDevicesForTypesFunc(deviceIDs, monitorTypes)
+	}
+	return nil, nil
+}
+
 func (m *TestMockStatStore) GetStatsInRange(monitorType string, from, to time.Time) ([]types.Stat, error) {
 	if m.GetStatsInRangeFunc != nil {
 		return m.GetStatsInRangeFunc(monitorType, from, to)
@@ -392,6 +425,13 @@ func (m *TestMockStatStore) GetStatsInRange(monitorType string, from, to time.Ti
 func (m *TestMockStatStore) GetStatsInRangeForDevices(deviceIDs []int, monitorType string, from, to time.Time) ([]types.Stat, error) {
 	if m.GetStatsInRangeForDevicesFunc != nil {
 		return m.GetStatsInRangeForDevicesFunc(deviceIDs, monitorType, from, to)
+	}
+	return nil, nil
+}
+
+func (m *TestMockStatStore) GetStatsInRangeForDevicesForTypes(deviceIDs []int, monitorTypes []string, from, to time.Time) ([]types.Stat, error) {
+	if m.GetStatsInRangeForDevicesForTypesFunc != nil {
+		return m.GetStatsInRangeForDevicesForTypesFunc(deviceIDs, monitorTypes, from, to)
 	}
 	return nil, nil
 }
@@ -412,12 +452,13 @@ func (m *TestMockStatStore) DeleteStatsOlderThanForGroup(groupID int, cutoff tim
 
 // TestMockStatRollupStore implements db.StatRollupStore for testing.
 type TestMockStatRollupStore struct {
-	AddRollupsFunc                   func(rows []types.StatRollup) error
-	GetLatestRollupBucketStartFunc   func(monitorType, granularity string) (*time.Time, error)
-	GetEarliestRollupBucketStartFunc func(monitorType, granularity string) (*time.Time, error)
-	GetRollupsInRangeFunc            func(monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
-	GetRollupsForDevicesInRangeFunc  func(deviceIDs []int, monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
-	DeleteRollupsOlderThanFunc       func(granularity string, cutoff time.Time) (int64, error)
+	AddRollupsFunc                          func(rows []types.StatRollup) error
+	GetLatestRollupBucketStartFunc          func(monitorType, granularity string) (*time.Time, error)
+	GetEarliestRollupBucketStartFunc        func(monitorType, granularity string) (*time.Time, error)
+	GetRollupsInRangeFunc                   func(monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
+	GetRollupsForDevicesInRangeFunc         func(deviceIDs []int, monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error)
+	GetRollupsForDevicesInRangeForTypesFunc func(deviceIDs []int, monitorTypes []string, granularity string, from, to time.Time) ([]types.StatRollup, error)
+	DeleteRollupsOlderThanFunc              func(granularity string, cutoff time.Time) (int64, error)
 }
 
 func (m *TestMockStatRollupStore) AddRollups(rows []types.StatRollup) error {
@@ -451,6 +492,13 @@ func (m *TestMockStatRollupStore) GetRollupsInRange(monitorType, granularity str
 func (m *TestMockStatRollupStore) GetRollupsForDevicesInRange(deviceIDs []int, monitorType, granularity string, from, to time.Time) ([]types.StatRollup, error) {
 	if m.GetRollupsForDevicesInRangeFunc != nil {
 		return m.GetRollupsForDevicesInRangeFunc(deviceIDs, monitorType, granularity, from, to)
+	}
+	return nil, nil
+}
+
+func (m *TestMockStatRollupStore) GetRollupsForDevicesInRangeForTypes(deviceIDs []int, monitorTypes []string, granularity string, from, to time.Time) ([]types.StatRollup, error) {
+	if m.GetRollupsForDevicesInRangeForTypesFunc != nil {
+		return m.GetRollupsForDevicesInRangeForTypesFunc(deviceIDs, monitorTypes, granularity, from, to)
 	}
 	return nil, nil
 }
@@ -600,6 +648,54 @@ func (m *TestMockGlobalSystemSettingsStore) ResolveEffectiveGlobalSystemSettings
 		return m.ResolveEffectiveGlobalSystemSettingsFunc()
 	}
 	return types.EffectiveGlobalSystemSettings{}, nil
+}
+
+// TestMockAgentReleaseStore implements db.AgentReleaseStore for testing.
+type TestMockAgentReleaseStore struct {
+	GetAgentReleaseFunc        func() (types.AgentRelease, error)
+	UpsertAgentVersionFunc     func(version string) error
+	UpsertBootstrapVersionFunc func(version string) error
+}
+
+func (m *TestMockAgentReleaseStore) GetAgentRelease() (types.AgentRelease, error) {
+	if m.GetAgentReleaseFunc != nil {
+		return m.GetAgentReleaseFunc()
+	}
+	return types.AgentRelease{}, ErrNotFound
+}
+
+func (m *TestMockAgentReleaseStore) UpsertAgentVersion(version string) error {
+	if m.UpsertAgentVersionFunc != nil {
+		return m.UpsertAgentVersionFunc(version)
+	}
+	return nil
+}
+
+func (m *TestMockAgentReleaseStore) UpsertBootstrapVersion(version string) error {
+	if m.UpsertBootstrapVersionFunc != nil {
+		return m.UpsertBootstrapVersionFunc(version)
+	}
+	return nil
+}
+
+// TestMockDevicePackageStore implements db.DevicePackageStore for testing.
+type TestMockDevicePackageStore struct {
+	ReplaceDevicePackagesFunc func(deviceID int, pkgs []types.DevicePackage) error
+	ListDevicePackagesFunc    func(deviceID int) ([]types.DevicePackage, error)
+}
+
+func (m *TestMockDevicePackageStore) ReplaceDevicePackages(deviceID int, pkgs []types.DevicePackage) error {
+	if m.ReplaceDevicePackagesFunc != nil {
+		return m.ReplaceDevicePackagesFunc(deviceID, pkgs)
+	}
+	return nil
+}
+
+func (m *TestMockDevicePackageStore) ListDevicePackages(deviceID int) ([]types.DevicePackage, error) {
+	if m.ListDevicePackagesFunc != nil {
+		return m.ListDevicePackagesFunc(deviceID)
+	}
+	return []types.DevicePackage{}, nil
 }
 
 // TestMockDeviceNetworkSettingsStore implements db.DeviceNetworkSettingsStore for testing.
@@ -1072,16 +1168,16 @@ func (m *TestMockWifiSSIDStatStore) DeleteWifiSSIDStatsOlderThan(cutoff time.Tim
 
 // TestMockFirmwareImageStore implements db.FirmwareImageStore for testing.
 type TestMockFirmwareImageStore struct {
-	CreateFirmwareImageFunc                 func(img types.FirmwareImage) (types.FirmwareImage, error)
-	GetFirmwareImageByIDFunc                func(id int) (types.FirmwareImage, error)
-	GetFirmwareImageByModelVersionSourceFunc  func(model, version, source string) (types.FirmwareImage, error)
-	ListFirmwareImagesFunc                  func() ([]types.FirmwareImage, error)
-	ListFirmwareImagesByModelFunc           func(model string) ([]types.FirmwareImage, error)
-	DeleteFirmwareImageFunc                 func(id int) error
-	CreateFirmwareDownloadTokenFunc         func(token string, firmwareImageID, deviceID int, expiresAt time.Time) (types.FirmwareDownloadToken, error)
-	GetFirmwareDownloadTokenFunc            func(token string) (types.FirmwareDownloadToken, error)
-	DeleteFirmwareDownloadTokenFunc         func(token string) error
-	DeleteExpiredFirmwareDownloadTokensFunc func(cutoff time.Time) (int64, error)
+	CreateFirmwareImageFunc                  func(img types.FirmwareImage) (types.FirmwareImage, error)
+	GetFirmwareImageByIDFunc                 func(id int) (types.FirmwareImage, error)
+	GetFirmwareImageByModelVersionSourceFunc func(model, version, source string) (types.FirmwareImage, error)
+	ListFirmwareImagesFunc                   func() ([]types.FirmwareImage, error)
+	ListFirmwareImagesByModelFunc            func(model string) ([]types.FirmwareImage, error)
+	DeleteFirmwareImageFunc                  func(id int) error
+	CreateFirmwareDownloadTokenFunc          func(token string, firmwareImageID, deviceID int, expiresAt time.Time) (types.FirmwareDownloadToken, error)
+	GetFirmwareDownloadTokenFunc             func(token string) (types.FirmwareDownloadToken, error)
+	DeleteFirmwareDownloadTokenFunc          func(token string) error
+	DeleteExpiredFirmwareDownloadTokensFunc  func(cutoff time.Time) (int64, error)
 }
 
 func (m *TestMockFirmwareImageStore) CreateFirmwareImage(img types.FirmwareImage) (types.FirmwareImage, error) {

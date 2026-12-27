@@ -1,5 +1,4 @@
-// The error type and response handling behind api.ts, kept free of the app's
-// state so it can be unit-tested.
+// Error type + response handling behind api.ts (state-free, unit-tested).
 
 export class ApiError extends Error {
 	status: number;
@@ -12,10 +11,8 @@ export class ApiError extends Error {
 }
 
 /**
- * The JSON of a successful response. A 2xx answer that is not JSON - typically
- * the web page, served for an endpoint the running controller does not know,
- * or for a session that has expired - is reported as exactly that, not as an
- * anonymous parse failure.
+ * The JSON of a successful response. A non-JSON 2xx (typically a web page - an
+ * unknown endpoint or an expired session) is reported as exactly that.
  */
 export function parseJsonBody(status: number, text: string, path: string, finalUrl = '', redirected = false): unknown {
 	try {
@@ -24,8 +21,7 @@ export function parseJsonBody(status: number, text: string, path: string, finalU
 		const looksLikeHtml = /^\s*<(!doctype|html)/i.test(text);
 		if (!looksLikeHtml) throw new ApiError(status, `${path} answered with something that is not JSON`);
 
-		// Where the answer really came from: a redirect (to the login page) means the session is gone; a plain
-		// web page for an API path means the server behind this URL has no such endpoint.
+		// A redirect (login) = session gone; a plain web page = no such endpoint on this server.
 		const origin = originOf(finalUrl);
 		throw new ApiError(
 			status,

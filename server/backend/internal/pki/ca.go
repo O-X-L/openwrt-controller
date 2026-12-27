@@ -1,19 +1,16 @@
-// Package pki issues per-device mTLS client-certificates at onboarding time
-// (see Design.md: "encrypted MQTT ... with PKI and client-cert-auth"). The
-// root of trust is an external PKI: the service is only ever handed an
-// already-signed intermediate sub-CA (cert + key) and uses it to dynamically
-// sign client certs, so it never generates its own root.
+// Package pki issues per-device mTLS client-certificates at onboarding (Design.md:
+// "encrypted MQTT ... with PKI and client-cert-auth"). The root of trust is an
+// external PKI: the service is only handed an already-signed intermediate sub-CA
+// (cert + key) and uses it to sign client certs, so it never generates its own root.
 //
-// Keys are ECDSA. The CA signing keys (root + sub-CA) use NIST P-521
-// (~256-bit classical) because they are long-lived and sign everything; the
-// leaf keys (server + client certificates) use P-384 (~192-bit) - a balance
-// of strength and per-device handshake cost. ECDSA is chosen over Ed25519
-// for its much broader X.509/TLS-client-cert support across the constrained
-// TLS stacks OpenWRT devices actually run (mbedTLS via lua-eco, wolfSSL,
-// OpenSSL) - Ed25519 client-cert support on those is patchier. The signature
-// hash follows the signer's own curve automatically (Go pairs P-384 with
-// SHA-384, P-521 with SHA-512). No ECDSA curve is post-quantum: Shor's
-// algorithm breaks the elliptic-curve discrete-log problem regardless of size.
+// Keys are ECDSA. CA signing keys (root + sub-CA) use NIST P-521 (~256-bit) as
+// long-lived signers of everything; leaf keys (server + client certs) use P-384
+// (~192-bit) - strength balanced against per-device handshake cost. ECDSA over
+// Ed25519 for its broader X.509/TLS-client-cert support on the constrained TLS stacks
+// OpenWRT devices run (mbedTLS via lua-eco, wolfSSL, OpenSSL) - Ed25519 client-cert
+// support there is patchier. The signature hash follows the signer's curve (Go pairs
+// P-384 with SHA-384, P-521 with SHA-512). No ECDSA curve is post-quantum: Shor's
+// algorithm breaks elliptic-curve discrete-log regardless of size.
 package pki
 
 import (
@@ -53,10 +50,10 @@ type CA struct {
 	Key  *ecdsa.PrivateKey
 }
 
-// LoadCA loads the sub-CA cert + key handed to the service by the external
-// PKI. Unlike a self-owned root, it is never generated on demand - if either
-// file is missing, that's a provisioning error and LoadCA fails instead of
-// fabricating a substitute that wouldn't chain to the real root anyone else trusts.
+// LoadCA loads the sub-CA cert + key handed to the service by the external PKI.
+// Unlike a self-owned root it's never generated on demand - a missing file is a
+// provisioning error, and LoadCA fails rather than fabricate a substitute that
+// wouldn't chain to the real root anyone else trusts.
 func LoadCA(certPath, keyPath string) (*CA, error) {
 	certPEM, err := os.ReadFile(certPath)
 	if err != nil {
@@ -169,11 +166,10 @@ func (ca *CA) SignClientCert(commonName string) (certPEM string, keyPEM string, 
 	return certPEM, keyPEM, nil
 }
 
-// WriteClientCert persists a signed client cert + key to disk under
-// dir/clients/ as <id>.{crt,key} (id is the connect_id the cert was issued
-// for, dir the sub-CA's own directory) - so issued certs survive a restart
-// for later lookup/revocation, even though the PEM content itself is what's
-// actually handed to the device (inline, via the onboarding command).
+// WriteClientCert persists a signed client cert + key to dir/clients/ as
+// <id>.{crt,key} (id the connect_id it was issued for) - so issued certs survive a
+// restart for later lookup/revocation, even though the PEM itself is handed to the
+// device inline via the onboarding command.
 func WriteClientCert(dir, id, certPEM, keyPEM string) error {
 	clientsDir := filepath.Join(dir, "clients")
 	if err := os.MkdirAll(clientsDir, 0o755); err != nil {
@@ -204,12 +200,11 @@ func parseCertPEM(data []byte) (*x509.Certificate, error) {
 	return x509.ParseCertificate(block.Bytes)
 }
 
-// findMatchingCertPEM scans every CERTIFICATE block in data - which may be a
-// lone cert or a chain bundle - and returns whichever one
-// is the actual keypair match for key. This makes LoadCA tolerant of being
-// pointed at the wrong file in a chain: it just picks the right cert out of
-// it instead of silently pairing the wrong cert with the right key (which
-// would sign certs that don't verify against anything).
+// findMatchingCertPEM scans every CERTIFICATE block in data (a lone cert or a
+// chain bundle) and returns the one that actually matches key. This makes LoadCA
+// tolerant of being pointed at the wrong file in a chain - it picks the right cert
+// instead of silently pairing the wrong cert with the right key (which would sign
+// certs that don't verify against anything).
 func findMatchingCertPEM(data []byte, key *ecdsa.PrivateKey) (*x509.Certificate, error) {
 	rest := data
 	found := false

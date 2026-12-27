@@ -37,8 +37,7 @@
 
 	const roots = $derived(groups.filter((g) => g.parent_id === null));
 
-	// "Default" (is_default) first, then alphabetical - same order as the
-	// device-list view's group dropdown.
+	// "Default" first, then alphabetical - same order as the device-list dropdown.
 	const parentOptions = $derived(
 		[...groups]
 			.sort((a, b) => {

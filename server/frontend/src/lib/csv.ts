@@ -1,8 +1,7 @@
 /**
- * One CSV field (RFC 4180): quoted when it contains a comma, quote or line
- * break, quotes doubled. A text starting with = + - @ (or a tab / CR) gets a
- * leading apostrophe so a spreadsheet never evaluates it as a formula - device
- * names are user-controlled. Numbers are written as they are.
+ * One CSV field (RFC 4180): quoted when it holds a comma/quote/line break.
+ * Text starting with = + - @ (or tab/CR) gets a leading apostrophe so a
+ * spreadsheet never evaluates it as a formula (device names are user input).
  */
 export function csvField(value: string | number | boolean | null | undefined): string {
 	if (value === null || value === undefined) return '';

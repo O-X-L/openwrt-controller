@@ -10,20 +10,18 @@ import (
 type NetworkData struct {
 	Model    openwrt_models.OpenWRTModel
 	Settings types.EffectiveDeviceNetworkSettings
-	// Static is Settings.StaticIPs by VLAN uid (types.UntaggedVLANUID for
-	// the untagged network); a missing uid yields the zero value (empty
-	// Address), which the template treats as "no static IP".
+	// Static is Settings.StaticIPs by VLAN uid (types.UntaggedVLANUID for the
+	// untagged network); a missing uid yields the zero value (empty Address),
+	// which the template treats as "no static IP".
 	Static map[string]types.DeviceStaticIP
-	// MACs maps each network (types.UntaggedVLANUID or a VLAN uid) to the
-	// MAC address to pin on its interface: the device's own
-	// types.DeviceNetworkMAC override for that network if set, else the
-	// device's base MAC (types.Device.MACAddress). The pin happens on every
-	// interface that has an address (static or DHCP) so the DHCP client uses
-	// a stable, reservation-friendly MAC instead of the locally-administered
-	// one Linux otherwise assigns to a bridge-VLAN sub-interface. A MAC is
-	// only scoped to one L2 domain, so the same base MAC is valid on the
-	// management interface and every VLAN; an override only has to differ
-	// when two networks share one L2 domain (or a reservation demands it).
+	// MACs maps each network (untagged or a VLAN uid) to the MAC pinned on its
+	// interface: the device's own override for that network if set, else its base
+	// MAC. Pinned on every addressed interface (static or DHCP) so the DHCP client
+	// uses a stable, reservation-friendly MAC instead of the locally-administered
+	// one Linux assigns to a bridge-VLAN sub-interface. A MAC is scoped to one L2
+	// domain, so the same base MAC is valid on the management interface and every
+	// VLAN; an override only differs when two networks share an L2 domain (or a
+	// reservation demands it).
 	MACs map[string]string
 }
 

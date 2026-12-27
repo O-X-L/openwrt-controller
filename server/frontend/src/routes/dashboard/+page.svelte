@@ -12,9 +12,8 @@
 	let selectedGroupId = $state('');
 	let loadError = $state('');
 
-	// The group whose statistics are shown. The dropdown pre-selects the "Global"
-	// root group (the one with no parent) - nothing is rendered until the list
-	// arrives so we know which group that is.
+	// The group whose statistics are shown. The dropdown pre-selects the root
+	// ("Global") group once the list arrives.
 	const groupId = $derived(Number(selectedGroupId));
 
 	const sortedGroups = $derived(
@@ -70,7 +69,7 @@
 					<Card.Description>Every device of this group and its sub-groups.</Card.Description>
 				</Card.Header>
 				<Card.Content>
-					<GroupDevices {groupId} />
+					<GroupDevices {groupId} {groups} />
 				</Card.Content>
 			</Card.Root>
 		{/key}

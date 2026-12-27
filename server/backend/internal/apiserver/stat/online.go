@@ -11,9 +11,9 @@ import (
 	"controller/internal/httputil"
 )
 
-// defaultOnlineHistoryRange is wider than defaultTimeseriesRange - this
-// answers "was device X offline during window Y" for troubleshooting,
-// which more often reaches back further than a stats graph's default view.
+// defaultOnlineHistoryRange is wider than defaultTimeseriesRange - this answers
+// "was device X offline during window Y" for troubleshooting, which more often
+// reaches back further than a stats graph's default view.
 const defaultOnlineHistoryRange = 7 * 24 * time.Hour
 
 type onlineHistoryResponse struct {
@@ -29,12 +29,11 @@ type onlineHistoryPeriod struct {
 }
 
 // HandleGetOnlineHistory serves GET /api/stats_device/{id}/timeseries/online
-// ?from=...&to=... (both optional, RFC3339) - Roadmap.md's B11: the
-// device's current online/offline state plus every offline period
-// (types.OnlineTransition) overlapping the requested window, most recent
-// window default 7 days. Device-based, unlike /api/stats_group/{id}/
-// aggregate|timeseries/{task}'s group-based {id} - see this package's
-// stats_device routes in apiserver/route.go for the split.
+// ?from=...&to=... (both optional, RFC3339) - Roadmap.md's B11: the device's
+// current online/offline state plus every offline period (types.OnlineTransition)
+// overlapping the requested window, most recent window default 7 days.
+// Device-based, unlike the group-based aggregate|timeseries/{task} routes - see
+// this package's stats_device routes in apiserver/route.go for the split.
 func HandleGetOnlineHistory(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		deviceID, err := httputil.IntPathValue(r, "id")

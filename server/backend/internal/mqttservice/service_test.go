@@ -65,7 +65,6 @@ func TestServiceSubscribeHandlerErrorDoesNotPanic(t *testing.T) {
 	}
 
 	handler := broker.subscriptions[config.MQTT_SUB_HEARTBEAT]
-	// Malformed payload -> handler returns an error internally, which must
-	// only be logged, never panic or propagate to the broker callback.
+	// Malformed payload -> handler error, which must only be logged.
 	handler("openwrt/abc123/tx/heartbeat", []byte(`not-json`))
 }

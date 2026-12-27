@@ -639,17 +639,12 @@ func TestListStaleOnlineDevicesFallsBackToLastOnlineChangeAtWithNoHeartbeat(t *t
 	}
 }
 
-// newFixedNonUTCTime returns a deterministic, non-wall-clock-dependent
-// instant in a real non-UTC zone (America/New_York, -04:00 in September) -
-// used to prove SetDeviceOnline/SetDeviceOffline/UpdateDeviceHeartbeat
-// actually normalize to UTC before writing, per their own doc comments.
-// Deliberately not time.Now().In(loc): a fixed instant makes the assertion
-// below reproducible regardless of what wall-clock hour the suite happens
-// to run at - unlike a live TZ env var experiment, a naive
-// SQLite-TEXT-comparison bug here doesn't reproduce at every hour of the
-// day (the date/hour digits of a shifted-but-unnormalized offset string
-// only sort incorrectly against a UTC bound for certain hour ranges), so a
-// wall-clock-dependent test would only be flaky, not reliably red.
+// newFixedNonUTCTime returns a deterministic instant in a real non-UTC zone
+// (America/New_York, -04:00 in September) - used to prove the online/offline/
+// heartbeat writers normalize to UTC. Deliberately fixed, not
+// time.Now().In(loc): a SQLite TEXT-comparison bug only mis-sorts for certain
+// hour ranges, so a wall-clock-dependent test would be flaky, not reliably
+// red.
 func newFixedNonUTCTime(t *testing.T) time.Time {
 	t.Helper()
 	loc, err := time.LoadLocation("America/New_York")
@@ -659,16 +654,13 @@ func newFixedNonUTCTime(t *testing.T) time.Time {
 	return time.Date(2026, 9, 9, 23, 30, 0, 0, loc)
 }
 
-// TestSetDeviceOnlineNormalizesNonUTCInputToUTC proves the real bug a
-// non-UTC end-to-end run surfaced: SetDeviceOnline must store
+// TestSetDeviceOnlineNormalizesNonUTCInputToUTC proves the bug a non-UTC
+// end-to-end run surfaced: SetDeviceOnline must store
 // LastOnlineChangeAt/came_back_online_at normalized to UTC, not whatever
-// Location the caller's time.Time happened to carry (mqttservice.
-// deviceAuthHook passes a bare time.Now(), whose Location is the host's
-// local zone) - SQLite stores time.Time as TEXT and compares it lexically,
-// so an unnormalized offset is silently invisible to any later UTC-zoned
-// range query (db.OnlineTransitionStore.ListOnlineTransitions,
-// stat.HandleGetOnlineHistory) on any host whose local zone isn't already
-// UTC.
+// Location the caller's time.Time carried (mqttservice.deviceAuthHook passes
+// a bare time.Now()). SQLite stores time.Time as TEXT and compares it
+// lexically, so an unnormalized offset is invisible to any later UTC-zoned
+// range query.
 func TestSetDeviceOnlineNormalizesNonUTCInputToUTC(t *testing.T) {
 	store := newTestDeviceStore(t)
 	e, err := store.AddDevice("router-1", "abc123", "hash", newTestDefaultGroupID(t, store.DB))
@@ -744,11 +736,9 @@ func TestSetDeviceOfflineNormalizesNonUTCInputToUTC(t *testing.T) {
 }
 
 // TestUpdateDeviceHeartbeatNormalizesNonUTCInputToUTC proves the same
-// UTC-normalization requirement for the pre-existing heartbeat write path
-// - ListStaleOnlineDevices (Roadmap.md's B11 heartbeat-fallback job)
-// depends on this column being UTC-comparable too, which made this
-// pre-existing gap load-bearing for B11's own correctness even though it
-// predates it.
+// requirement for the heartbeat write path - ListStaleOnlineDevices
+// (Roadmap.md's B11 heartbeat-fallback job) depends on this column being
+// UTC-comparable too.
 func TestUpdateDeviceHeartbeatNormalizesNonUTCInputToUTC(t *testing.T) {
 	store := newTestDeviceStore(t)
 	if _, err := store.AddDevice("router-1", "abc123", "hash", newTestDefaultGroupID(t, store.DB)); err != nil {

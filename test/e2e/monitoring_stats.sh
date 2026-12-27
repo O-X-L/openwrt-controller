@@ -1,30 +1,26 @@
 #!/usr/bin/env bash
-# E2E test case: proves Vision.md's "Gathering device-stats" flow works
-# against the REAL client/package/controller-agent Lua agent - not the
-# faster, mocked-timing version in server/backend/test/integration
-# (TestEndToEndMonitoringScheduleAndStatsAPI), which drives a simulated MQTT
-# agent and its own short synthetic scheduler interval instead. Here,
-# internal/scheduler dispatches each internal/monitor.Tasks entry on its own
-# real ticker (OWC_MONITOR_INTERVAL_SEC - scripts/dev/test_integration_e2e.sh
-# overrides the real 60s default down to 5s for the whole suite, so this
-# doesn't actually wait a full minute), the real agent runs the actual shell
-# command (cat /proc/loadavg / cat /proc/meminfo | head -n 5 / df -P /
-# {,/tmp} / cat /proc/net/dev) via handle_generic_task exactly like any
-# other generic task, and mqttservice.HandleTaskResponse parses + stores
-# the result once it comes back. A wrong value here can only mean a real
-# bug in internal/monitor.Parse against the real device's actual command
-# output - not a hand-fed fixture.
+# E2E test case: proves Vision.md's "Gathering device-stats" flow works against the
+# REAL client/package/controller-agent Lua agent - not the faster, mocked-timing version
+# in server/backend/test/integration (TestEndToEndMonitoringScheduleAndStatsAPI), which
+# drives a simulated MQTT agent and a short synthetic scheduler interval. Here,
+# internal/scheduler dispatches each internal/monitor.Tasks entry on its own real ticker
+# (OWC_MONITOR_INTERVAL_SEC - test_integration_e2e.sh overrides the real 60s default down
+# to 5s for the suite, so this doesn't wait a full minute), the real agent runs the actual
+# shell command (cat /proc/loadavg / cat /proc/meminfo | head -n 5 / df -P / {,/tmp} /
+# cat /proc/net/dev) via handle_generic_task like any generic task, and
+# mqttservice.HandleTaskResponse parses + stores the result once it's back. A wrong value
+# here can only mean a real bug in internal/monitor.Parse against the real device's actual
+# command output - not a hand-fed fixture.
 
 set -euo pipefail
 
 cd "$(dirname "$0")/../../dev"
 source "$(dirname "$0")/utils.sh"
 
-# Sized off whatever interval the stack is actually running (the e2e
-# suite's own 5s default, or a caller-set OWC_MONITOR_INTERVAL_SEC) -
-# generous enough (3 ticks + margin) to tolerate a slow first dispatch
-# without hardcoding a number that'd either be needlessly slow at the fast
-# default or too short against a longer, manually-chosen interval.
+# Sized off whatever interval the stack is actually running (the e2e suite's 5s
+# default, or a caller-set OWC_MONITOR_INTERVAL_SEC) - generous enough (3 ticks +
+# margin) to tolerate a slow first dispatch without hardcoding a number that'd be
+# needlessly slow at the fast default or too short against a longer manual interval.
 MONITOR_INTERVAL="${OWC_MONITOR_INTERVAL_SEC:-60}"
 STAT_TIMEOUT=$((MONITOR_INTERVAL * 3 + 15))
 
@@ -53,13 +49,11 @@ if ! wait_for_device_connected "test-device-1" 15; then
   exit 1
 fi
 
-# assert_stat_field <monitor_type> <jq_path> - waits (via utils.sh's
-# wait_for_stat) for monitor_type's first recorded value and checks
-# jq_path (a filter starting with ".", e.g. ".used_percent" or the
-# ".rx_bytes_per_sec" network-load needs) is present and non-null in it. Every
-# check after the first should resolve almost immediately: all of
-# monitor.Tasks' tickers are started together (internal/scheduler.Start),
-# so once one has fired, the others have too.
+# assert_stat_field <monitor_type> <jq_path> - waits (via utils.sh's wait_for_stat)
+# for monitor_type's first recorded value and checks jq_path (a filter starting with
+# ".", e.g. ".used_percent" or ".rx_bytes_per_sec") is present and non-null. Checks
+# after the first resolve almost immediately: all monitor.Tasks tickers start together
+# (internal/scheduler.Start), so once one has fired, the others have too.
 assert_stat_field() {
   local monitor_type="$1" jq_path="$2" stats value
   if ! stats=$(wait_for_stat "${DEVICE_ID[1]}" "$monitor_type" "$STAT_TIMEOUT"); then

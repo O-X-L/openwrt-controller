@@ -1,7 +1,7 @@
 // Package stat serves the per-device monitoring-stats read API - the
 // non-aggregated half of Vision.md's "There should be an API that returns
-// aggregated & minimized stats that can be visualized by the client-side
-// JS" (the aggregated half is Roadmap.md's B9, not built yet).
+// aggregated & minimized stats that can be visualized by the client-side JS"
+// (the aggregated half is Roadmap.md's B9, not built yet).
 package stat
 
 import (
@@ -21,10 +21,10 @@ const (
 	maxLastN     = 500
 )
 
-// HandleGetLast serves GET /api/stats_device/{id}/last/{task}: the last N recorded
+// HandleGetLast serves GET /api/stats_device/{id}/last/{task}: the last N
 // values of one monitoring-task (internal/monitor.Tasks' Type values, e.g.
-// "cpu-load") for one device, most-recent first. N defaults to 10 and is
-// capped at 500 via the optional "?n=" query param.
+// "cpu-load") for one device, most-recent first. N defaults to 10 and is capped
+// at 500 via the optional "?n=" query param.
 func HandleGetLast(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		monitorType := r.PathValue("task")

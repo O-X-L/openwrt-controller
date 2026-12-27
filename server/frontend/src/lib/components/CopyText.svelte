@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	// Text that copies `value` to the clipboard on click and says so for a moment.
+	// Text that copies `value` to the clipboard on click, briefly confirming it.
 	let { value, children }: { value: string; children?: Snippet } = $props();
 
 	let copied = $state(false);

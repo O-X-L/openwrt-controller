@@ -12,30 +12,26 @@ import (
 )
 
 // ErrNoInitialAdminPassword/ErrInvalidInitialAdminPassword are returned by
-// InitDB (wrapped, so errors.Is still finds them) when this is the very
-// first startup (zero User rows exist yet) and config.GetInitialAdminPasswordHash
-// can't be used to seed one - cmd/controller's main.go switches on these to
-// print a tailored, actionable message before exiting, the same way it
-// hard-fails on OWC_ROOT_CA_CERT being unset.
+// InitDB (wrapped, so errors.Is still finds them) on first startup (zero
+// User rows) when config.GetInitialAdminPasswordHash can't seed one -
+// cmd/controller's main.go switches on these to print a tailored message.
 var (
 	ErrNoInitialAdminPassword      = errors.New("no user exists yet and " + config.ENV_INITIAL_ADMIN_PWD_HASH + " is not set")
 	ErrInvalidInitialAdminPassword = errors.New(config.ENV_INITIAL_ADMIN_PWD_HASH + " is not a valid argon2 password hash")
 )
 
 // seedInitialAdminPassword is called once at every startup (see InitDB),
-// mirroring seedDefaultGroups' own idempotent style. Its three paths:
+// idempotently. Its three paths:
 //
-//   - A genuinely fresh DB (zero User rows): OWC_INITIAL_ADMIN_PWD_HASH is
-//     required and used to create the "admin" user - fail fast (sentinel
-//     errors above) rather than leaving auth unusable.
-//   - An existing admin whose stored password_hash is empty: the env var is
-//     applied, which is also the CLI-based password-reset path (clear the
-//     admin's password_hash, set this var, restart).
-//   - Otherwise: the env var is ignored (a warning is logged when it is set
-//     but the admin already has a password).
+//   - Fresh DB (zero User rows): OWC_INITIAL_ADMIN_PWD_HASH is required and
+//     used to create "admin" - fail fast (sentinel errors above) rather than
+//     leaving auth unusable.
+//   - Existing admin with empty password_hash: the env var is applied (also
+//     the CLI password-reset path: clear the hash, set the var, restart).
+//   - Otherwise: the env var is ignored (warned when set but unused).
 //
-// The pre-existing admin row's role is also backfilled to "admin" here (rows
-// migrated from before roles existed default to an empty role).
+// An admin row's empty role is also backfilled to "admin" here (rows from
+// before roles existed).
 func seedInitialAdminPassword(gormDB *gorm.DB) error {
 	store := &DefaultAuthStore{DB: gormDB}
 	hash := config.GetInitialAdminPasswordHash()

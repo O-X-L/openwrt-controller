@@ -16,8 +16,7 @@
 		submitting = true;
 		try {
 			await api.post('/a/session', { username, password });
-			// Full page reload (not goto()) so the freshly-set "csrf" cookie
-			// is picked up cleanly by every reactive isLoggedIn check.
+			// Full reload (not goto()) so the fresh "csrf" cookie is picked up by isLoggedIn.
 			window.location.href = '/';
 		} catch (err) {
 			if (err instanceof ApiError && err.status === 401) {

@@ -30,10 +30,9 @@ type WifiRequest struct {
 	NetworkUntagged *bool `json:"network_untagged"`
 	// NetworkVLANUID: see types.DeviceWirelessWIFISettings' doc comment -
 	// required unless NetworkUntagged is true, and validated (in
-	// HandleDeviceWirelessPut, not here - it needs the group's resolved VLAN
-	// list) against Vision.md's "network-vlan required if referenced/used
-	// in wireless-config" constraint. Hex like every uid (it ends up in a
-	// UCI section name).
+	// HandleDeviceWirelessPut - it needs the group's resolved VLAN list) against
+	// Vision.md's "network-vlan required if referenced/used in wireless-config"
+	// constraint. Hex like every uid (it ends up in a UCI section name).
 	NetworkVLANUID *string `json:"network_vlan_uid" validate:"omitempty,hexadecimal"`
 	Isolate        *bool   `json:"isolate"`
 	Usteer         *bool   `json:"usteer"`
@@ -159,15 +158,15 @@ func validateWifis(wifis []WifiRequest) error {
 	return nil
 }
 
-// validateWifiVLANReferences enforces Vision.md's "network-vlan required
-// if referenced/used in wireless-config": every WIFI entry that isn't
-// untagged must reference a VLAN (by uid) that actually exists somewhere in this
-// group's own resolved (inheritance-aware) network settings. Returns a
-// human-readable error naming the first offending entry, or nil.
+// validateWifiVLANReferences enforces Vision.md's "network-vlan required if
+// referenced/used in wireless-config": every WIFI entry that isn't untagged
+// must reference a VLAN (by uid) that exists in this group's own resolved
+// (inheritance-aware) network settings. Returns a human-readable error naming
+// the first offending entry, or nil.
 func validateWifiVLANReferences(store *db.DataStore, groupID int, wifis []WifiRequest) error {
-	// First pass needs no network-settings lookup at all: a tagged entry
-	// (NetworkUntagged not true) missing a NetworkVLANUID is invalid
-	// regardless of what VLANs exist.
+	// First pass needs no network-settings lookup: a tagged entry
+	// (NetworkUntagged not true) missing a NetworkVLANUID is invalid regardless
+	// of what VLANs exist.
 	needsExistenceCheck := false
 	for _, wifi := range wifis {
 		untagged := wifi.NetworkUntagged != nil && *wifi.NetworkUntagged
@@ -249,10 +248,10 @@ func HandleDeviceWirelessPut(store *db.DataStore, v *validator.Validate) http.Ha
 			}
 		}
 
-		// A nil req.WIFIs must stay nil through this conversion (make()
-		// with a zero length would otherwise silently turn it into a
-		// non-nil empty slice, losing the "inherit" signal) - same care as
-		// HandleDeviceNetworkPut's VLANs conversion.
+		// A nil req.WIFIs must stay nil through this conversion (make() with a
+		// zero length would silently turn it into a non-nil empty slice, losing
+		// the "inherit" signal) - same care as HandleDeviceNetworkPut's VLANs
+		// conversion.
 		var wifis []types.DeviceWirelessWIFISettings
 		if req.WIFIs != nil {
 			wifis = make([]types.DeviceWirelessWIFISettings, len(req.WIFIs))

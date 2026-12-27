@@ -1,6 +1,5 @@
-// The group's wireless settings as a form: radio settings are each inherited
-// or overridden (like the system settings), the SSID list is inherited as a
-// whole or replaced as a whole. Pure - unit-tested.
+// Wireless settings as a form: radio settings inherited/overridden individually,
+// the SSID list inherited or replaced as a whole. Pure - unit-tested.
 
 import type { Ovr } from './systemForm.ts';
 import type { EffectiveWirelessSettings, Wifi, WirelessSettings } from './types.ts';
@@ -265,18 +264,14 @@ const utf8Length = (s: string) => new TextEncoder().encode(s).length;
 const hasControl = (s: string) => /[\u0000-\u001f\u007f]/.test(s);
 
 /**
- * Whether usteer would run with this form: enabled AND at least one Wi-Fi
- * network takes part (an empty network list would make it steer every network,
- * so the controller treats that as off).
+ * Whether usteer would run: enabled and at least one network takes part (an
+ * empty list would steer every network, so the controller treats that as off).
  */
 export function usteerActive(f: WirelessForm): boolean {
 	return f.usteerEnabled.value && f.wifis.some((w) => w.usteer);
 }
 
-/**
- * True while the form resolves to no usable country code - the thing to warn
- * about: without one no Wi-Fi network can be applied to a device.
- */
+/** True while the form has no usable country code (without one no Wi-Fi can apply). */
 export function countryCodeMissing(f: WirelessForm): boolean {
 	return !/^[A-Z]{2}$/.test(f.countryCode.value.trim());
 }

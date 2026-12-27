@@ -8,11 +8,9 @@ import (
 	"controller/internal/types"
 )
 
-// setSessionCookies sets both the HttpOnly "sid" cookie and the
-// JS-readable "csrf" one - see types.Session's doc comment. Secure is
-// derived from the actual request (r.TLS != nil) rather than a static
-// config flag, so it's always correct whether this controller is serving
-// plain HTTP (e.g. local `go run ./cmd/controller`) or TLS.
+// setSessionCookies sets the HttpOnly "sid" cookie and the JS-readable "csrf"
+// one (see types.Session). Secure derives from the request (r.TLS != nil), so
+// it's correct over plain HTTP (local `go run ./cmd/controller`) or TLS.
 func setSessionCookies(w http.ResponseWriter, r *http.Request, session types.Session) {
 	secure := r.TLS != nil
 	http.SetCookie(w, &http.Cookie{
@@ -25,7 +23,7 @@ func setSessionCookies(w http.ResponseWriter, r *http.Request, session types.Ses
 	})
 }
 
-// clearSessionCookies expires both cookies immediately - used by logout.
+// clearSessionCookies expires both cookies - used by logout.
 func clearSessionCookies(w http.ResponseWriter, r *http.Request) {
 	secure := r.TLS != nil
 	expired := time.Unix(0, 0)

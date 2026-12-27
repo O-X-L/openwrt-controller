@@ -59,11 +59,11 @@ func HandleUpgrade(store *db.DataStore, v *validator.Validate, publisher mqttser
 			return
 		}
 
-		// Refuse a second upgrade while one is already in flight (queued through
-		// "upgrading") - the agent only accepts one at a time anyway. The same
-		// gate respondWithDispatch applies, but checked here first so a refused
-		// second upgrade doesn't re-verify the image or mint a download token.
-		if rejectIfUpgradeActive(w, store, deviceID) {
+		// Refuse a firmware upgrade while any disruptive task (firmware upgrade,
+		// package upgrade, reboot) is in flight. The same gate respondWithDispatch
+		// applies, but checked here first so a refused upgrade doesn't re-verify
+		// the image or mint a download token.
+		if rejectIfDisruptiveTaskActive(w, store, deviceID) {
 			return
 		}
 

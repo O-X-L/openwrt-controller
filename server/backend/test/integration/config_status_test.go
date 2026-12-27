@@ -15,8 +15,8 @@ import (
 	"controller/internal/types"
 )
 
-// respondToConfigUpdates answers every config update the way a healthy agent
-// does after applying and verifying it: one "end" event, no rollback.
+// respondToConfigUpdates answers every config update as a healthy agent does
+// after applying and verifying it: one "end" event, no rollback.
 func (a *simulatedAgent) respondToConfigUpdates(connectID string) {
 	topic := config.MQTT_TOPIC_PREFIX + connectID + config.MQTT_TOPIC_RX_CONFIG
 	a.client.Subscribe(topic, 1, func(_ mqtt_client.Client, msg mqtt_client.Message) {
@@ -68,11 +68,10 @@ func applyConfig(t *testing.T, apiURL string, id int) {
 }
 
 // TestEndToEndConfigStatusFollowsAppliedConfig walks the whole cycle against
-// the real API, broker and DB: never applied (unknown) -> apply (the agent reports the
-// update finished) -> up to date -> the effective config changes -> outdated
-// -> apply again -> up to date. The point: the hash stored from the task's
-// payload (JSON round trip included) really equals what is rendered again
-// later, so "up to date" is not a coincidence.
+// the real API, broker and DB: never applied (unknown) -> apply -> up to date
+// -> effective config changes -> outdated -> apply -> up to date. The point:
+// the hash stored from the task's payload (JSON round trip included) really
+// equals what is rendered again later, so "up to date" is not a coincidence.
 func TestEndToEndConfigStatusFollowsAppliedConfig(t *testing.T) {
 	for _, driver := range []string{"sqlite", "postgres"} {
 		t.Run(driver, func(t *testing.T) {
@@ -92,7 +91,7 @@ func TestEndToEndConfigStatusFollowsAppliedConfig(t *testing.T) {
 			if err := store.Device.UpdateDeviceModel(deviceID, "OWRT-Controller Test AP (DSA, 1 NIC)"); err != nil {
 				t.Fatalf("failed to link the model: %v", err)
 			}
-			// a config update now requires a reported MAC (it pins the management
+			// A config update now requires a reported MAC (it pins the management
 			// interface's MAC); this agent only answers config updates, so set it
 			// directly.
 			if err := store.Device.UpdateDeviceMACAddress(connectID, "aa:bb:cc:dd:ee:01"); err != nil {

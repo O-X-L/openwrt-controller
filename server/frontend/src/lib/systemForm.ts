@@ -1,5 +1,4 @@
-// The group's system settings as a form: every setting is either inherited
-// (shown as what it resolves to) or overridden here. Pure - unit-tested.
+// System settings as a form: inherited (shown resolved) or overridden. Pure - unit-tested.
 
 import type { EffectiveSystemSettings, SystemSettings } from './types.ts';
 

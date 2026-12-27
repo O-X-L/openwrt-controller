@@ -1,7 +1,6 @@
 import type { FirmwareStatus } from './types';
 
-// The short description for a device's firmware status, including the
-// "should-be" version when the device is behind the latest stable release.
+// Firmware status text, with the "should-be" version when behind the latest stable.
 export function firmwareStatusText(status?: FirmwareStatus, latestStable?: string): string {
 	switch (status) {
 		case 'up-to-date':

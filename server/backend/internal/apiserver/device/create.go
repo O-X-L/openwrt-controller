@@ -24,10 +24,10 @@ type CreateRequest struct {
 	GroupID *int `json:"group_id,omitempty" validate:"omitempty,min=1"`
 }
 
-// HandleCreate onboards a new device: generates its connect_id/connect_key,
-// signs a client-certificate for it and returns the full onboarding command
-// described in Design.md's "Client-Side" section. The connect_key and
-// client-key are only ever returned here, right after creation.
+// HandleCreate onboards a device: generates its connect_id/connect_key, signs
+// a client certificate, and returns the onboarding command (Design.md's
+// "Client-Side"). The connect_key and client-key are only ever returned here,
+// right after creation.
 func HandleCreate(store *db.DataStore, v *validator.Validate, ca *pki.CA, clientCertDir, rootCACertPEM string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req CreateRequest

@@ -9,48 +9,46 @@ import (
 
 const (
 	// ENV_INITIAL_ADMIN_PWD_HASH is a pre-hashed Argon2 string (scripts/hash-password.sh)
-	// that seeds the "admin" user on first startup; re-applied when the stored hash is
-	// empty - the CLI admin-password reset path. Plaintext never touches config/history.
+	// that seeds "admin" on first startup; re-applied when the stored hash is empty (the
+	// CLI reset path) - plaintext never touches config/history.
 	ENV_INITIAL_ADMIN_PWD_HASH = "OWC_INITIAL_ADMIN_PWD_HASH"
 
 	// ENV_DEV_FRONTEND_ORIGIN is the extra CORS origin for `vite dev`; the embedded
-	// production frontend is same-origin and never needs CORS. Dev-only - a
-	// production install never sets it.
+	// production frontend is same-origin, so a production install never sets it.
 	ENV_DEV_FRONTEND_ORIGIN = "OWC_DEV_FRONTEND_ORIGIN"
 
 	// ENV_STATS_RETENTION_HOURS is how long a raw device-stats row is kept before purging.
 	ENV_STATS_RETENTION_HOURS = "OWC_STATS_RETENTION_HOURS"
 
-	// ENV_TASK_RETENTION_HOURS is how long a *management* task's row (config updates,
-	// ad-hoc commands, reboots) is kept; monitoring tasks use ENV_MONITOR_TASK_RETENTION_HOURS.
+	// ENV_TASK_RETENTION_HOURS is how long a *management* task's row is kept;
+	// monitoring tasks use ENV_MONITOR_TASK_RETENTION_HOURS.
 	ENV_TASK_RETENTION_HOURS = "OWC_TASK_RETENTION_HOURS"
 
 	// ENV_MONITOR_TASK_RETENTION_HOURS is how long a *monitoring* task's row is kept -
-	// much shorter: its outcome already lives in the stats table.
+	// much shorter, since its outcome already lives in the stats table.
 	ENV_MONITOR_TASK_RETENTION_HOURS = "OWC_TASK_MONITOR_RETENTION_HOURS"
 
-	// ENV_TASK_TIMEOUT_SECONDS is how long a task may sit in an in-progress status with
-	// no new event before the timeout-sweep job marks it timed out.
+	// ENV_TASK_TIMEOUT_SECONDS is how long a task may sit in-progress with no new event
+	// before the timeout-sweep job marks it timed out.
 	ENV_TASK_TIMEOUT_SECONDS = "OWC_TASK_TIMEOUT_SEC"
 
-	// ENV_UPGRADE_TASK_TIMEOUT_SECONDS is the same, but specifically for
-	// system_upgrade tasks - a firmware flash + reboot + firstboot reinstall
-	// takes far longer than a config update, so it gets its own (longer)
-	// timeout.
+	// ENV_UPGRADE_TASK_TIMEOUT_SECONDS is the same, for system_upgrade tasks - a
+	// firmware flash + reboot + firstboot reinstall takes far longer than a config
+	// update, so it gets its own longer timeout.
 	ENV_UPGRADE_TASK_TIMEOUT_SECONDS = "OWC_UPGRADE_TASK_TIMEOUT_SEC"
 
-	// ENV_STATS_ROLLUP_{5M,1H,1D}_RETENTION_HOURS: how long each rollup tier is kept -
-	// progressively longer, since a coarser tier is far more compact than raw stats.
+	// ENV_STATS_ROLLUP_{5M,1H,1D}_RETENTION_HOURS: retention per rollup tier,
+	// progressively longer since a coarser tier is far more compact than raw stats.
 	ENV_STATS_ROLLUP_5M_RETENTION_HOURS = "OWC_STATS_ROLLUP_5M_RETENTION_HOURS"
 	ENV_STATS_ROLLUP_1H_RETENTION_HOURS = "OWC_STATS_ROLLUP_1H_RETENTION_HOURS"
 	ENV_STATS_ROLLUP_1D_RETENTION_HOURS = "OWC_STATS_ROLLUP_1D_RETENTION_HOURS"
 
 	// ENV_ONLINE_HEARTBEAT_TIMEOUT_SECONDS is how long an online device may go without a
-	// heartbeat before being marked offline (a safety net for never-observed disconnects).
+	// heartbeat before being marked offline (safety net for never-observed disconnects).
 	ENV_ONLINE_HEARTBEAT_TIMEOUT_SECONDS = "OWC_ONLINE_HEARTBEAT_TIMEOUT_SEC"
 
-	// ENV_ONLINE_HISTORY_RETENTION_HOURS is how long a closed OnlineTransition row is kept;
-	// an open (ongoing) transition is never purged.
+	// ENV_ONLINE_HISTORY_RETENTION_HOURS is how long a closed OnlineTransition row is
+	// kept; an open (ongoing) transition is never purged.
 	ENV_ONLINE_HISTORY_RETENTION_HOURS = "OWC_ONLINE_HISTORY_RETENTION_HOURS"
 
 	// ENV_MONITOR_INTERVAL_SECONDS is how often each monitoring task is dispatched - a
@@ -60,6 +58,10 @@ const (
 	// ENV_MONITOR_WIRELESS_INTERVAL_SECONDS is the faster interval for the wifi-clients
 	// task (clients roam). Defaults to 30s.
 	ENV_MONITOR_WIRELESS_INTERVAL_SECONDS = "OWC_MONITOR_WIRELESS_INTERVAL_SEC"
+
+	// ENV_INSTALLED_PACKAGES_INTERVAL_SECONDS is how often the installed-packages
+	// inventory task runs (defaults to 3600 = 1 h; a package list changes slowly).
+	ENV_INSTALLED_PACKAGES_INTERVAL_SECONDS = "OWC_INSTALLED_PACKAGES_INTERVAL_SEC"
 
 	// ENV_WIFI_CLIENT_MAC_HASHING stores Wi-Fi client MACs hashed (default) vs raw. Raw
 	// MACs are personal data; toggling it makes rows written before/after not correlate.
@@ -106,23 +108,22 @@ const (
 	ENV_DEVICE_CONTROLLER_ENDPOINT = "OWC_DEVICE_CONTROLLER_ENDPOINT"
 	ENV_DEVICE_CONTROLLER_PORT     = "OWC_DEVICE_CONTROLLER_PORT"
 	// ENV_DEVICE_ONBOARDING_PASSPHRASE encrypts every onboarding command's config blob
-	// (same env-wins-over-DB resolution as above); setup.sh prompts for it on the device.
+	// (same env-wins-over-DB resolution); setup.sh prompts for it on the device.
 	ENV_DEVICE_ONBOARDING_PASSPHRASE = "OWC_DEVICE_ONBOARDING_PASSPHRASE"
 
-	// ENV_DEVICE_CONTROLLER_FIRMWARE_PORT is the port devices reach the
-	// controller's firmware-download endpoint on (see
-	// GetDeviceControllerFirmwarePort). Defaults to the dedicated firmware
-	// listener's own port (OWC_FIRMWARE_LISTENER).
+	// ENV_DEVICE_CONTROLLER_FIRMWARE_PORT is the port devices reach the controller's
+	// firmware-download endpoint on (see GetDeviceControllerFirmwarePort); defaults to
+	// the dedicated firmware listener's own port (OWC_FIRMWARE_LISTENER).
 	ENV_DEVICE_CONTROLLER_FIRMWARE_PORT = "OWC_DEVICE_CONTROLLER_FIRMWARE_PORT"
 
 	// ENV_FIRMWARE_LISTENER is the address of the dedicated, device-facing HTTPS
-	// listener that serves cached firmware images (the tokenized download). It is
-	// minimal on purpose: devices never touch the admin API/WebUI.
+	// listener serving cached firmware images (the tokenized download); devices never
+	// touch the admin API/WebUI.
 	ENV_FIRMWARE_LISTENER = "OWC_FIRMWARE_LISTENER"
 
 	// ENV_REPO_URL is the base URL of the agent apk repo devices fetch from (setup.sh, ...).
-	// When set it overrides the public mirror (ENV_REPO_MIRROR) entirely - this is the
-	// knob for a custom/local apk-repository (docs/source/usage/local_apk_repo.rst).
+	// When set it overrides the public mirror (ENV_REPO_MIRROR) entirely - the knob for a
+	// custom/local apk-repository (docs/source/usage/local_apk_repo.rst).
 	ENV_REPO_URL = "OWC_REPO_URL"
 
 	// ENV_REPO_MIRROR selects which public apk-repository mirror to use when
@@ -138,7 +139,7 @@ const (
 	// controller's root CA; the onboarding command embeds it as the repo's trust anchor.
 	ENV_REPO_CA_FILE = "OWC_REPO_CA_FILE"
 
-	// ENV_REPO_LISTENER is the address of the controller's own HTTPS listener that serves
+	// ENV_REPO_LISTENER is the address of the controller's own HTTPS listener serving
 	// the agent apk repo's static files (Roadmap A10), reusing the same server cert as the API.
 	ENV_REPO_LISTENER = "OWC_REPO_LISTENER"
 
@@ -149,7 +150,7 @@ const (
 	ENV_OPENWRT_VERSIONS_URL = "OWC_OPENWRT_VERSIONS_URL"
 
 	// ENV_PKI_AUTO_INIT lets the controller create its own PKI on start when the files
-	// don't exist (never replaces what exists). The container image turns it on.
+	// don't exist (never replaces what exists); the container image turns it on.
 	ENV_PKI_AUTO_INIT = "OWC_PKI_AUTO_INIT"
 
 	// ENV_TLS_EXTRA_HOSTNAMES: extra DNS names/IPs (comma separated) the auto-created
@@ -217,10 +218,9 @@ func GetTaskTimeoutSeconds() int {
 	return seconds
 }
 
-// GetUpgradeTaskTimeoutSeconds defaults to 20min - a firmware upgrade's
-// flash + reboot + firstboot reinstall legitimately takes that long on
-// slow devices, where a 10-minute window would mark the task timed_out
-// before the device has finished reinstalling the agent.
+// GetUpgradeTaskTimeoutSeconds defaults to 20min - a firmware upgrade's flash +
+// reboot + firstboot reinstall can take that long on slow devices, where a 10-minute
+// window would mark the task timed_out before the agent finishes reinstalling.
 func GetUpgradeTaskTimeoutSeconds() int {
 	const defaultSeconds = 1200
 	seconds, err := strconv.Atoi(getEnvOrDefault(ENV_UPGRADE_TASK_TIMEOUT_SECONDS, strconv.Itoa(defaultSeconds)))
@@ -304,6 +304,17 @@ func GetMonitorWirelessIntervalSeconds() int {
 	return seconds
 }
 
+// GetInstalledPackagesIntervalSeconds defaults to 3600 (1 h) - the refresh
+// cadence of the installed-packages inventory task.
+func GetInstalledPackagesIntervalSeconds() int {
+	const defaultSeconds = 3600
+	seconds, err := strconv.Atoi(getEnvOrDefault(ENV_INSTALLED_PACKAGES_INTERVAL_SECONDS, strconv.Itoa(defaultSeconds)))
+	if err != nil || seconds <= 0 {
+		return defaultSeconds
+	}
+	return seconds
+}
+
 // GetWifiClientMACHashing defaults to true (hashed); "0"/"false" stores the raw address.
 func GetWifiClientMACHashing() bool {
 	v := strings.ToLower(getEnvOrDefault(ENV_WIFI_CLIENT_MAC_HASHING, "1"))
@@ -320,10 +331,8 @@ func GetWifiClientsRetentionHours() int {
 	return hours
 }
 
-// GetWifiStatsRetentionHours returns the per-SSID rollup retention: the
-// dedicated ENV_WIFI_STATS_RETENTION_HOURS when set to a usable value,
-// otherwise GetStatsRetentionHours (the default-stats retention it falls back
-// to).
+// GetWifiStatsRetentionHours returns the per-SSID rollup retention:
+// ENV_WIFI_STATS_RETENTION_HOURS when set, else GetStatsRetentionHours.
 func GetWifiStatsRetentionHours() int {
 	if v := os.Getenv(ENV_WIFI_STATS_RETENTION_HOURS); v != "" {
 		if hours, err := strconv.Atoi(v); err == nil && hours > 0 {
@@ -368,9 +377,8 @@ func GetSQLitePath() string {
 	return getEnvOrDefault(ENV_SQLITE_PATH, GetDataRoot()+"/controller_sqlite.db")
 }
 
-// GetFirmwareDir is where cached firmware images are stored (a subdirectory of
-// the data root). Each image's file lives under this directory; the DB row
-// holds the path + trusted sha256.
+// GetFirmwareDir is where cached firmware images are stored; the DB row holds each
+// image's path + trusted sha256.
 func GetFirmwareDir() string {
 	return GetDataRoot() + "/firmware"
 }
@@ -392,22 +400,19 @@ func GetTLSKey() string {
 	return getEnvOrDefault(ENV_TLS_KEY, GetDataRoot()+"/pki/api.key")
 }
 
-// GetMQTTListener is the address the embedded broker's device-facing
-// TLS listener binds to.
+// GetMQTTListener is the address the embedded broker's device-facing TLS listener binds to.
 func GetMQTTListener() string {
 	return getEnvOrDefault(ENV_MQTT_LISTENER, "0.0.0.0:8883")
 }
 
-// GetRootCACert returns OWC_ROOT_CA_CERT when set, empty otherwise. Empty means
-// "use the system trust store" for Postgres and "fetch setup.sh without
-// --cacert" for the onboarding command.
+// GetRootCACert returns OWC_ROOT_CA_CERT when set, empty otherwise: empty means
+// "use the system trust store" for Postgres, "no --cacert" for the onboarding command.
 func GetRootCACert() string {
 	return os.Getenv(ENV_ROOT_CA_CERT)
 }
 
-// GetPKIRootCACert is the path of the controller's own root CA (created by the
-// PKI, handed to devices as their TLS trust anchor). Defaults to
-// <data-root>/pki/ca.crt; OWC_ROOT_CA_CERT overrides it (e.g. an external PKI).
+// GetPKIRootCACert is the path of the controller's own root CA (handed to devices
+// as their TLS trust anchor); defaults to <data-root>/pki/ca.crt, OWC_ROOT_CA_CERT overrides it.
 func GetPKIRootCACert() string {
 	return getEnvOrDefault(ENV_ROOT_CA_CERT, GetDataRoot()+"/pki/ca.crt")
 }
@@ -438,14 +443,12 @@ func GetDeviceOnboardingPassphrase() string {
 }
 
 // GetFirmwareListener returns the address of the dedicated, device-facing HTTPS
-// listener that serves cached firmware images. Distinct from the admin API/WebUI
-// listener on purpose - devices never reach the web app. Defaults to 0.0.0.0:8445.
+// listener serving cached firmware images; distinct from the admin API/WebUI on purpose. Defaults to 0.0.0.0:8445.
 func GetFirmwareListener() string {
 	return getEnvOrDefault(ENV_FIRMWARE_LISTENER, "0.0.0.0:8445")
 }
 
-// GetFirmwarePort returns the dedicated device-facing firmware-download
-// listener's port, parsed from OWC_FIRMWARE_LISTENER (default 8445).
+// GetFirmwarePort returns the dedicated device-facing firmware listener's port (default 8445).
 func GetFirmwarePort() int {
 	const defaultPort = 8445
 	_, p, err := net.SplitHostPort(GetFirmwareListener())
@@ -459,11 +462,9 @@ func GetFirmwarePort() int {
 	return n
 }
 
-// GetDeviceControllerFirmwarePort returns the port devices reach the
-// controller's firmware-download endpoint on: OWC_DEVICE_CONTROLLER_FIRMWARE_PORT
-// when set (e.g. a reverse-proxy port), else the dedicated listener's own port.
-// Devices already reach the same host for MQTT (OWC_DEVICE_CONTROLLER_ENDPOINT),
-// so only the port needs overriding.
+// GetDeviceControllerFirmwarePort returns the port devices reach the firmware-download
+// endpoint on: OWC_DEVICE_CONTROLLER_FIRMWARE_PORT when set, else the dedicated listener's
+// own port. Devices already reach the same host for MQTT, so only the port needs overriding.
 func GetDeviceControllerFirmwarePort() int {
 	if v := os.Getenv(ENV_DEVICE_CONTROLLER_FIRMWARE_PORT); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
@@ -473,10 +474,9 @@ func GetDeviceControllerFirmwarePort() int {
 	return GetFirmwarePort()
 }
 
-// GetDeviceFirmwareDownloadBaseURL is the controller URL devices fetch firmware
-// images from: https://<device-controller-endpoint>:<device-controller-firmware-port>
-// (http only when TLS is disabled, i.e. the local dev workflow). The device
-// already trusts the controller's cert via the root CA it was onboarded with.
+// GetDeviceFirmwareDownloadBaseURL is the controller URL devices fetch firmware images
+// from: https://<device-controller-endpoint>:<device-controller-firmware-port> (http only
+// when TLS is disabled); the device already trusts the controller's cert via its root CA.
 func GetDeviceFirmwareDownloadBaseURL() string {
 	scheme := "https"
 	if !GetTLSEnabled() {
@@ -485,11 +485,9 @@ func GetDeviceFirmwareDownloadBaseURL() string {
 	return scheme + "://" + GetDeviceControllerEndpoint() + ":" + strconv.Itoa(GetDeviceControllerFirmwarePort())
 }
 
-// IsDeviceControllerEndpointSetViaEnv/PortSetViaEnv/PassphraseSetViaEnv
-// report whether the operator actually set the env var (distinct from the
-// getter, which returns a default even when unset). ResolveEffectiveGlobalSystemSettings
-// uses these to let env win over a DB override; the WebUI uses them to lock
-// a field read-only once its env var governs it.
+// IsDeviceController*SetViaEnv report whether the operator actually set the env var
+// (distinct from the getter's default). ResolveEffectiveGlobalSystemSettings uses these
+// to let env win over a DB override; the WebUI uses them to lock a field read-only.
 func IsDeviceControllerEndpointSetViaEnv() bool {
 	v, ok := os.LookupEnv(ENV_DEVICE_CONTROLLER_ENDPOINT)
 	return ok && v != ""
@@ -505,25 +503,21 @@ func IsDeviceOnboardingPassphraseSetViaEnv() bool {
 	return ok && v != ""
 }
 
-// DefaultRepoMirror is the public apk-repository mirror used when OWC_REPO_MIRROR
-// is unset. The public repo is a plain git repo (the apk/ directory on the
-// "latest" branch) served as static files - no dedicated web-server to run.
+// DefaultRepoMirror is the public apk-repository mirror used when OWC_REPO_MIRROR is
+// unset; the public repo is plain static files (the apk/ dir on the "latest" branch).
 const DefaultRepoMirror = "github"
 
-// repoMirrorNames is the set of public apk-repository mirrors the operator may
-// pick from (OWC_REPO_MIRROR / the WebUI's mirror dropdown) - keep in sync with
-// RepoMirrorBaseURL's switch below.
+// repoMirrorNames is the set of public apk-repository mirrors the operator may pick
+// from - keep in sync with RepoMirrorBaseURL's switch below.
 var repoMirrorNames = []string{"github", "codeberg", "oxl.app"}
 
-// AvailableRepoMirrors returns the public apk-repository mirrors the operator
-// may select, in presentation order (the WebUI renders these as its dropdown
-// options so there's a single source of truth).
+// AvailableRepoMirrors returns the public apk-repository mirrors in presentation order
+// (the WebUI renders these as its dropdown options - single source of truth).
 func AvailableRepoMirrors() []string {
 	return repoMirrorNames
 }
 
-// RepoMirrorBaseURL maps a mirror name to that mirror's public apk-repository
-// base URL (the directory holding packages.adb + the .apk files + setup.sh).
+// RepoMirrorBaseURL maps a mirror name to its public apk-repository base URL.
 func RepoMirrorBaseURL(mirror string) string {
 	switch strings.ToLower(strings.TrimSpace(mirror)) {
 	case "codeberg":
@@ -535,15 +529,14 @@ func RepoMirrorBaseURL(mirror string) string {
 	}
 }
 
-// GetRepoMirror returns the public-repository mirror (ENV_REPO_MIRROR, default
-// github). Only consulted when GetRepoURL falls back to the public mirror.
+// GetRepoMirror returns the public-repository mirror (default github); only consulted
+// when GetRepoURL falls back to the public mirror.
 func GetRepoMirror() string {
 	return getEnvOrDefault(ENV_REPO_MIRROR, DefaultRepoMirror)
 }
 
 // GetRepoURL returns the base URL of the agent apk repo devices fetch from:
-// OWC_REPO_URL when the operator runs a custom/local repository, else the
-// public mirror selected by OWC_REPO_MIRROR.
+// OWC_REPO_URL when set (custom/local repo), else the public mirror.
 func GetRepoURL() string {
 	if v := os.Getenv(ENV_REPO_URL); v != "" {
 		return v
@@ -551,27 +544,24 @@ func GetRepoURL() string {
 	return RepoMirrorBaseURL(GetRepoMirror())
 }
 
-// DefaultRepoSigningPubkeyB64 is the public repository's apk repo-signing
-// public key (base64 PEM) - the fallback for GetRepoSigningPubkeyB64. It must
-// match the key the public repo's packages.adb/.apk files are signed with.
-// The published copy lives at apk/signing.crt in the repo.
+// DefaultRepoSigningPubkeyB64 is the public repository's apk repo-signing public key
+// (base64 PEM), the fallback for GetRepoSigningPubkeyB64; it must match the key the
+// public repo's packages.adb/.apk files are signed with (apk/signing.crt in the repo).
 const DefaultRepoSigningPubkeyB64 = "LS0tLS1CRUdJTiBQVUJMSUMgS0VZLS0tLS0KTUhZd0VBWUhLb1pJemowQ0FRWUZLNEVFQUNJRFlnQUVjdnVrUE5MWDVJSVdQeUtNMWJob255ampJVEJHdzU3VwpzYVAralhIc3FieW5EK20zUnFrK01CU01lVTI2WGVQaXF3dm1mM1cwMlJraXhoMzduc0VFYktDS0RmcjJiN2swCityQUZRWnIxSkpYc0N1R09yZWdYWXJvTEpzeWxWWlVHCi0tLS0tRU5EIFBVQkxJQyBLRVktLS0tLQo="
 
-// GetRepoSigningPubkeyB64 returns the base64 apk repo-signing public key the
-// onboarding command embeds so a device trusts the repo: OWC_REPO_SIGNING_PUBKEY
-// when set (a custom repo that re-signs), else the public-repository default.
+// GetRepoSigningPubkeyB64 returns the base64 apk repo-signing public key the onboarding
+// command embeds so a device trusts the repo: OWC_REPO_SIGNING_PUBKEY when set, else the default.
 func GetRepoSigningPubkeyB64() string {
 	return getEnvOrDefault(ENV_REPO_SIGNING_PUBKEY, DefaultRepoSigningPubkeyB64)
 }
 
-// GetSetupScriptURL is where a device downloads the onboarding script from -
-// always <repo-url>/setup.sh.
+// GetSetupScriptURL is where a device downloads the onboarding script from - always <repo-url>/setup.sh.
 func GetSetupScriptURL() string {
 	return strings.TrimSuffix(GetRepoURL(), "/") + "/setup.sh"
 }
 
 // IsRepoURLSetViaEnv reports whether the operator explicitly set OWC_REPO_URL
-// (runs a custom/local apk-repository rather than the public mirror).
+// (a custom/local repo, not the public mirror).
 func IsRepoURLSetViaEnv() bool {
 	v, ok := os.LookupEnv(ENV_REPO_URL)
 	return ok && v != ""
@@ -656,9 +646,8 @@ func GetPSQLConnection() string {
 
 	conn := "host=" + host + " port=" + port + " user=" + user +
 		" password=" + password + " dbname=" + dbName + " sslmode=" + sslMode
-	// Only add sslrootcert when the operator explicitly set OWC_ROOT_CA_CERT:
-	// the controller's own PKI root CA (GetPKIRootCACert) is not the CA that
-	// signs a Postgres server cert, so it must not be used by default.
+	// Only add sslrootcert when OWC_ROOT_CA_CERT is set: the controller's own PKI
+	// root CA does not sign Postgres server certs, so it must not be used by default.
 	if rootCert, ok := os.LookupEnv(ENV_ROOT_CA_CERT); ok && rootCert != "" {
 		conn += " sslrootcert=" + rootCert
 	}

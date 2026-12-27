@@ -1,46 +1,36 @@
 #!/usr/bin/env bash
 # Builds the client apk-package fresh (scripts/build_device_package.sh) and
-# installs it inside a throwaway, real OpenWrt userland container (built via
-# client/test/build_openwrt_rootfs_image.sh - shared with
-# test_integration_device_setup.sh / test_integration_device_config_templates.sh),
-# then validates controller-agent-cleanup.sh end-to-end against the *real*
-# installed artifact under the real busybox environment - not just the
-# host's bash + GNU coreutils the unit tests
-# (scripts/dev/test_unit_client_cleanup.sh) run under.
+# installs it in a throwaway, real OpenWrt userland container (built via
+# client/test/build_openwrt_rootfs_image.sh - shared with test_integration_device_setup.sh /
+# test_integration_device_config_templates.sh), then validates
+# controller-agent-cleanup.sh end-to-end against the *real* installed artifact
+# under the real busybox environment - not the host bash + GNU coreutils the unit
+# tests (scripts/dev/test_unit_client_cleanup.sh) run under.
 #
-# This matters specifically for the config-backup retention logic: it
-# relies on `stat -c '%Y'` to compare file mtimes, and busybox's stat/find
-# implementations don't uniformly support every GNU flag depending on build
-# config - exactly the class of gap this project's other integration tests
-# have caught before (see CHANGELOG.md v0.0.27's UID/VLAN bug, only found
-# once real `uci` validated rendered output). A host-only unit test can't
-# catch a busybox portability gap like that; this test is what would.
+# This matters for the config-backup retention logic: it relies on `stat -c '%Y'`
+# to compare mtimes, and busybox's stat/find don't uniformly support every GNU flag
+# depending on build config - the class of gap other integration tests here have
+# caught before (CHANGELOG.md v0.0.27's UID/VLAN bug, only found once real `uci`
+# validated rendered output). A host-only unit test can't catch a busybox portability
+# gap; this test would.
 #
 # Two things are checked:
-#
-#   1. Packaging: `apk add` actually installs controller-agent-cleanup.sh
-#      executable and registers the hourly cron line in /etc/crontabs/root
-#      via the package's postinst; `apk del` removes that line again via
-#      prerm - without touching any other pre-existing line already in that
-#      shared file.
-#   2. Cleanup logic, run for real via the installed script against its real
-#      default thresholds (1 day / 30 backups / 30min - no env overrides):
+#   1. Packaging: `apk add` installs controller-agent-cleanup.sh executable and
+#      registers the hourly cron line in /etc/crontabs/root via postinst; `apk del`
+#      removes it via prerm - without touching any other line already in that file.
+#   2. Cleanup logic, run for real via the installed script against its real default
+#      thresholds (1 day / 30 backups / 30min):
 #        - task-files older than 1 day are removed; recent ones are kept.
-#        - config-backups at/below the count threshold are left alone
-#          entirely, regardless of age.
-#        - once over the count threshold, only backups older than 30
-#          minutes before the newest backup's own mtime are purged - a
-#          fresh batch survives even while over the count threshold.
-#      Ages are fabricated with `touch -t` (computed on the host via `date`,
-#      applied in the container) rather than waited for in real time - the
-#      "recent"/"fresh" side of every case still uses a real, un-fabricated
-#      `touch` (i.e. actual current time), so this only ever needs to fake
-#      a file being *older*, never fake the clock forward.
+#        - config-backups at/below the count threshold are left alone, regardless of age.
+#        - once over the count threshold, only backups older than 30 minutes before the
+#          newest backup's own mtime are purged - a fresh batch survives even over the threshold.
+#      Ages are fabricated with `touch -t` (computed on the host via `date`, applied in the
+#      container) rather than waited for - the "recent"/"fresh" side of every case still uses
+#      a real `touch`, so this only fakes a file being *older*, never fakes the clock forward.
 #
 # Usage: scripts/dev/test_integration_device_cleanup.sh [openwrt-rootfs-url]
-#   openwrt-rootfs-url is forwarded as-is to
-#   client/test/build_openwrt_rootfs_image.sh, whose own default applies
-#   when omitted - see that script for the actual URL/version-pinning
+#   openwrt-rootfs-url is forwarded as-is to client/test/build_openwrt_rootfs_image.sh,
+#   whose own default applies when omitted - see that script for the URL/version-pinning
 #   rationale (kept in one place, not duplicated per caller).
 
 set -euo pipefail
@@ -76,46 +66,39 @@ echo
 echo "### Building a real, current OpenWrt userland image ###"
 ROOTFS_IMAGE=$("${REPO_ROOT}/client/test/build_openwrt_rootfs_image.sh" "${ROOTFS_URL}")
 
-# Fabricated past mtimes (touch -t's [[CC]YY]MMDDhhmm[.ss] form), computed
-# once here on the host via GNU date - well clear of each real default
-# threshold's boundary, so no rounding/edge-case ambiguity. The container
-# shares the host's kernel clock (no clock namespacing for containers), so
-# the underlying instant in time is never in question - only its
-# *formatting* needs care, see ts_ago's own -u below.
+# Fabricated past mtimes (touch -t's [[CC]YY]MMDDhhmm[.ss] form), computed once
+# here on the host via GNU date - well clear of each default threshold's boundary.
+# The container shares the host's kernel clock (no clock namespacing), so the
+# instant in time is never in question - only its *formatting* needs care (see ts_ago's -u).
 NOW_EPOCH=$(date +%s)
-# -u forces UTC output, deliberately: touch -t takes a plain wall-clock
-# string with no timezone of its own, so the container (no TZ set -> UTC)
-# interprets it as UTC - formatting in the host's *local* zone here would
-# silently shift every fabricated timestamp by the host/container zone
-# offset (confirmed for real: a UTC+2 host produced timestamps 2 hours in
-# the *future* relative to the container's actual UTC clock, so files
-# meant to look "40 minutes old" looked not-yet-created instead and were
-# never matched by find -mmin +N).
+# -u forces UTC output, deliberately: touch -t takes a plain wall-clock string with
+# no timezone, so the container (no TZ -> UTC) interprets it as UTC - formatting in
+# the host's *local* zone here would silently shift every fabricated timestamp by the
+# host/container zone offset (confirmed for real: a UTC+2 host produced timestamps 2h
+# in the *future* relative to the container's UTC clock, so files meant to look "40
+# minutes old" looked not-yet-created and were never matched by find -mmin +N).
 ts_ago() { date -u -d "@$(( NOW_EPOCH - $1 ))" +%Y%m%d%H%M.%S; }
 TS_2DAYS_AGO=$(ts_ago $((2 * 86400))) # > the 1-day task-file threshold
 TS_40MIN_AGO=$(ts_ago $((40 * 60)))   # > the 30min backup-vs-newest threshold
 
-# The at/below-threshold check needs each file's age *spread out* (1h, 2h,
-# ..., 30h ago), not a single shared timestamp: if every file shared one
-# identical mtime, none would be "older than the newest" regardless of
-# whether the count-gate exists at all, so a broken/missing count-gate
-# wouldn't be caught. Spread ages mean the age-check alone (30min window)
-# would wrongly purge most of these were the count-gate ever removed - that
-# gap is exactly what this check needs to catch.
+# The at/below-threshold check needs each file's age *spread out* (1h, 2h, ..., 30h
+# ago), not a single shared timestamp: with one identical mtime, none would be "older
+# than the newest" regardless of whether the count-gate exists, so a broken/missing
+# count-gate wouldn't be caught. Spread ages mean the age-check alone (30min window)
+# would wrongly purge most of these were the count-gate ever removed - that gap is
+# exactly what this check needs to catch.
 AT_THRESHOLD_TS_LIST=""
 for i in $(seq 1 30); do
   AT_THRESHOLD_TS_LIST="${AT_THRESHOLD_TS_LIST} $(ts_ago $((i * 3600)))"
 done
 
 echo
-# Deliberately NOT $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id) here:
-# every mount below is read-only and nothing is ever written back to a host
-# path, so there's no host-ownership concern to preserve - and --userns=
-# keep-id doesn't just remap *writes*, it makes the container's own process
-# run as the host's UID instead of root (confirmed: `id` inside becomes
-# uid=1000 rather than uid=0), which breaks the very thing this test needs -
-# a real root-privileged OpenWrt device session (apk install, writing
-# /etc/crontabs/root, mkdir /var/lock, ...).
+# Deliberately NOT $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id) here: every
+# mount below is read-only and nothing is written back to a host path, so there's
+# no host-ownership concern - and --userns=keep-id doesn't just remap *writes*, it
+# makes the container's process run as the host UID instead of root, which breaks
+# the very thing this test needs - a real root-privileged device session (apk
+# install, writing /etc/crontabs/root, mkdir /var/lock, ...).
 echo "### Install, cron registration, cleanup logic, uninstall - all in one real device session ###"
 "$CONTAINER_ENGINE" run --rm \
   -v "${PKG_DIR}:/tmp/pkg:ro" \

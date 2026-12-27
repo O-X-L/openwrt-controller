@@ -21,11 +21,9 @@ func (s *DefaultGeneralSettingsStore) GetGeneralSettingsByGroup(groupID int) (ty
 	return gs, nil
 }
 
-// UpsertGeneralSettings is a full-replace, not a partial patch: whatever
-// field isn't passed becomes un-overridden (nil), it's never left at its
-// previous value - matching "every field is individually omittable." If
-// both end up nil there's nothing left to override, so the row is deleted
-// outright rather than kept around empty.
+// UpsertGeneralSettings is a full-replace, not a partial patch: a field not
+// passed becomes un-overridden (nil), never its previous value. If both end
+// up nil the row is deleted rather than kept around empty.
 func (s *DefaultGeneralSettingsStore) UpsertGeneralSettings(groupID int, monitorIntervalSeconds, statsRetentionHours *int) (types.GeneralSettings, error) {
 	if monitorIntervalSeconds == nil && statsRetentionHours == nil {
 		if err := s.DeleteGeneralSettings(groupID); err != nil {
@@ -118,10 +116,8 @@ func (s *DefaultGeneralSettingsStore) ResolveEffectiveSettings(groupID int) (typ
 	return result, nil
 }
 
-// ResolveEffectiveSettingsForDevice resolves via the device's own
-// group_id - the convenience the merged-settings API's "device" target
-// needs (GET /api/settings/{kind}/device/{id}), and what a future
-// scheduler-wiring pass would call per-device too.
+// ResolveEffectiveSettingsForDevice resolves via the device's own group_id -
+// the merged-settings API's "device" target convenience.
 func (s *DefaultGeneralSettingsStore) ResolveEffectiveSettingsForDevice(deviceID int) (types.EffectiveGeneralSettings, error) {
 	var d types.Device
 	if err := s.DB.First(&d, deviceID).Error; err != nil {

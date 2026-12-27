@@ -1,0 +1,33 @@
+name: Validate apk repository
+
+on:
+  pull_request:
+    branches: [latest]
+    paths:
+      - 'apk/**'
+      - '.github/workflows/validate-apk-repo-content.yml'
+  push:
+    branches: [latest]
+    paths:
+      - 'apk/**'
+      - '.github/workflows/validate-apk-repo-content.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      # Validates the committed apk/ repo (packages.adb + *.apk) end-to-end:
+      # apk/signing.crt is the only trusted key, so a successful apk update +
+      # apk add proves the index and every installed package are valid, signed
+      # and installable - the exact content served to end-users.
+      - name: Validate apk/ repo (signature + index + installability)
+        env:
+          CONTAINER_NETWORK: default
+        run: bash scripts/dev/validate_apk_repo_content.sh

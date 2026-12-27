@@ -1,16 +1,13 @@
 #!/usr/bin/env bash
-# Resets the built-in "admin" user's password by writing a fresh Argon2 hash
-# straight into the controller's database - no restart needed (the backend
-# reads password_hash on every login). This is the direct CLI counterpart to
-# the OWC_INITIAL_ADMIN_PWD_HASH seeding flow (which only applies when the
-# stored hash is empty).
+# Resets the built-in "admin" password by writing a fresh Argon2 hash straight
+# into the controller's DB - no restart needed (password_hash is read on every
+# login). CLI counterpart to the OWC_INITIAL_ADMIN_PWD_HASH seeding flow (which
+# only applies when the stored hash is empty).
 #
-# Works against whichever backend the controller is configured for:
-#   - SQLite (default): the DB file (DB_PATH, or DB_VOLUME for the compose
-#     named volume). The controller container is briefly stopped around the
-#     write so it can't race it.
-#   - Postgres (OWC_DB_DRIVER=postgres): connects over OWC_PSQL_* (the same
-#     DSN the backend builds); no container stop needed.
+# SQLite (default): DB_PATH, or DB_VOLUME for the compose named volume; the
+# controller container is briefly stopped around the write so it can't race it.
+# Postgres (OWC_DB_DRIVER=postgres): connects over OWC_PSQL_* (the backend's own
+# DSN); no container stop needed.
 #
 # Usage:
 #   scripts/admin-password-reset.sh               # prompts (hidden)
@@ -18,13 +15,11 @@
 #   DB_VOLUME=owrt-controller-data scripts/admin-password-reset.sh  # compose install
 #   OWC_DB_DRIVER=postgres OWC_PSQL_HOST=db ... scripts/admin-password-reset.sh
 #
-# The actual work is a tiny Go helper (cmd/admin-password-reset) that opens the
-# DB with the exact same driver/pragmas the backend uses and hashes with the
-# same util.Argon2HashSecret - no host `sqlite3` needed. This wrapper just
-# handles the hidden password prompt and the `go run` / throwaway-`golang`-container
-# fallback, mirroring scripts/hash-password.sh. DB_PATH defaults to docs_dev/Install.md's
-# host bind-mount path; set DB_VOLUME to target a named docker volume (compose),
-# whose DB lives at /data/controller_sqlite.db.
+# The work is a tiny Go helper (cmd/admin-password-reset) using the backend's own
+# driver/pragmas and util.Argon2HashSecret - no host `sqlite3` needed. This wrapper
+# only handles the hidden prompt and the `go run` / throwaway-`golang`-container
+# fallback (mirrors scripts/hash-password.sh). DB_PATH defaults to docs_dev/Install.md's
+# host bind-mount; DB_VOLUME targets a named docker volume whose DB is /data/controller_sqlite.db.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -34,8 +29,7 @@ DB_PATH="${DB_PATH:-/var/local/openwrt-controller/controller_sqlite.db}"
 DB_DRIVER="${OWC_DB_DRIVER:-sqlite}"
 OWC_CONTAINER="${OWC_CONTAINER:-owrt-controller}"
 
-# The password is read from stdin only (never a command-line argument, so it
-# never lands in shell history or `ps` output).
+# stdin only (never an argv), so the password never lands in history or `ps`.
 read -r -s -p "New admin password: " password
 [ -t 0 ] && printf '\n'
 if [ -z "$password" ]; then
@@ -43,17 +37,14 @@ if [ -z "$password" ]; then
 	exit 1
 fi
 
-# Env vars the docker fallback passes through to reach the same DB (postgres
-# connection). Only pass ones that are actually set, so docker doesn't warn
-# about unset variables.
+# Pass only the postgres env vars that are actually set, so docker doesn't
+# warn about unset variables.
 DB_ENV_ARGS=()
 for v in OWC_DB_DRIVER OWC_PSQL_HOST OWC_PSQL_PORT OWC_PSQL_USER OWC_PSQL_PASSWORD OWC_PSQL_DB OWC_PSQL_SSLMODE; do
 	[ -n "${!v:-}" ] && DB_ENV_ARGS+=(-e "$v")
 done
 
-# The `go` tool prints "go: downloading ..." progress to stderr the first time
-# it fetches a module. Capture stderr so stdout stays clean, and only surface
-# it when the run actually fails.
+# go prints "go: downloading ..." to stderr on first fetch; capture it, surface only on failure.
 errfile="$(mktemp)"
 trap 'rm -f "$errfile"' EXIT
 
@@ -75,10 +66,9 @@ run_reset() {
 	fi
 }
 
-# SQLite only: briefly stop the controller so the file write can't race it
-# (WAL + busy_timeout already make concurrent access safe, but stopping is
-# belt-and-suspenders for a local file). `|| true`: no docker / no such
-# container (e.g. a local `go run` host) must not abort the reset.
+# SQLite only: stop the controller so the file write can't race it (WAL already
+# makes concurrent access safe; this is belt-and-suspenders for a local file).
+# `|| true`: no docker / no such container (local `go run` host) must not abort.
 if [ "$DB_DRIVER" != "postgres" ]; then
 	docker stop "$OWC_CONTAINER" >/dev/null 2>&1 || true
 fi

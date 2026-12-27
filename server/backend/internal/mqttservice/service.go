@@ -19,9 +19,8 @@ func NewService(broker Broker, store *db.DataStore) *Service {
 	return &Service{Broker: broker, DataStore: store}
 }
 
-// Subscribe wires up all three tx/* wildcard subscriptions. Handler errors
-// are logged, not fatal - a single malformed/unexpected message from one
-// device must never take the whole service down.
+// Subscribe wires up the tx/* wildcard subscriptions. Handler errors are
+// logged, not fatal - one bad message must never take the service down.
 func (s *Service) Subscribe() error {
 	subs := []struct {
 		topic   string

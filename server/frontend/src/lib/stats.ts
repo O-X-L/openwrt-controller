@@ -1,12 +1,10 @@
-// Pure logic behind the device charts: turning the stats API's responses into
-// plottable series, and the axis maths. No DOM, no Svelte - unit-tested.
+// Stats API -> plottable series + axis maths. No DOM/Svelte - unit-tested.
 
 export interface Point {
 	t: number; // ms since epoch
 	v: number;
-	// note is an optional full annotation for the hover tooltip (e.g. a
-	// per-SSID client count with its per-band breakdown). When present it
-	// replaces the default "value + label" readout for that point.
+	// Optional hover-tooltip annotation (e.g. per-SSID client count with its
+	// per-band breakdown); replaces the default "value + label" readout.
 	note?: string;
 }
 
@@ -23,8 +21,7 @@ export interface RangeDef {
 	id: RangeId;
 	label: string;
 	ms: number;
-	// undefined: raw samples (GET .../last/{task}); otherwise the rollup tier
-	// for GET .../timeseries/{task}.
+	// undefined = raw samples (.../last/{task}); otherwise the rollup tier for .../timeseries/{task}.
 	granularity?: '5m' | '1h';
 }
 
@@ -40,8 +37,7 @@ export const RANGES: RangeDef[] = [
 	{ id: '30d', label: '30 d', ms: 30 * 24 * HOUR, granularity: '1h' }
 ];
 
-// A group's charts only have rollups (there is no raw per-group read); the
-// "raw" ranges (1 h/6 h) fall back to the finest 5 m bucket.
+// Groups only have rollups (no raw read); the 1 h/6 h ranges fall back to 5 m buckets.
 export const GROUP_RANGES: RangeDef[] = RANGES.filter(
 	(r) => r.granularity !== undefined || r.id === '1h' || r.id === '6h'
 ).map((r) => (r.granularity ? r : { ...r, granularity: '5m' as const }));
@@ -61,7 +57,7 @@ export interface Sample {
 	value: Record<string, any>;
 }
 
-/** Raw stats (the API returns them newest first) as ascending samples no older than `since`. */
+/** Raw stats (API returns newest first) as ascending samples no older than `since`. */
 export function parseSamples(stats: RawStat[], since: number): Sample[] {
 	const out: Sample[] = [];
 	for (const s of stats) {
@@ -104,8 +100,7 @@ export function rollupSeries(points: RollupPoint[], field: string, stat: 'avg' |
 }
 
 // GET /api/stats_{device,group}/{id}/wifi_ssid - per-SSID×band client counts
-// (see server/backend/internal/types.WifiSSIDStat). Each bucket carries one
-// entry per SSID×band with its accumulated count/signal aggregates.
+// (server/backend/internal/types.WifiSSIDStat). One entry per SSID×band per bucket.
 export interface WifiSSIDField {
 	avg: number;
 	min: number;
@@ -119,13 +114,18 @@ export interface WifiSSIDPoint {
 	band: string;
 	count: WifiSSIDField;
 	signal?: WifiSSIDField;
+	// Total clients on this SSID×band across all devices (SumAcrossDevices) -
+	// the group counterpart of the bucket's `total.sum`. Absent for older
+	// responses, which fall back to `count.avg`.
+	sum?: number;
 }
 
 export interface WifiSSIDBucket {
 	bucket_start: string;
 	ssids: WifiSSIDPoint[];
-	// The whole device/group aggregate across every SSID×band (the total).
-	total: { count: WifiSSIDField; signal?: WifiSSIDField };
+	// Whole device/group aggregate across every SSID×band. `sum` is the group
+	// total across devices (SumAcrossDevices), distinct from `count.sum` (sum over samples).
+	total: { count: WifiSSIDField; signal?: WifiSSIDField; sum?: number };
 }
 
 export interface WifiSSIDResponse {
@@ -137,12 +137,13 @@ export interface WifiSSIDResponse {
 const BAND_GHZ: Record<string, string> = { '2g': '2GHz', '5g': '5GHz', '6g': '6GHz' };
 
 /**
- * Pivots the per-bucket per-SSID×band response into one series per SSID (all
- * bands combined): the line's value is the total client count across bands,
- * and each point carries a note for the hover tooltip of the form
- * "N SSID (n 2GHz, m 5GHz, ...)". Slots are assigned cyclically over the 4
- * categorical colours, deterministically by sorted SSID, so an SSID keeps a
- * stable colour even as other SSIDs come and go.
+ * One series per SSID (all bands combined): value = total client count, each
+ * point's note = "N SSID (n 2GHz, ...)". Slots cycle over the 4 colours by
+ * sorted SSID so a colour stays stable as other SSIDs come and go.
+ *
+ * The value is the per-SSID total across devices (`sum`), so a group's
+ * per-SSID lines add up to the group total; `count.avg` (an average across
+ * devices) is only a fallback for responses without `sum`.
  */
 export function wifiSSIDSeries(buckets: WifiSSIDBucket[]): Series[] {
 	const bySSID = new Map<string, Point[]>();
@@ -151,7 +152,7 @@ export function wifiSSIDSeries(buckets: WifiSSIDBucket[]): Series[] {
 		if (Number.isNaN(t)) continue;
 		const perSSID = new Map<string, { band: string; v: number }[]>();
 		for (const s of b.ssids) {
-			const v = s.count?.avg;
+			const v = typeof s.sum === 'number' && Number.isFinite(s.sum) ? s.sum : s.count?.avg;
 			if (typeof v !== 'number' || !Number.isFinite(v)) continue;
 			let bands = perSSID.get(s.ssid);
 			if (!bands) {
@@ -211,7 +212,10 @@ export function wifiGroupClientsSeries(buckets: WifiSSIDBucket[]): Series[] {
 		const c = b.total?.count;
 		if (c && typeof c.avg === 'number' && Number.isFinite(c.avg)) avg.push({ t, v: c.avg });
 		if (c && typeof c.max === 'number' && Number.isFinite(c.max)) max.push({ t, v: c.max });
-		if (c && typeof c.sum === 'number' && Number.isFinite(c.sum)) sum.push({ t, v: c.sum });
+		// Group total across devices is `total.sum` (SumAcrossDevices), not
+		// `count.sum` (sum over samples, inflates a "clients" gauge).
+		const total = b.total?.sum;
+		if (typeof total === 'number' && Number.isFinite(total)) sum.push({ t, v: total });
 	}
 	return [
 		{ id: 'avg', label: 'Average', slot: 1, points: avg },
@@ -242,11 +246,7 @@ export function hasField(points: RollupPoint[], field: string): boolean {
 	return points.some((p) => p.fields?.[field] !== undefined);
 }
 
-/**
- * The two lines of a group chart: the average over all the group's devices
- * and the highest value any of them reached. Colour follows the entity - the
- * average is always slot 1, the maximum slot 2.
- */
+/** The two group-chart lines: average over devices (slot 1) and highest value (slot 2). */
 export function aggregateSeries(points: RollupPoint[], field: string): Series[] {
 	return [
 		{ id: 'avg', label: 'Average', slot: 1, points: rollupSeries(points, field, 'avg') },
@@ -257,9 +257,8 @@ export function aggregateSeries(points: RollupPoint[], field: string): Series[] 
 // ---- axes ----------------------------------------------------------------
 
 /**
- * The smallest "nice" number (1, 2, 4, 5, 8 x 10^n) that is >= value. These
- * are the ones four equal tick intervals divide into clean steps (0.25, 0.5,
- * 1, 1.25, 2): a top of 2.5 would label its axis 0.63 / 1.25 / 1.88.
+ * Smallest "nice" number (1, 2, 4, 5, 8 x 10^n) >= value. These divide into
+ * clean quarter steps: a top of 2.5 would label 0.63 / 1.25 / 1.88.
  */
 export function niceCeil(value: number): number {
 	if (!(value > 0)) return 1;
@@ -277,10 +276,8 @@ export const MIN_CPU_PERCENT_SCALE = 100; // load as a percentage of the device'
 export const MIN_NETWORK_SCALE_BPS = 100e6; // 100 Mbit/s, a fast-ethernet link
 
 /**
- * The top of a chart's value axis: `yMax` if the scale is fixed (percent),
- * otherwise the data's maximum rounded up to a nice number - but never below
- * `minTop`, so a quiet signal stays small on the chart and the axis only grows
- * once the data exceeds it.
+ * Axis top: `yMax` if fixed (percent), else the data max rounded up to a nice
+ * number but never below `minTop`, so a quiet signal stays small.
  */
 export function axisTop(maxValue: number, opts: { yMax?: number; minTop?: number } = {}): number {
 	if (opts.yMax !== undefined) return opts.yMax;
@@ -415,10 +412,8 @@ export function formatKbTick(v: number, axisTopValue: number): string {
 }
 
 /**
- * A load average as a percentage of the device's capacity: 100% means every
- * core is busy on average (1.0 on a single core, 4.0 on four). Capped at 100
- * (a load average above the core count is "overloaded", shown as fully busy).
- * Without a core count the load average is returned unchanged.
+ * Load average as % of capacity: 100% = all cores busy (1.0 on one core, 4.0
+ * on four). Capped at 100 (overloaded shows fully busy); unchanged without a core count.
  */
 export function loadToPercent(points: Point[], cores: number | undefined): Point[] {
 	if (!cores || !(cores > 0)) return points;

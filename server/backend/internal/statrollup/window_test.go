@@ -21,9 +21,8 @@ func TestResolveWindowEmptyRangeReturnsEmpty(t *testing.T) {
 	}
 }
 
-// TestResolveWindowBaseCaseReadsRawStats exercises tierIndex == -1 directly
-// - the recursion's exit condition - independent of any tier/timing
-// concerns.
+// TestResolveWindowBaseCaseReadsRawStats exercises the tierIndex == -1 base case (the recursion's
+// exit) directly.
 func TestResolveWindowBaseCaseReadsRawStats(t *testing.T) {
 	from := time.Now().Add(-time.Hour)
 	to := time.Now()
@@ -51,10 +50,8 @@ func TestResolveWindowBaseCaseReadsRawStats(t *testing.T) {
 	}
 }
 
-// TestResolveWindowFullyClosedRangeNeverTouchesFinerTiers proves a window
-// safely in the past (both from and to well before the current bucket)
-// resolves entirely from the requested tier's own rollups, without ever
-// recursing into a finer tier or raw data.
+// TestResolveWindowFullyClosedRangeNeverTouchesFinerTiers proves a fully-past window resolves
+// entirely from the requested tier's own rollups, never recursing.
 func TestResolveWindowFullyClosedRangeNeverTouchesFinerTiers(t *testing.T) {
 	to := time.Now().Add(-48 * time.Hour) // safely closed at every tier
 	from := to.Add(-time.Hour)
@@ -87,10 +84,8 @@ func TestResolveWindowFullyClosedRangeNeverTouchesFinerTiers(t *testing.T) {
 	}
 }
 
-// TestResolveWindowReachingNowFallsBackToRawData proves a window that
-// extends up to "now" recurses all the way down to raw data for the sliver
-// past every rollup tier's own closed boundary - the tail-fill this
-// function exists for.
+// TestResolveWindowReachingNowFallsBackToRawData proves a window reaching "now" recurses to raw
+// data for the sliver past each tier's closed boundary - the tail-fill.
 func TestResolveWindowReachingNowFallsBackToRawData(t *testing.T) {
 	from := time.Now().Add(-2 * time.Hour)
 	to := time.Now()
@@ -99,8 +94,7 @@ func TestResolveWindowReachingNowFallsBackToRawData(t *testing.T) {
 	store := &db.DataStore{
 		StatRollup: &db.TestMockStatRollupStore{
 			GetRollupsForDevicesInRangeFunc: func(deviceIDs []int, monitorType, granularity string, gotFrom, gotTo time.Time) ([]types.StatRollup, error) {
-				// closed portion of whichever tier is being read - no data,
-				// only the raw fallback contributes a value in this test.
+				// No closed-portion data; only the raw fallback contributes.
 				return nil, nil
 			},
 		},
@@ -124,9 +118,8 @@ func TestResolveWindowReachingNowFallsBackToRawData(t *testing.T) {
 	}
 }
 
-// TestResolveWindowPerDeviceKeepsDevicesSeparate proves the per-device
-// variant (used for a group total) resolves raw data into one accumulator
-// per device instead of combining them - the whole reason it exists.
+// TestResolveWindowPerDeviceKeepsDevicesSeparate proves the per-device variant (for group totals)
+// keeps one accumulator per device.
 func TestResolveWindowPerDeviceKeepsDevicesSeparate(t *testing.T) {
 	from := time.Now().Add(-time.Hour)
 	to := time.Now()

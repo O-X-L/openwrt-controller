@@ -1,0 +1,3 @@
+controller-agent-1.2.0-r1
+controller-agent-1.3.7-r1
+controller-agent-bootstrap-1.0.1-r1

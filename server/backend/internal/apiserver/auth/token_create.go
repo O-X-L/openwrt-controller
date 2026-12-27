@@ -16,17 +16,16 @@ type TokenCreateRequest struct {
 	Label string `json:"label" validate:"required,max=255"`
 }
 
-// TokenCreateResponse embeds the created row's own fields plus the raw
-// token - returned once, here, and never again (see types.APIToken's
-// TokenHash doc comment).
+// TokenCreateResponse embeds the created row's fields plus the raw token -
+// returned once, here, and never again (see types.APIToken's TokenHash doc
+// comment).
 type TokenCreateResponse struct {
 	types.APIToken
 	Token string `json:"token"`
 }
 
-// HandleTokenCreate creates a new APIToken for the calling user (see
-// reqctx - set by apiserver.AuthMiddleware, guaranteed present here since
-// this route sits behind that middleware).
+// HandleTokenCreate creates a new APIToken for the calling user (set by
+// apiserver.AuthMiddleware; guaranteed present behind that middleware).
 func HandleTokenCreate(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := reqctx.UserFrom(r)

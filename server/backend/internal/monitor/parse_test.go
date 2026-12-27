@@ -542,3 +542,41 @@ func TestParseWifiClientsDetail(t *testing.T) {
 		t.Errorf("Guest should be 5g with 0 clients (kept, not dropped), got %+v", detail[1])
 	}
 }
+
+func TestParseInstalledPackages(t *testing.T) {
+	got, err := Parse(TypeInstalledPackages, "controller-agent-1.3.6-r1\nbase-files-1573-r17684\nlibc6-dev-2.31-r0\n")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	var parsed struct {
+		Packages []types.DevicePackage `json:"packages"`
+	}
+	if err := json.Unmarshal([]byte(got), &parsed); err != nil {
+		t.Fatalf("not valid JSON: %v", err)
+	}
+	want := []types.DevicePackage{
+		{Name: "controller-agent", Version: "1.3.6-r1"},
+		{Name: "base-files", Version: "1573-r17684"},
+		{Name: "libc6-dev", Version: "2.31-r0"},
+	}
+	if len(parsed.Packages) != len(want) {
+		t.Fatalf("expected %d packages, got %+v", len(want), parsed.Packages)
+	}
+	for i := range want {
+		if parsed.Packages[i] != want[i] {
+			t.Errorf("package %d = %+v, want %+v", i, parsed.Packages[i], want[i])
+		}
+	}
+}
+
+func TestParseInstalledPackagesRejectsGarbageOutput(t *testing.T) {
+	// A failing `apk list --installed` prints an error line, not name-version
+	// lines - it must error so a bad report never wipes the stored inventory.
+	if _, err := Parse(TypeInstalledPackages, "apk: not found\n"); err == nil {
+		t.Fatal("expected an error for output with no parseable package line")
+	}
+	// Empty output (e.g. no packages installed) is not an error.
+	if _, err := Parse(TypeInstalledPackages, "\n"); err != nil {
+		t.Fatalf("expected no error for empty output, got %v", err)
+	}
+}

@@ -277,31 +277,46 @@ controller can track progress in near-realtime:
    any flashing: `controller-agent.list` non-empty, `apk update` succeeds,
    `apk list controller-agent` lists the package. A failure aborts the upgrade
    (`preflight failed: ...`) without touching services or downloading.
-4. **Free RAM first** - `stop_ram_heavy_services` (`/etc/init.d/uhttpd stop;
-   wifi down`) runs *before* the download: the image lands in `/tmp` (tmpfs), and
-   a RAM-starved device can otherwise end up stuck needing a hard reboot.
-5. **Pre-download RAM check** - `min(MemAvailable, /tmp free) ≥
+4. **Free RAM first** - `stop_ram_heavy_services` runs *before* the download (and
+   before the core upgrade - apk can be OOM-killed on a RAM-starved device): the
+   image lands in `/tmp` (tmpfs), and a RAM-starved device can otherwise end up
+   stuck needing a hard reboot. It delegates to the bootstrap package's shared
+   helper (`controller-agent-bootstrap.sh free-ram` = `/etc/init.d/uhttpd stop;
+   wifi down`), so the agent-upgrade and firmware-upgrade paths stop/restore the
+   same service list in one place. This firmware path frees RAM *unconditionally*;
+   the agent-upgrade path uses `free_ram_if_required` instead (gated on
+   `MemAvailable` + the 1-min load average scaled by core count, see
+   [`setup.md`](setup.md)).
+5. **Core upgrade** - a best-effort `apk update && apk upgrade
+   controller-agent-bootstrap` (its exit code is ignored), so the bootstrap that
+   reinstalls the agent after the flash is itself current. `sysupgrade` only
+   keeps `/etc/init.d/controller-agent-bootstrap` +
+   `/usr/sbin/controller-agent-bootstrap.sh` (via `keep.d`) - the package itself
+   is dropped - so a stale script would otherwise be the one performing the
+   first-boot reinstall. This runs in the agent, *not* in the bootstrap script
+   (upgrading that package removes its own running script and service).
+6. **Pre-download RAM check** - `min(MemAvailable, /tmp free) ≥
    size_bytes/1024 + RAM_SAFETY_MARGIN_KB`, fail-closed (abort) when the number
    can't be read. `read_tmp_free_kb` parses `df -Pk /tmp` (the 4th column).
-6. **Download** - `curl -fsSL --cacert /etc/controller-agent/certs/ca.crt -o
+7. **Download** - `curl -fsSL --cacert /etc/controller-agent/certs/ca.crt -o
    /tmp/firmware-upgrade.bin <url>` (curl is a controller-agent package
    dependency; the device already trusts the controller's cert via its root CA).
-7. **Verify** - `sha256sum` of the downloaded file is compared to the payload's
+8. **Verify** - `sha256sum` of the downloaded file is compared to the payload's
    `sha256` (busybox `sha256sum` - the same applet `/sbin/sysupgrade` itself
    uses). A mismatch aborts.
-8. **Compatibility** - `sysupgrade -T <image>` (test mode, no flash) is reported
+9. **Compatibility** - `sysupgrade -T <image>` (test mode, no flash) is reported
    as the `compat` event; a non-zero exit aborts with the `-T` output ("image
    incompatible or config cannot be preserved"). This is the "major image
    change" guard - config-keepable images only.
-9. **Going down** - the `apply` event is persisted (`publish_end_event`) and a
-   2 s sleep lets its QoS1 PUBACK out, then `sysupgrade <image>` runs (with `-n`
-   only if the payload says `keep_config == false`; the happy path keeps config).
-   Immediately before the flash the agent writes one line to the device system
-   log (`logger -t controller-agent "firmware upgrade: flashing target version
-   <version> (device will reboot)"`), so an imminent flash/reboot is visible in
-   `logread -f` instead of looking like a spontaneous reboot.
+10. **Going down** - the `apply` event is persisted (`publish_end_event`) and a
+    2 s sleep lets its QoS1 PUBACK out, then `sysupgrade <image>` runs (with `-n`
+    only if the payload says `keep_config == false`; the happy path keeps config).
+    Immediately before the flash the agent writes one line to the device system
+    log (`logger -t controller-agent "firmware upgrade: flashing target version
+    <version> (device will reboot)"`), so an imminent flash/reboot is visible in
+    `logread -f` instead of looking like a spontaneous reboot.
 
-Every abort (steps 3-9) removes the downloaded image, restores the stopped
+Every abort (steps 3-10) removes the downloaded image, restores the stopped
 services (`wifi up; /etc/init.d/uhttpd start`), releases the lock, and reports
 an `apply` event with the reason, so a refused/failed upgrade never leaves the
 AP degraded or a large image in `/tmp`. The persisted
@@ -375,6 +390,7 @@ module's dead-link signal:
 | `type` | always `"heartbeat"` |
 | `uptime`, `mem` | `ubus call system info` (`mem` in bytes, incl. `available`) |
 | `v` | the controller-agent package version, read once at startup from `/usr/lib/controller-agent/version` (shipped by the package's Makefile); left out when unreadable |
+| `bv` | the controller-agent-bootstrap package version, read once at startup from `/usr/lib/controller-agent-bootstrap/version` (shipped by the bootstrap package's Makefile); left out when unreadable |
 | `fw` | the OpenWrt release (`release.version`), read once at startup from `ubus call system board`; left out when unreadable. The controller uses it to confirm a firmware upgrade ~seconds after reconnect instead of waiting for the hourly hardware-model task |
 | `mem_rss_anon_kb` | `RssAnon` of the agent's own process, read from `/proc/self/status` (no fork); left out if unreadable |
 | `mem_lua_kb` | the Lua heap, `collectgarbage("count")` rounded |
@@ -460,7 +476,7 @@ full collect so tests can count it, `_set_debug_for_testing` toggles debug loggi
 | agent + JSON, under real lua-eco 3.x and 4.x, plus the startup smoke test | `scripts/dev/test_unit_client_service.sh` |
 | the MQTT module (fake eco, virtual time) | `scripts/dev/test_unit_client_mqtt.sh` |
 | the cleanup script | `scripts/dev/test_unit_client_cleanup.sh` |
-| the bootstrap (reinstall) script | `scripts/dev/test_unit_client_reinstall.sh` |
+| the bootstrap (reinstall + upgrade) script | `scripts/dev/test_unit_client_reinstall.sh` |
 | firmware upgrade (device) | `scripts/dev/test_integration_device_upgrade.sh` |
 | network failures, TLS server authentication | `scripts/dev/test_integration_device_network.sh`, `scripts/dev/test_integration_device_tls.sh` |
 | end to end | `scripts/dev/test_integration_e2e_device.sh` |

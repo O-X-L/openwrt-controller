@@ -15,9 +15,8 @@ type SessionInfo struct {
 	Role     string `json:"role"`
 }
 
-// HandleSessionGet serves GET /a/session - the current session's user and
-// role (see reqctx - set by apiserver.AuthMiddleware, guaranteed present here
-// since this route sits behind that middleware).
+// HandleSessionGet serves GET /a/session - the current session's user and role
+// (set by apiserver.AuthMiddleware; guaranteed present behind that middleware).
 func HandleSessionGet() http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		user, ok := reqctx.UserFrom(r)

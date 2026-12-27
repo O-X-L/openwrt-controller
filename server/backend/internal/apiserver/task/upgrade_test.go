@@ -17,6 +17,7 @@ import (
 	"controller/internal/config"
 	"controller/internal/db"
 	"controller/internal/mqttservice"
+	tasks_mgmt "controller/internal/tasks/mgmt"
 	"controller/internal/types"
 )
 
@@ -142,6 +143,35 @@ func TestHandleUpgradeRejectsActiveUpgrade(t *testing.T) {
 	}
 	if rec := doUpgrade(store, &mockPublisher{}, `{"image_id":7}`); rec.Code != http.StatusConflict {
 		t.Fatalf("expected 409 for an in-flight upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHandleUpgradeRejectsActivePackageUpgrade(t *testing.T) {
+	m := upgradeModel
+	path, sum := writeImage(t, "x")
+	store, _ := upgradeStore(t, &m, types.FirmwareImage{ID: 7, Model: m, SHA256: sum, FilePath: path})
+	store.Task = &db.TestMockTaskStore{
+		HasActiveTaskOfKindFunc: func(deviceID int, kind string) (bool, error) {
+			return kind == config.TASK_KIND_PACKAGE_UPGRADE, nil
+		},
+	}
+	if rec := doUpgrade(store, &mockPublisher{}, `{"image_id":7}`); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight package upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestHandleUpgradeRejectsActiveReboot(t *testing.T) {
+	m := upgradeModel
+	path, sum := writeImage(t, "x")
+	store, _ := upgradeStore(t, &m, types.FirmwareImage{ID: 7, Model: m, SHA256: sum, FilePath: path})
+	rebootPayload, _ := json.Marshal(types.AgentTaskPayload{ID: "r", Task: tasks_mgmt.TASK_COMMAND_REBOOT})
+	store.Task = &db.TestMockTaskStore{
+		ListActiveTasksFunc: func(ids []int) ([]types.Task, error) {
+			return []types.Task{{DeviceID: 1, Kind: config.TASK_KIND_GENERIC, PayloadJSON: string(rebootPayload)}}, nil
+		},
+	}
+	if rec := doUpgrade(store, &mockPublisher{}, `{"image_id":7}`); rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight reboot, got %d: %s", rec.Code, rec.Body.String())
 	}
 }
 

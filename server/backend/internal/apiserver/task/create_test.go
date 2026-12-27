@@ -393,8 +393,8 @@ func TestHandleCreateRebootDeviceLookupFailureReturns500(t *testing.T) {
 }
 
 // activeUpgradeStore is storeWithDevice with a task store that reports an
-// in-flight firmware-upgrade for every device - the shared gate
-// rejectIfUpgradeActive should refuse any management dispatch on it.
+// in-flight firmware-upgrade for every device - the shared management-task lock
+// should refuse any management dispatch on it.
 func activeUpgradeStore(managed bool) *db.DataStore {
 	s := storeWithDevice(1, "abc123")
 	if managed {
@@ -460,6 +460,124 @@ func TestHandleCreateRebootRejectsActiveUpgrade(t *testing.T) {
 	}
 	if len(pub.calls) != 0 {
 		t.Errorf("nothing may be published while an upgrade is active, got %v", pub.calls)
+	}
+}
+
+// activePackageUpgradeStore is storeWithDevice with a task store that reports an
+// in-flight package-upgrade for every device - a package upgrade is one of the
+// three disruptive tasks the shared lock excludes.
+func activePackageUpgradeStore(managed bool) *db.DataStore {
+	s := storeWithDevice(1, "abc123")
+	if managed {
+		model := "OWRT-Controller Test AP (DSA, 1 NIC)"
+		s = storeWithManagedDevice(1, "abc123", model)
+	}
+	s.Task = &db.TestMockTaskStore{
+		HasActiveTaskOfKindFunc: func(deviceID int, kind string) (bool, error) {
+			return kind == config.TASK_KIND_PACKAGE_UPGRADE, nil
+		},
+	}
+	return s
+}
+
+// activeRebootStore is storeWithDevice with a task store that reports an
+// in-flight reboot (a generic task running TASK_COMMAND_REBOOT) for the device -
+// a reboot is one of the three disruptive tasks the shared lock excludes.
+func activeRebootStore() *db.DataStore {
+	s := storeWithDevice(1, "abc123")
+	rebootPayload, _ := json.Marshal(types.AgentTaskPayload{ID: "r", Task: tasks_mgmt.TASK_COMMAND_REBOOT})
+	s.Task = &db.TestMockTaskStore{
+		ListActiveTasksFunc: func(ids []int) ([]types.Task, error) {
+			return []types.Task{{DeviceID: 1, Kind: config.TASK_KIND_GENERIC, PayloadJSON: string(rebootPayload)}}, nil
+		},
+	}
+	return s
+}
+
+func TestHandleCreateGenericRejectsActivePackageUpgrade(t *testing.T) {
+	store := activePackageUpgradeStore(false)
+	pub := &mockPublisher{}
+
+	body, _ := json.Marshal(types.GenericTaskRequest{Task: "uptime"})
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/1/tasks", bytes.NewReader(body))
+	req.SetPathValue("id", "1")
+	rec := httptest.NewRecorder()
+	HandleCreateGeneric(store, validator.New(), pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight package upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while a package upgrade is active, got %v", pub.calls)
+	}
+}
+
+func TestHandleCreateConfigRejectsActivePackageUpgrade(t *testing.T) {
+	store := activePackageUpgradeStore(true)
+	pub := &mockPublisher{}
+
+	body, _ := json.Marshal(types.ConfigUpdateRequest{
+		Files: map[string]string{"/etc/config/system": "config system\n"},
+		Apply: []string{"/etc/init.d/system reload"},
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/1/config", bytes.NewReader(body))
+	req.SetPathValue("id", "1")
+	rec := httptest.NewRecorder()
+	HandleCreateConfig(store, validator.New(), pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight package upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while a package upgrade is active, got %v", pub.calls)
+	}
+}
+
+func TestHandleCreateRebootRejectsActivePackageUpgrade(t *testing.T) {
+	store := activePackageUpgradeStore(false)
+	pub := &mockPublisher{}
+
+	rec, req := rebootRequest("1")
+	HandleCreateReboot(store, pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight package upgrade, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while a package upgrade is active, got %v", pub.calls)
+	}
+}
+
+func TestHandleCreateGenericRejectsActiveReboot(t *testing.T) {
+	store := activeRebootStore()
+	pub := &mockPublisher{}
+
+	body, _ := json.Marshal(types.GenericTaskRequest{Task: "uptime"})
+	req := httptest.NewRequest(http.MethodPost, "/api/devices/1/tasks", bytes.NewReader(body))
+	req.SetPathValue("id", "1")
+	rec := httptest.NewRecorder()
+	HandleCreateGeneric(store, validator.New(), pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for an in-flight reboot, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while a reboot is active, got %v", pub.calls)
+	}
+}
+
+func TestHandleCreateRebootRejectsActiveReboot(t *testing.T) {
+	store := activeRebootStore()
+	pub := &mockPublisher{}
+
+	rec, req := rebootRequest("1")
+	HandleCreateReboot(store, pub)(rec, req)
+
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("expected 409 for a second reboot, got %d: %s", rec.Code, rec.Body.String())
+	}
+	if len(pub.calls) != 0 {
+		t.Errorf("nothing may be published while a reboot is active, got %v", pub.calls)
 	}
 }
 

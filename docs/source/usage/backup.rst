@@ -37,28 +37,28 @@ To create a safe and consistent backup of a SQLite database you either have to:
 
 * have the ``sqlite3`` cli-application installed
 
-    Example:
+  Example:
 
-    .. code-block:: bash
+  .. code-block:: bash
 
-        apt install sqlite3
+      apt install sqlite3
 
 * stop the controller-service beforehand & start it again after it finished
 
-    Examples:
+  Examples:
 
-    .. code-block:: bash
+  .. code-block:: bash
 
-        # local system-service
-        systemctl stop openwrt-controller.service
+      # local system-service
+      systemctl stop openwrt-controller.service
 
-        # local docker container
-        docker stop openwrt-controller
+      # local docker container
+      docker stop openwrt-controller
 
-        # local podman container
-        podman stop openwrt-controller
+      # local podman container
+      podman stop openwrt-controller
 
-    And simply replace ``stop`` with ``start`` to start it again.
+  And simply replace ``stop`` with ``start`` to start it again.
 
 When using SQLite as database-engine you can then simply copy the database-file:
 

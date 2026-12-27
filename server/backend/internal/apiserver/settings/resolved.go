@@ -10,17 +10,15 @@ import (
 	"controller/internal/httputil"
 )
 
-// HandleGetResolved returns the fully-merged/effective settings of one
-// kind for one target (a group or a device) - e.g.
-// GET /api/settings/general/group/22. Useful for testing and the WebUI:
-// unlike the raw per-group overrides (HandleGeneralGet), this is never null -
-// every field is guaranteed a real value (an override somewhere in the
-// target's ancestor chain, or the hardcoded fallback - see
+// HandleGetResolved returns the fully-merged/effective settings of one kind for
+// one target (a group or a device) - e.g. GET /api/settings/general/group/22.
+// Unlike the raw per-group overrides (HandleGeneralGet), this is never null -
+// every field is guaranteed a real value (an override in the target's ancestor
+// chain, or the hardcoded fallback - see
 // db.GeneralSettingsStore.ResolveEffectiveSettings).
 //
-// Four kinds exist today (general/network/system/wireless) - a plain
-// switch, trivially extended when a further settings-kind is added later
-// (Roadmap.md's B6).
+// Four kinds exist today (general/network/system/wireless) - a plain switch,
+// trivially extended when a further kind is added (Roadmap.md's B6).
 func HandleGetResolved(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		kind := r.PathValue("kind")

@@ -1,35 +1,25 @@
 #!/usr/bin/env bash
 # Builds the client apk-package fresh (scripts/build_device_package.sh) and runs
-# the *parts of a firmware upgrade that are faithful inside a container* against
-# a throwaway, real OpenWrt userland (built via
-# client/test/build_openwrt_rootfs_image.sh - shared with the other
-# scripts/dev/test_integration_device_*.sh). A real flash/reboot cannot be
-# represented in a container (sysupgrade would try to write the flash), so this
-# tests the device-side steps around the flash - the ones a bug would actually
-# live in - not the flash itself. That boundary is deliberate; the full
-# orchestration is covered by the agent's Lua unit tests
-# (client/test/test-controller-agent.lua) with a fake shell.
+# the *parts of a firmware upgrade that are faithful inside a container* against a
+# throwaway, real OpenWrt userland (client/test/build_openwrt_rootfs_image.sh,
+# shared with the other scripts/dev/test_integration_device_*.sh). A real flash/
+# reboot can't be represented in a container (sysupgrade would write the flash),
+# so this tests the device-side steps around the flash - where a bug would actually
+# live - not the flash itself. The full orchestration is covered by the agent's Lua
+# unit tests (client/test/test-controller-agent.lua) with a fake shell.
 #
-# Four checks, all against the real busybox apk/curl/sha256sum/sysupgrade and the
-# real built controller-agent package served from a local HTTP feed:
-#
-#   1. Pre-flight (the agent's `preflight_repo_script`): the apk repo is
-#      configured, reachable and can offer `controller-agent` - the exact
-#      guarantee the firstboot reinstall depends on, checked *before* flashing.
-#   2. Download + sha256 verify: `curl` the firmware image from the controller
-#      (here the local HTTP server) and verify its sha256 - the agent's
-#      download/verify steps (curl is a controller-agent dependency).
-#   3. `sysupgrade -T` incompatibility: a deliberately invalid image must be
-#      refused (non-zero exit) - the mechanism the agent uses to detect a
-#      non-keepable / wrong image *before* flashing anything.
-#   4. Firstboot reinstall (the reconnect guarantee): run the real
-#      /usr/sbin/controller-agent-bootstrap.sh against the local feed and verify
-#      it reinstalls the agent after the "sysupgrade dropped it" state.
+# Four checks, against the real busybox apk/curl/sha256sum/sysupgrade and the real
+# built controller-agent package served from a local HTTP feed:
+#   1. Pre-flight (the agent's `preflight_repo_script`): repo configured, reachable,
+#      offers `controller-agent` - the guarantee firstboot reinstall depends on.
+#   2. Download + sha256 verify of the firmware image (the agent's download/verify steps).
+#   3. `sysupgrade -T` refuses a deliberately invalid image (the agent's wrong-image guard).
+#   4. Firstboot reinstall: run the real controller-agent-bootstrap.sh against the local
+#      feed and verify it reinstalls the agent after the "sysupgrade dropped it" state.
 #
 # Usage: scripts/dev/test_integration_device_upgrade.sh [openwrt-rootfs-url]
-#   openwrt-rootfs-url is forwarded as-is to
-#   client/test/build_openwrt_rootfs_image.sh, whose own default applies
-#   when omitted - see that script for the actual URL/version-pinning rationale.
+#   openwrt-rootfs-url is forwarded as-is to client/test/build_openwrt_rootfs_image.sh,
+#   whose own default applies when omitted - see that script for the URL/version-pinning.
 
 set -euo pipefail
 
@@ -69,9 +59,8 @@ echo
 echo "### Building a real, current OpenWrt userland image ###"
 ROOTFS_IMAGE=$("${REPO_ROOT}/client/test/build_openwrt_rootfs_image.sh" "${ROOTFS_URL}")
 
-# Stage a single directory that is served as BOTH the apk repo feed and the
-# firmware source (the controller would normally serve the firmware from its own
-# HTTPS listener; the local HTTP server stands in for it here).
+# Stage one directory served as BOTH the apk feed and firmware source (the
+# controller would serve firmware from its own HTTPS listener; local HTTP stands in).
 STAGE_DIR=$(mktemp -d)
 cp "${PKG_DIR}/packages.adb" "${STAGE_DIR}/packages.adb"
 cp "${PKG_DIR}/${AGENT_APK}" "${STAGE_DIR}/${AGENT_APK}"
@@ -88,8 +77,8 @@ sleep 1
 
 echo
 # Deliberately NOT $CONTAINER_ENGINE_ARGS (Podman's --userns=keep-id) here - see
-# test_integration_device_cleanup.sh: apk install and writing /etc/... need a
-# real root session inside the container, which --userns=keep-id breaks.
+# test_integration_device_cleanup.sh: apk install and writing /etc/... need a real
+# root session inside the container, which --userns=keep-id breaks.
 echo "### pre-flight, download+sha256, sysupgrade -T, reinstall - one real device session ###"
 "$CONTAINER_ENGINE" run --rm --network=host \
   -v "${SIGNING_PUB}:/etc/apk/keys/apk-repo-signing.pub:ro" \

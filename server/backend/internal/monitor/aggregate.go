@@ -2,12 +2,10 @@ package monitor
 
 import "encoding/json"
 
-// FieldAcc accumulates one numeric field across multiple values. Sum,
-// Count, Min, and Max are the only aggregates that stay correctly
-// combinable no matter how many times, or at what level, they get merged
-// (raw values into a rollup bucket, one rollup tier into the next, or
-// multiple devices' rollup rows at query time) - Avg is only ever derived
-// from Sum/Count at the very end, never stored or combined directly.
+// FieldAcc accumulates one numeric field across multiple values. Sum/Count/Min/Max
+// combine correctly no matter how often, or at what level, they're merged (raw
+// values into a bucket, one rollup tier into the next, devices' rows at query time)
+// - Avg is only ever derived from Sum/Count at the very end, never stored or combined.
 type FieldAcc struct {
 	Sum   float64 `json:"sum"`
 	Count int     `json:"count"`
@@ -23,12 +21,10 @@ func (a FieldAcc) Avg() float64 {
 	return a.Sum / float64(a.Count)
 }
 
-// AccumulateRawValues parses raw Parse()-produced JSON object strings (a
-// device's stored stats.value_json) and accumulates each top-level numeric
-// field across all of them. A field absent from some values, or present as
-// something other than a JSON number (e.g. network-load's nested
-// per-interface objects), is simply skipped for that value - not an error,
-// and it never contributes a zero to that field's accumulator.
+// AccumulateRawValues parses raw Parse()-produced JSON object strings (a device's
+// stored stats.value_json) and accumulates each top-level numeric field across all
+// of them. A field absent from a value, or non-numeric (e.g. network-load's nested
+// per-interface objects), is skipped for that value - not an error, never a zero.
 func AccumulateRawValues(values []string) (map[string]FieldAcc, error) {
 	accs := map[string]FieldAcc{}
 	for _, v := range values {
@@ -59,11 +55,10 @@ func AccumulateRawValues(values []string) (map[string]FieldAcc, error) {
 	return accs, nil
 }
 
-// CombineFieldAccs merges any number of already-computed accumulator maps -
-// used both to roll a finer rollup tier up into a coarser one, and to
-// combine multiple devices' same-bucket rollup rows at query time. Correct
-// regardless of how many times its inputs have already been combined,
-// since sum/count/min/max are all associative.
+// CombineFieldAccs merges already-computed accumulator maps - rolling a finer
+// rollup tier up into a coarser one, or combining multiple devices' same-bucket
+// rows at query time. Correct however often its inputs were already combined
+// (sum/count/min/max are associative).
 func CombineFieldAccs(maps []map[string]FieldAcc) map[string]FieldAcc {
 	result := map[string]FieldAcc{}
 	for _, m := range maps {
@@ -102,18 +97,15 @@ var CPULoadFields = []string{"load1", "load5", "load15"}
 // CPUPercentField names the derived field of a load average: "load5_percent".
 func CPUPercentField(field string) string { return field + "_percent" }
 
-// WithCPUPercent returns acc (cpu-load's accumulators of ONE device) plus the
-// load averages as a percentage of that device's capacity - load / cores x 100
-// - under their "_percent" names. A load average only becomes comparable
-// between devices once it is divided by their core counts, so this has to
-// happen per device, before devices are combined into a group's aggregate.
-// Without a core count (<= 0) there is no percentage and acc comes back as is.
+// WithCPUPercent returns acc (one device's cpu-load accumulators) plus each load
+// average as a percentage of that device's capacity - load/cores×100 - under its
+// "_percent" name. Load averages only become comparable between devices once
+// divided by core counts, so this happens per device, before devices are combined
+// into a group aggregate. No core count (<=0): acc comes back unchanged.
 //
-// The percentage is capped at 100 (fully busy): a load average above the core
-// count is "overloaded", not "more than fully busy", so nothing downstream
-// (chart, CSV, aggregate) ever shows >100%. The raw load averages stay
-// untouched, so the overloaded signal is still available to anyone who wants
-// it.
+// The percentage is capped at 100 (fully busy): a load above the core count is
+// "overloaded", not ">100%", so nothing downstream (chart/CSV/aggregate) shows
+// more. Raw load averages stay untouched, keeping the overload signal.
 func WithCPUPercent(acc map[string]FieldAcc, cores int) map[string]FieldAcc {
 	if cores <= 0 {
 		return acc
@@ -148,8 +140,8 @@ func capCPUPercent(a FieldAcc) FieldAcc {
 	return a
 }
 
-// MarshalFieldAccs serializes an accumulator map for storage as a
-// StatRollup's ValueJSON - the write-side counterpart to ParseFieldAccs.
+// MarshalFieldAccs serializes an accumulator map for storage as a StatRollup's
+// ValueJSON - the write-side counterpart to ParseFieldAccs.
 func MarshalFieldAccs(accs map[string]FieldAcc) (string, error) {
 	b, err := json.Marshal(accs)
 	if err != nil {
@@ -158,10 +150,9 @@ func MarshalFieldAccs(accs map[string]FieldAcc) (string, error) {
 	return string(b), nil
 }
 
-// ParseFieldAccs deserializes a StatRollup's ValueJSON back into an
-// accumulator map - the read-side counterpart to MarshalFieldAccs, used
-// whenever a coarser tier or a query-time combine needs to read an
-// already-computed rollup row rather than raw stat values.
+// ParseFieldAccs deserializes a StatRollup's ValueJSON back into an accumulator
+// map - the read-side counterpart to MarshalFieldAccs, used when a coarser tier or
+// a query-time combine reads an already-computed rollup row rather than raw stats.
 func ParseFieldAccs(valueJSON string) (map[string]FieldAcc, error) {
 	var accs map[string]FieldAcc
 	if err := json.Unmarshal([]byte(valueJSON), &accs); err != nil {
@@ -170,13 +161,11 @@ func ParseFieldAccs(valueJSON string) (map[string]FieldAcc, error) {
 	return accs, nil
 }
 
-// FieldAggregate is the API-response shape for one field - unlike FieldAcc
-// (Sum/Count/Min/Max, kept combinable at every internal stage), this is
-// only ever produced once, at the final response boundary, with Avg
-// derived from Sum/Count. Sum is the field's total across devices (for a
-// per-device gauge like wifi-clients' client count: the clients across all
-// APs) - see SumAcrossDevices. It is not the sum over every sample in time,
-// which would be meaningless for a gauge.
+// FieldAggregate is the API-response shape for one field. Unlike FieldAcc
+// (Sum/Count/Min/Max, kept combinable at every internal stage) it is produced
+// only once, at the response boundary, with Avg derived from Sum/Count. Sum is
+// the field's total across devices (a per-device gauge summed over APs), not
+// over every sample in time - see SumAcrossDevices.
 type FieldAggregate struct {
 	Avg   float64 `json:"avg"`
 	Min   float64 `json:"min"`
@@ -185,12 +174,11 @@ type FieldAggregate struct {
 	Count int     `json:"count"`
 }
 
-// ToFieldAggregates converts a map of internal accumulators into the
-// public response shape - the one place Avg is ever computed. Sum is copied
-// from FieldAcc.Sum, which is only the correct "total across devices" when
-// each input sample is one device's single value (the aggregate endpoint's
-// live snapshot); the timeseries endpoint uses ToFieldAggregatesWithTotal
-// instead.
+// ToFieldAggregates converts a map of internal accumulators into the public
+// response shape - the one place Avg is ever computed. Sum is copied from
+// FieldAcc.Sum, correct only when each sample is one device's single value (the
+// aggregate endpoint's live snapshot); the timeseries endpoint uses
+// ToFieldAggregatesWithTotal instead.
 func ToFieldAggregates(accs map[string]FieldAcc) map[string]FieldAggregate {
 	result := make(map[string]FieldAggregate, len(accs))
 	for k, a := range accs {
@@ -199,11 +187,11 @@ func ToFieldAggregates(accs map[string]FieldAcc) map[string]FieldAggregate {
 	return result
 }
 
-// SumAcrossDevices sums, per field, each device's own average (Σ a.Avg()).
-// For a per-device gauge like wifi-clients' client count this is the group
-// total (clients across all APs); FieldAcc.Sum is instead the sum over every
-// sample in time, which is not a meaningful "total" for a gauge. Only call
-// while per-device accumulators are still separate (before CombineFieldAccs).
+// SumAcrossDevices sums, per field, each device's own average (Σ a.Avg()). For a
+// per-device gauge like wifi-clients' client count this is the group total
+// (clients across all APs); FieldAcc.Sum is instead the sum over every sample in
+// time, not a meaningful "total" for a gauge. Only call while per-device
+// accumulators are still separate (before CombineFieldAccs).
 func SumAcrossDevices(accs []map[string]FieldAcc) map[string]float64 {
 	out := map[string]float64{}
 	for _, acc := range accs {
@@ -217,10 +205,10 @@ func SumAcrossDevices(accs []map[string]FieldAcc) map[string]float64 {
 	return out
 }
 
-// ToFieldAggregatesWithTotal is ToFieldAggregates over per-device
-// accumulators, with Sum set to the group total across devices
-// (SumAcrossDevices) rather than FieldAcc.Sum - the correct "sum" for a
-// per-device gauge once each device has contributed more than one sample.
+// ToFieldAggregatesWithTotal is ToFieldAggregates over per-device accumulators,
+// with Sum set to the group total across devices (SumAcrossDevices) rather than
+// FieldAcc.Sum - the correct "sum" for a per-device gauge once each device has
+// contributed more than one sample.
 func ToFieldAggregatesWithTotal(accs []map[string]FieldAcc) map[string]FieldAggregate {
 	fields := ToFieldAggregates(CombineFieldAccs(accs))
 	for k, s := range SumAcrossDevices(accs) {

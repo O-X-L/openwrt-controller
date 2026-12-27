@@ -1,15 +1,9 @@
 // Package configtemplate renders the OpenWRT config-file templates
-// (server/backend/templates/device/{network,system,wireless}/*.go.tmpl -
-// network selects one of several per hardware mode) against a device's
-// linked hardware model
-// (internal/config/openwrt_models) and resolved settings
-// (internal/types.EffectiveDevice{Network,System,Wireless}Settings) -
-// closing part of Roadmap.md's B6 ("the actual template-loading/merge/
-// rendering engine itself"). Nothing calls this package's Render*
-// functions from the actual dispatch path yet (that's Roadmap.md's E14);
-// today it's exercised by this package's own tests and by
-// test/configtemplates/gen (scripts/dev/test_integration_device_config_templates.sh's
-// real-OpenWRT-container validation).
+// (server/backend/templates/device/{network,system,wireless}/*.go.tmpl - network
+// selects one per hardware mode) against a device's linked model
+// (internal/config/openwrt_models) and resolved settings - Roadmap.md B6's template
+// rendering engine. Nothing calls Render* from the real dispatch path yet (E14);
+// today it's exercised by this package's tests and test/configtemplates/gen.
 package configtemplate
 
 import (
@@ -50,12 +44,11 @@ func renderTemplate(kind string, file string, data any) (string, error) {
 	return buf.String(), nil
 }
 
-// escapeUCI makes a user-supplied text safe inside a single-quoted UCI
-// value: a quote is closed, escaped and reopened ('\” - what `uci export`
-// itself writes), and line breaks and other control characters, which would
-// end the option (or start a new one), become spaces. Without this an SSID
-// such as `x'\n\toption ...` would write its own options into a file that
-// is applied as root.
+// escapeUCI makes user-supplied text safe inside a single-quoted UCI value: a
+// quote is closed, escaped and reopened ('\'' - what `uci export` writes), and
+// line breaks and other control characters, which would end the option (or start a
+// new one), become spaces. Without this an SSID like `x'\n\toption ...` would write
+// its own options into a file that is applied as root.
 func escapeUCI(v any) string {
 	s := fmt.Sprint(v)
 	var b strings.Builder
@@ -72,14 +65,12 @@ func escapeUCI(v any) string {
 	return b.String()
 }
 
-// sanitizeHostname reduces an arbitrary device name to the characters a
-// Linux hostname may contain ([a-zA-Z0-9-]): every run of invalid
-// characters (spaces, punctuation, control chars, non-ASCII) collapses to a
-// single hyphen, leading/trailing hyphens are trimmed, and the result is
-// capped at 50 chars - the template prefixes the device kind ("ap-"/"router-"),
-// so the full hostname stays well under the 64-char limit. An empty name
-// yields an empty result, which the template's {{with}} turns into a bare
-// kind prefix (no trailing hyphen).
+// sanitizeHostname reduces an arbitrary device name to legal hostname chars
+// ([a-zA-Z0-9-]): each run of invalid chars collapses to one hyphen, leading/
+// trailing hyphens are trimmed, and the result is capped at 50 chars - the template
+// prefixes the kind ("ap-"/"router-"), keeping the full hostname under the 64-char
+// limit. An empty name yields "" (the template's {{with}} then emits a bare kind
+// prefix).
 func sanitizeHostname(s string) string {
 	s = regexInvalidHostnameChar.ReplaceAllString(s, "-")
 	s = regexHyphenRun.ReplaceAllString(s, "-")

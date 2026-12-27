@@ -12,11 +12,10 @@ import (
 	"controller/internal/util"
 )
 
-// HandleDelete removes an device and permanently revokes its
-// client-certificate (see db.DeviceStore.DeleteDevice) - a revoked device
-// is rejected at the TLS handshake itself the next time it tries to
-// connect (see internal/mqttservice's VerifyPeerCertificate hook), before
-// it ever gets to speak MQTT.
+// HandleDelete removes a device and permanently revokes its client-certificate
+// (see db.DeviceStore.DeleteDevice). A revoked device is rejected at the TLS
+// handshake next time it connects (see internal/mqttservice's
+// VerifyPeerCertificate hook), before it ever speaks MQTT.
 func HandleDelete(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id, err := httputil.IntPathValue(r, "id")
@@ -40,8 +39,7 @@ func HandleDelete(store *db.DataStore) http.HandlerFunc {
 		// Worth an Info line on its own (not just failures): this is what
 		// permanently revokes the device's client-certificate (see
 		// db.DeviceStore.DeleteDevice), so recording who triggered it
-		// (ip - the admin caller, not the device itself) matters
-		// for later auditing.
+		// (ip - the admin caller, not the device itself) matters for auditing.
 		slog.Info("device deleted, certificate revoked", "device_id", id, "ip", clientIP)
 
 		w.Header().Set("Content-Type", "application/json")

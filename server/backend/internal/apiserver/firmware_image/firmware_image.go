@@ -89,7 +89,7 @@ func HandleFetch(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 		}
 
 		// Refuse a redundant re-fetch: the official image for a model+version is
-		// immutable, so caching it twice would only re-download identical bytes.
+		// immutable, so caching it twice would just re-download identical bytes.
 		// A custom upload with the same model+version must not block a fetch, so
 		// the check only considers official (firmware-selector) images.
 		if _, err := store.FirmwareImage.GetFirmwareImageByModelVersionSource(req.Model, req.Version, types.FirmwareSourceFirmwareSelector); err == nil {
@@ -140,8 +140,8 @@ func HandleFetch(store *db.DataStore, v *validator.Validate) http.HandlerFunc {
 
 // HandleUpload serves POST /api/firmware-images/upload: cache a custom image.
 // The multipart form carries "model" and "version" fields, the file under
-// "file", and an optional "comment" note. The sha256 is computed and trusted
-// from the upload.
+// "file", and an optional "comment". The sha256 is computed and trusted from
+// the upload.
 func HandleUpload(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes)
@@ -233,9 +233,9 @@ func HandleDelete(store *db.DataStore) http.HandlerFunc {
 	}
 }
 
-// HandleDownload serves GET /fwdl/{token}: the device-facing
-// download, authenticated only by the single-use token issued at dispatch time.
-// Served exclusively on the dedicated firmware listener (apiserver.ServeFirmwareDownload),
+// HandleDownload serves GET /fwdl/{token}: the device-facing download,
+// authenticated only by the single-use token issued at dispatch time. Served
+// exclusively on the dedicated firmware listener (apiserver.ServeFirmwareDownload),
 // never on the admin API/WebUI.
 func HandleDownload(store *db.DataStore) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {

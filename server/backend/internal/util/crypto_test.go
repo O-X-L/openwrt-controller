@@ -7,8 +7,7 @@ import (
 	"testing"
 )
 
-// TestPKCS7Pad validates padding logic against edge cases like empty
-// inputs and lengths that exactly match the block size.
+// TestPKCS7Pad checks pkcs7Pad's edge cases (empty input, exact block size).
 func TestPKCS7Pad(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -46,8 +45,8 @@ func TestPKCS7Pad(t *testing.T) {
 	}
 }
 
-// TestEncryptAES256OpenSSL_Format checks that the output correctly matches
-// the proprietary OpenSSL container format (Salted__ + salt + ciphertext).
+// TestEncryptAES256OpenSSL_Format checks the OpenSSL container format
+// (Salted__ + salt + ciphertext).
 func TestEncryptAES256OpenSSL_Format(t *testing.T) {
 	encrypted, err := EncryptAES256OpenSSL([]byte("my secret message"), "password")
 	if err != nil {
@@ -74,8 +73,8 @@ func TestEncryptAES256OpenSSL_Format(t *testing.T) {
 	}
 }
 
-// TestEncryptAES256OpenSSL_Randomness ensures the 8-byte salt generation
-// produces different outputs for identical inputs.
+// TestEncryptAES256OpenSSL_Randomness checks the random salt yields different
+// outputs for identical inputs.
 func TestEncryptAES256OpenSSL_Randomness(t *testing.T) {
 	res1, _ := EncryptAES256OpenSSL([]byte("static data"), "password")
 	res2, _ := EncryptAES256OpenSSL([]byte("static data"), "password")
@@ -85,8 +84,8 @@ func TestEncryptAES256OpenSSL_Randomness(t *testing.T) {
 	}
 }
 
-// TestEncryptAES256OpenSSL_RoundTrip uses a local decrypt function
-// to guarantee the encrypted payload can be successfully restored.
+// TestEncryptAES256OpenSSL_RoundTrip decrypts an encrypted payload back with
+// the local decrypt helper.
 func TestEncryptAES256OpenSSL_RoundTrip(t *testing.T) {
 	plaintext := "this is a very important secret that crosses block boundaries! 123"
 	passphrase := "super_secret_key"
