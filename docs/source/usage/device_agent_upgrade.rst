@@ -86,9 +86,9 @@ The **Agent Upgrade** button dispatches an agent-upgrade task to the device.
 
 And the collapsible **Packages** list offers an upgrade for any other installed package.
 
-If the device's bootstrap package is behind, an agent upgrade chains the core
-upgrade in first and only launches the agent upgrade once that succeeded - so the entry point that
-stops and restarts the agent is itself the newest version.
+If the device's bootstrap package is behind or unknown, an agent upgrade chains the bootstrap-package
+upgrade in first and only launches the agent upgrade once that succeeded - so
+the entry point that stops and restarts the agent is itself the newest version.
 
 The agent runs a guarded sequence, reporting each step back
 over MQTT so progress is visible near-realtime:

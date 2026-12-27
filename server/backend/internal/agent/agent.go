@@ -103,8 +103,8 @@ func LatestBootstrapVersion() string {
 	return ""
 }
 
-// setLatestBootstrap records the newest known-available bootstrap version.
-func setLatestBootstrap(version string) {
+// SetLatestBootstrap records the newest known-available bootstrap version.
+func SetLatestBootstrap(version string) {
 	currentBootstrap.Store(version)
 }
 
@@ -132,12 +132,12 @@ func ClassifyBootstrap(deviceVersion string) Status {
 	return StatusUpdateAvailable
 }
 
-// BootstrapUpdateAvailable reports whether the device's bootstrap package is
-// behind the newest known-available version - the trigger for an agent upgrade
-// to chain the bootstrap upgrade first (so the entry point that stops/restarts
-// the agent is itself current). False while no latest is known yet.
-func BootstrapUpdateAvailable(deviceVersion string) bool {
-	return LatestBootstrapVersion() != "" && ClassifyBootstrap(deviceVersion) == StatusUpdateAvailable
+// BootstrapUpToDate reports whether the device's bootstrap package is definitely
+// on the newest known-available version. False while no latest is known yet, or
+// when the device's version is unreported/invalid - so a caller that needs a
+// current bootstrap entry point treats those cases conservatively (not current).
+func BootstrapUpToDate(deviceVersion string) bool {
+	return LatestBootstrapVersion() != "" && ClassifyBootstrap(deviceVersion) == StatusUpToDate
 }
 
 // Classify categorizes deviceVersion against LatestVersion, falling back to ExpectedVersion.

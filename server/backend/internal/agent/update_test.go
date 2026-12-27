@@ -9,7 +9,7 @@ import (
 func resetLatest(t *testing.T) {
 	t.Helper()
 	setLatest("")
-	setLatestBootstrap("")
+	SetLatestBootstrap("")
 }
 
 func TestParsePackagesTxt(t *testing.T) {

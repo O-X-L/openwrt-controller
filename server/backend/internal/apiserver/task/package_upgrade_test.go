@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-playground/validator/v10"
 
+	"controller/internal/agent"
 	"controller/internal/config"
 	"controller/internal/db"
 	tasks_mgmt "controller/internal/tasks/mgmt"
@@ -53,8 +54,8 @@ func TestHandleCreatePackageUpgradeDispatchesAgentUpgrade(t *testing.T) {
 	if err := json.Unmarshal([]byte(addedPayload), &payload); err != nil {
 		t.Fatalf("payload is not valid JSON: %v", err)
 	}
-	if payload.Task != tasks_mgmt.PackageUpgradeCommandAgentUpgrade() {
-		t.Errorf("controller-agent upgrades use the bootstrap entry point, got %q", payload.Task)
+	if payload.Task != tasks_mgmt.PackageUpgradeCommandAgentUpgradeChained() {
+		t.Errorf("an agent upgrade with an unknown bootstrap chains the bootstrap upgrade first, got %q", payload.Task)
 	}
 	if payload.Persist {
 		t.Errorf("not persisted: the upgrade is detached, so the end event is sent before the agent restarts")
@@ -67,6 +68,42 @@ func TestHandleCreatePackageUpgradeDispatchesAgentUpgrade(t *testing.T) {
 	}
 	if len(statuses) != 1 || statuses[0] != config.TASK_STATUS_DISPATCHED {
 		t.Errorf("the task is marked dispatched, got %v", statuses)
+	}
+}
+
+func TestHandleCreatePackageUpgradeAgentUpgradeSkipsChainingWhenBootstrapCurrent(t *testing.T) {
+	defer agent.SetLatestBootstrap("")
+
+	agent.SetLatestBootstrap("1.0.1")
+	store := storeWithDevice(1, "abc123")
+	var addedPayload string
+	store.Task = &db.TestMockTaskStore{
+		AddTaskFunc: func(taskID string, deviceID int, kind, payloadJSON, monitorType string) (types.Task, error) {
+			addedPayload = payloadJSON
+			return types.Task{TaskID: taskID, DeviceID: deviceID, Kind: kind, Status: config.TASK_STATUS_QUEUED}, nil
+		},
+		SetTaskStatusFunc: func(taskID, status string) error { return nil },
+	}
+	// A device whose bootstrap is reported and current skips the chained upgrade.
+	store.Device = &db.TestMockDeviceStore{
+		GetDeviceByIDFunc: func(int) (types.Device, error) {
+			return types.Device{ID: 1, ConnectID: "abc123", BootstrapVersion: "1.0.1"}, nil
+		},
+	}
+	pub := &mockPublisher{}
+
+	rec, req := packageUpgradeRequest("1", `{"package":"controller-agent"}`)
+	HandleCreatePackageUpgrade(store, validator.New(), pub)(rec, req)
+
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("expected 201, got %d: %s", rec.Code, rec.Body.String())
+	}
+	var payload types.AgentTaskPayload
+	if err := json.Unmarshal([]byte(addedPayload), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Task != tasks_mgmt.PackageUpgradeCommandAgentUpgrade() {
+		t.Errorf("an agent upgrade with a current bootstrap uses the bare entry point, got %q", payload.Task)
 	}
 }
 

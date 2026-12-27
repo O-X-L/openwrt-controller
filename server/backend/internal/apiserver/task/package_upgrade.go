@@ -89,14 +89,16 @@ func HandleCreatePackageUpgrade(store *db.DataStore, v *validator.Validate, publ
 
 		// The agent package is special: upgrading it terminates the process running
 		// this command, so it uses the bootstrap's detached self-restart variant.
-		// When the device's bootstrap is behind, chain its upgrade first (foreground,
-		// safe) so the entry point that stops/restarts the agent is itself current.
+		// Chain the bootstrap upgrade first (foreground, safe) unless the device's
+		// bootstrap is definitely current, so the entry point that stops/restarts
+		// the agent is itself current - essential for devices whose bootstrap
+		// predates the `upgrade` action (or whose agent does not report `bv` yet).
 		cmd := tasks_mgmt.PackageUpgradeCommand(req.Package)
 		if req.Package == tasks_mgmt.PACKAGE_CONTROLLER_AGENT {
-			if agent.BootstrapUpdateAvailable(d.BootstrapVersion) {
-				cmd = tasks_mgmt.PackageUpgradeCommandAgentUpgradeChained()
-			} else {
+			if agent.BootstrapUpToDate(d.BootstrapVersion) {
 				cmd = tasks_mgmt.PackageUpgradeCommandAgentUpgrade()
+			} else {
+				cmd = tasks_mgmt.PackageUpgradeCommandAgentUpgradeChained()
 			}
 		}
 

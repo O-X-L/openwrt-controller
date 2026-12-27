@@ -116,7 +116,7 @@ func TestClassifyBootstrap(t *testing.T) {
 		t.Errorf("ClassifyBootstrap with no latest = %q, want %q", got, StatusUnknown)
 	}
 
-	setLatestBootstrap("1.0.1")
+	SetLatestBootstrap("1.0.1")
 	if got := ClassifyBootstrap("1.0.1"); got != StatusUpToDate {
 		t.Errorf("ClassifyBootstrap(1.0.1) = %q, want %q", got, StatusUpToDate)
 	}
@@ -134,25 +134,29 @@ func TestClassifyBootstrap(t *testing.T) {
 	}
 }
 
-func TestBootstrapUpdateAvailable(t *testing.T) {
+func TestBootstrapUpToDate(t *testing.T) {
 	defer resetLatest(t)
 
-	// No discovery yet -> nothing to update to, so never chain.
-	if BootstrapUpdateAvailable("1.0.0") {
-		t.Error("BootstrapUpdateAvailable with no latest = true, want false")
+	// No discovery yet -> not definitely current.
+	if BootstrapUpToDate("1.0.1") {
+		t.Error("BootstrapUpToDate with no latest = true, want false")
 	}
 
-	setLatestBootstrap("1.0.1")
-	if BootstrapUpdateAvailable("1.0.1") {
-		t.Error("BootstrapUpdateAvailable(1.0.1) = true, want false (up to date)")
+	SetLatestBootstrap("1.0.1")
+	if !BootstrapUpToDate("1.0.1") {
+		t.Error("BootstrapUpToDate(1.0.1) = false, want true (current)")
 	}
-	if BootstrapUpdateAvailable("1.0.2") {
-		t.Error("BootstrapUpdateAvailable(1.0.2, ahead) = true, want false")
+	if !BootstrapUpToDate("1.0.2") {
+		t.Error("BootstrapUpToDate(1.0.2, ahead) = false, want true")
 	}
-	if !BootstrapUpdateAvailable("1.0.0") {
-		t.Error("BootstrapUpdateAvailable(1.0.0) = false, want true (behind)")
+	if BootstrapUpToDate("1.0.0") {
+		t.Error("BootstrapUpToDate(1.0.0) = true, want false (behind)")
 	}
-	if BootstrapUpdateAvailable("") {
-		t.Error("BootstrapUpdateAvailable(\"\") = true, want false")
+	// Unreported/invalid versions are treated conservatively: not current.
+	if BootstrapUpToDate("") {
+		t.Error("BootstrapUpToDate(\"\") = true, want false")
+	}
+	if BootstrapUpToDate("garbage") {
+		t.Error("BootstrapUpToDate(garbage) = true, want false")
 	}
 }

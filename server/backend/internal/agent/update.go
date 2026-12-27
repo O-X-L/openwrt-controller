@@ -49,7 +49,7 @@ func refresh(store *db.DataStore) error {
 		setLatest(persisted.LatestVersion)
 	}
 	if persisted.BootstrapVersion != "" {
-		setLatestBootstrap(persisted.BootstrapVersion)
+		SetLatestBootstrap(persisted.BootstrapVersion)
 	}
 
 	versions, err := fetchPackageVersions(resolveRepoURL(store))
@@ -71,7 +71,7 @@ func refresh(store *db.DataStore) error {
 		if err := store.AgentRelease.UpsertBootstrapVersion(bootstrapLatest); err != nil {
 			return err
 		}
-		setLatestBootstrap(bootstrapLatest)
+		SetLatestBootstrap(bootstrapLatest)
 		slog.Info("agent: discovered newer bootstrap version", "version", bootstrapLatest)
 	}
 	return nil

@@ -91,8 +91,9 @@ func PackageUpgradeCommandAgentUpgrade() string {
 // PackageUpgradeCommandAgentUpgradeChained first upgrades the bootstrap package
 // in the foreground (safe - it does not terminate the agent) and, only if that
 // succeeded, launches the agent upgrade via PackageUpgradeCommandAgentUpgrade.
-// Used when the device's bootstrap is behind: the entry point that stops and
-// restarts the agent is then itself the newest version before it runs.
+// Used unless the device's bootstrap is definitely current: the entry point that
+// stops and restarts the agent is then itself the newest version before it runs -
+// and devices whose bootstrap predates the `upgrade` action get it first.
 func PackageUpgradeCommandAgentUpgradeChained() string {
 	return PackageUpgradeCommand(PACKAGE_CONTROLLER_AGENT_BOOTSTRAP) + " && " + PackageUpgradeCommandAgentUpgrade()
 }
