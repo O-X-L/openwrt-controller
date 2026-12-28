@@ -43,4 +43,7 @@ docker compose up -d --wait --force-recreate --renew-anon-volumes
 
 echo '### RUNNING integration tests ###'
 cd ../..
+# web/embed.go's `go:embed all:dist` needs >=1 file in web/dist; recreate the
+# tracked .gitkeep if it was wiped (dist/ is gitignored build output).
+mkdir -p web/dist && touch web/dist/.gitkeep
 go test -tags=integration ./test/integration/... -v

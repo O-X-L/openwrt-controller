@@ -76,6 +76,13 @@ net_select_module() {
 # ---------------------------------------------------------------------------
 # Real controller
 # ---------------------------------------------------------------------------
+# web/embed.go's `go:embed all:dist` needs >=1 file in web/dist; recreate the
+# tracked .gitkeep if it was wiped (dist/ is gitignored build output).
+net_ensure_web_placeholder() {
+  mkdir -p "${NET_REPO_ROOT}/server/backend/web/dist"
+  touch "${NET_REPO_ROOT}/server/backend/web/dist/.gitkeep"
+}
+
 net_build_controller() {
   mkdir -p "${WORK}/pki" "${WORK}/db" "${WORK}/dev"
   cp "${NET_REPO_ROOT}"/dev/certs/{ca.crt,subca.crt,subca.key,api.crt,api.key} "${WORK}/pki/"
@@ -84,6 +91,7 @@ net_build_controller() {
     cp "$NET_CONTROLLER_BIN" "${WORK}/controller"
   else
     echo "### Building the controller ###"
+    net_ensure_web_placeholder
     (cd "${NET_REPO_ROOT}/server/backend" && go build -o "${WORK}/controller" ./cmd/controller)
   fi
 }
@@ -291,6 +299,7 @@ net_run_parallel() {
   if [ "$needs_controller" = "1" ]; then
     command -v go >/dev/null || { echo "ERROR: go is required"; exit 1; }
     echo "### Building the controller once for all releases ###"
+    net_ensure_web_placeholder
     (cd "${NET_REPO_ROOT}/server/backend" && go build -o "${tmp}/controller" ./cmd/controller) || exit 1
     bin="${tmp}/controller"
   fi

@@ -28,6 +28,10 @@ jobs:
           go-version-file: server/backend/go.mod
           cache-dependency-path: server/backend/go.sum
 
+      - name: Ensure web embed placeholder
+        run: mkdir -p web/dist && touch web/dist/.gitkeep
+        working-directory: server/backend
+
       - name: go vet
         run: go vet ./...
         working-directory: server/backend

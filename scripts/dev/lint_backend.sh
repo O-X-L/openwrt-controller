@@ -14,6 +14,10 @@ source ./scripts/dev/util_container_engine.sh
 cd "./server/backend"
 BACKEND_DIR="$(pwd)"
 
+# web/embed.go's `go:embed all:dist` needs >=1 file in web/dist; recreate the
+# tracked .gitkeep if it was wiped (dist/ is gitignored build output).
+mkdir -p web/dist && touch web/dist/.gitkeep
+
 GO_IMAGE="docker.io/library/golang:1.27-alpine"
 CACHE_DIR="${BACKEND_DIR}/.gocache"
 mkdir -p "${CACHE_DIR}/build" "${CACHE_DIR}/mod"

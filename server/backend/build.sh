@@ -13,6 +13,12 @@ fi
 
 set -u
 
+# web/embed.go's `go:embed all:dist` needs >=1 file in web/dist to compile.
+# .gitkeep is tracked for that, but dist/ (gitignored build output) is wiped
+# by tooling/agents sometimes - recreate the placeholder so the build never
+# fails on an empty dir, even in a container where only server/backend/ is copied.
+mkdir -p web/dist && touch web/dist/.gitkeep
+
 echo 'Building OpenWRT-controller binary..'
 
 export CGO_ENABLED=0
